@@ -1,88 +1,216 @@
-import { useEffect, useState } from 'react'
-import { Activity, ShieldCheck } from 'lucide-react'
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+} from 'react-router-dom'
+import { LoaderCircle, LogOut, HeartPulse } from 'lucide-react'
+import { useAuth } from './hooks/useAuth'
+import Login from './pages/Login'
+import type { User, UserRole } from './types/auth'
 
-import { SyntheticDataBadge } from './components/SyntheticDataBadge'
-import { apiGet, type HealthResponse } from './lib/api'
+function getHomePath(role: UserRole): string {
+  switch (role) {
+    case 'admin':
+      return '/admin'
+    case 'agent':
+      return '/agent'
+    default:
+      return '/chat'
+  }
+}
 
-type Probe =
-  | { state: 'loading' }
-  | { state: 'ok'; health: HealthResponse }
-  | { state: 'error'; message: string }
+interface WorkspaceProps {
+  user: User
+  title: string
+  signOut: () => Promise<void>
+  error: string | null
+}
 
-/**
- * Phase 0 shell: proves the toolchain renders and that the browser can reach
- * the FastAPI backend. Routing and the member chat arrive in Phase 6.
- */
-export default function App() {
-  const [probe, setProbe] = useState<Probe>({ state: 'loading' })
-
-  useEffect(() => {
-    const controller = new AbortController()
-    apiGet<HealthResponse>('/api/health', controller.signal)
-      .then((health) => setProbe({ state: 'ok', health }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setProbe({
-          state: 'error',
-          message: error instanceof Error ? error.message : 'Unknown error',
-        })
-      })
-    return () => controller.abort()
-  }, [])
-
+function Workspace({
+  user,
+  title,
+  signOut,
+  error,
+}: WorkspaceProps) {
   return (
-    <div className="flex min-h-full flex-col">
-      <header className="border-b border-ink-200 bg-white">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-5 py-4">
-          <ShieldCheck aria-hidden="true" className="size-6 text-brand-600" />
-          <span className="text-lg font-semibold tracking-tight">MemberAssist</span>
-          <span className="text-sm text-ink-500">Secure insurance assistant</span>
-          <span className="ml-auto">
-            <SyntheticDataBadge />
+    <main className="min-h-screen bg-slate-50">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4">
+        <div className="flex items-center gap-3">
+          <HeartPulse size={28} className="text-teal-700" />
+          <span className="text-xl font-bold text-slate-900">
+            MemberAssist
           </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+            Synthetic Data Demo
+          </span>
+
+          <button
+            onClick={() => {
+              void signOut().catch(() => undefined)
+            }}
+            className="flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm hover:bg-slate-100"
+          >
+            <LogOut size={16} />
+            Sign out
+          </button>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-10">
-        <h1 className="text-2xl font-semibold tracking-tight">Phase 0 — scaffold</h1>
-        <p className="mt-2 max-w-prose text-ink-600">
-          The React app, the FastAPI backend and the task runner are in place. The member chat,
-          security gateway and plan-document search are built in the phases that follow.
+      <section className="mx-auto max-w-5xl p-6">
+        <h1 className="text-3xl font-bold text-slate-900">
+          {title}
+        </h1>
+
+        <p className="mt-2 text-slate-600">
+          Welcome, {user.display_name}
         </p>
 
-        <section
-          aria-labelledby="backend-status"
-          className="mt-8 rounded-xl border border-ink-200 bg-white p-5"
-        >
-          <h2 id="backend-status" className="flex items-center gap-2 font-medium">
-            <Activity aria-hidden="true" className="size-4 text-brand-600" />
-            Backend connection
-          </h2>
-          {probe.state === 'loading' && (
-            <p className="mt-3 text-sm text-ink-500">Checking /api/health…</p>
-          )}
-          {probe.state === 'error' && (
-            <p className="mt-3 text-sm text-danger-500">
-              Could not reach the backend: {probe.message}. Start it with{' '}
-              <code className="rounded bg-ink-100 px-1 py-0.5">uv run python manage.py api</code>.
-            </p>
-          )}
-          {probe.state === 'ok' && (
-            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              <dt className="text-ink-500">Status</dt>
-              <dd className="font-medium text-brand-700">{probe.health.status}</dd>
-              <dt className="text-ink-500">Version</dt>
-              <dd className="font-medium">{probe.health.version}</dd>
-              <dt className="text-ink-500">Environment</dt>
-              <dd className="font-medium">{probe.health.env}</dd>
-            </dl>
-          )}
-        </section>
-      </main>
+        <p className="mt-1 text-sm capitalize text-teal-700">
+          Role: {user.role}
+        </p>
 
-      <footer className="border-t border-ink-200 px-5 py-4 text-center text-xs text-ink-400">
-        Student project for the CBIT AI Training programme · all member data is synthetic
-      </footer>
-    </div>
+        {user.plan_name && (
+          <p className="mt-2 text-sm text-slate-600">
+            Plan: {user.plan_name}
+          </p>
+        )}
+
+        {error && (
+          <p role="alert" className="mt-4 text-red-700">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-8">
+          <h2 className="font-semibold text-slate-800">
+            Workspace under development
+          </h2>
+          <p className="mt-2 text-sm text-slate-500">
+            Features will be available as development progresses.
+          </p>
+        </div>
+      </section>
+    </main>
+  )
+}
+
+function AppRoutes() {
+  const auth = useAuth()
+
+  if (auth.loading) {
+    return (
+      <main
+        role="status"
+        className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-50"
+      >
+        <LoaderCircle
+          size={36}
+          className="animate-spin text-teal-700"
+        />
+        <p className="text-sm text-slate-600">
+          Checking your session...
+        </p>
+      </main>
+    )
+  }
+
+  function protectedPage(
+    roles: UserRole[],
+    title: string,
+  ) {
+    if (!auth.user) {
+      return <Navigate to="/login" replace />
+    }
+
+    if (!roles.includes(auth.user.role)) {
+      return (
+        <Navigate
+          to={getHomePath(auth.user.role)}
+          replace
+        />
+      )
+    }
+
+    return (
+      <Workspace
+        user={auth.user}
+        title={title}
+        signOut={auth.signOut}
+        error={auth.error}
+      />
+    )
+  }
+
+  return (
+    <Routes>
+      <Route
+        path="/"
+        element={
+          <Navigate
+            to={
+              auth.user
+                ? getHomePath(auth.user.role)
+                : '/login'
+            }
+            replace
+          />
+        }
+      />
+
+      <Route
+        path="/login"
+        element={
+          auth.user ? (
+            <Navigate
+              to={getHomePath(auth.user.role)}
+              replace
+            />
+          ) : (
+            <Login
+              signIn={auth.signIn}
+              error={auth.error}
+            />
+          )
+        }
+      />
+
+      <Route
+        path="/chat"
+        element={protectedPage(
+          ['member', 'provider'],
+          'Member Assistance',
+        )}
+      />
+
+      <Route
+        path="/agent"
+        element={protectedPage(
+          ['agent'],
+          'Agent Workspace',
+        )}
+      />
+
+      <Route
+        path="/admin"
+        element={protectedPage(
+          ['admin'],
+          'Administration Dashboard',
+        )}
+      />
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AppRoutes />
+    </BrowserRouter>
   )
 }
