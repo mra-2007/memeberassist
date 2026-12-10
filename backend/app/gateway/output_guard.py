@@ -57,7 +57,9 @@ _DIAGNOSIS = re.compile(
 )
 _MARKDOWN_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _URL = re.compile(r"https?://[^\s)\]>\"']+", re.IGNORECASE)
-_CITATION = re.compile(r"\[S(\d+)\]")
+#: A citation bracket: "[S1]", "[S1, S3]" or "[S1; S2]".
+_CITATION = re.compile(r"\[(S\d+(?:\s*[,;]\s*S\d+)*)\]")
+_LABEL = re.compile(r"S\d+")
 
 #: Public sites the assistant may link to even when no retrieved source did.
 BASE_ALLOWED_DOMAINS = frozenset(
@@ -144,7 +146,7 @@ def check_output(
     if any(not _domain_allowed(url, domains) for url in _URL.findall(reply)):
         failures.append("link_outside_allowlist")
 
-    cited = [f"S{number}" for number in _CITATION.findall(reply)]
+    cited = [label for group in _CITATION.findall(reply) for label in _LABEL.findall(group)]
     if any(label not in source_labels for label in cited):
         failures.append("citation_not_retrieved")
     if require_citation and not cited:

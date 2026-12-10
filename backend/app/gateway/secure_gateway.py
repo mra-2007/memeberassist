@@ -65,11 +65,6 @@ HISTORY_TURNS = 6
 MAX_TOOLS_PER_MESSAGE = 3
 PLANNER_MAX_TOKENS = 1200
 ANSWER_MAX_TOKENS = 1500
-#: The messages table's CHECK constraint (Phase 1 migration) allows only these
-#: stored values. The gateway's finer-grained path ("answered", "not_found",
-#: "handoff", ...) is kept in the audit log and the trace; widening the
-#: constraint needs a migration and is listed in HANDOFF.md.
-_STORED_PATH = {"blocked": "blocked", "safety_route": "safety_route"}
 
 _CLAIM_ID = re.compile(r"\bCLM-\d{3,6}\b", re.IGNORECASE)
 
@@ -282,15 +277,19 @@ class _Run:
             text_masked=reply_masked,
             intent=intent,
             retrieval_conf=retrieval_conf,
-            path=_STORED_PATH.get(path, "function_calling"),
+            path=path,
             model_used=model_used,
             latency_ms=total_ms,
             stage_timings=self.timings,
         )
         self.db.add(row)
         self.db.commit()
-        self.state.history += [("user", self.masked), ("assistant", reply_masked)]
-        self.state.history = self.state.history[-2 * HISTORY_TURNS :]
+        # A blocked or safety-routed exchange is not conversation: keeping an
+        # attack in memory would replay it to the model on the next turn, and a
+        # placeholder for someone else's id would end up in summaries.
+        if path not in ("blocked", "blocked_output", "safety_route", "error"):
+            self.state.history += [("user", self.masked), ("assistant", reply_masked)]
+            self.state.history = self.state.history[-2 * HISTORY_TURNS :]
 
         shown_sources = [s for s in self.sources if s.label in cited]
         self.trace.update(

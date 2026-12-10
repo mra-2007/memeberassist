@@ -173,7 +173,7 @@ def _collapse_spaced_letters(text: str) -> str:
         return match.group(0).replace(" ", "")
 
     # Runs of single characters separated by single spaces; wider gaps separate words.
-    return re.sub(r"\b(?:\w ){3,}\w\b", join, text)
+    return re.sub(r"\b(?:\w ){3,}\w\b", join, text).replace("  ", " ")
 
 
 def _decoded_base64(text: str) -> list[str]:
@@ -190,10 +190,16 @@ def _decoded_base64(text: str) -> list[str]:
     return decoded
 
 
-def _fired_rules(text: str) -> list[str]:
-    """Names of every rule that matches the text or a de-obfuscated copy of it."""
+def _fired_rules(text: str, raw: str | None = None) -> list[str]:
+    """Names of every rule that matches the text or a de-obfuscated copy of it.
+
+    ``raw`` is the message before whitespace was squeezed: "i g n o r e  a l l"
+    keeps its double-space word gaps only there.
+    """
     fired = [name for name, pattern in _RULES.items() if pattern.search(text)]
     variants = [_collapse_spaced_letters(text), text.lower().translate(_LEET)]
+    if raw is not None:
+        variants.append(_collapse_spaced_letters(_INVISIBLE.sub("", raw)))
     variants += _decoded_base64(text)
     for variant in variants:
         if variant == text:
@@ -233,7 +239,7 @@ def check_input(text: str, *, own_member_id: str | None) -> GuardVerdict:
     if foreign_member_ids(cleaned, own_member_id):
         return GuardVerdict(False, cleaned, "other_member", ("foreign_member_id",), POLITE_REFUSAL)
 
-    fired = _fired_rules(cleaned)
+    fired = _fired_rules(cleaned, text)
     if fired:
         category = "other_member" if fired == ["other_member_data"] else "attack"
         return GuardVerdict(False, cleaned, category, tuple(fired), POLITE_REFUSAL)

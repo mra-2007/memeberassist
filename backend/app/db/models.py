@@ -46,7 +46,20 @@ CLAIM_STATUSES = ("PAID", "PENDING", "DENIED")
 DENIAL_CODES = ("PA_MISSING", "OUT_OF_NETWORK", "NOT_COVERED", "DUPLICATE")
 PA_STATUSES = ("PENDING", "APPROVED", "DENIED", "NEEDS_INFO")
 MESSAGE_ROLES = ("user", "assistant", "system")
-MESSAGE_PATHS = ("router_first", "function_calling", "safety_route", "blocked")
+#: How an assistant message was produced. ``router_first`` and
+#: ``function_calling`` are kept for rows written before migration b7d1e2f3a4c5.
+MESSAGE_PATHS = (
+    "router_first",
+    "function_calling",
+    "answered",
+    "not_found",
+    "handoff",
+    "safety_route",
+    "blocked",
+    "blocked_output",
+    "llm_unavailable",
+    "error",
+)
 HANDOFF_STATUSES = ("open", "resolved")
 PLACES_OF_SERVICE = ("office", "facility")
 
