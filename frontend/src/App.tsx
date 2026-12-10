@@ -7,6 +7,7 @@ import {
 import { LoaderCircle, LogOut, HeartPulse } from 'lucide-react'
 import { useAuth } from './hooks/useAuth'
 import Login from './pages/Login'
+import Chat from './pages/Chat'
 import type { User, UserRole } from './types/auth'
 
 function getHomePath(role: UserRole): string {
@@ -180,10 +181,24 @@ function AppRoutes() {
 
       <Route
         path="/chat"
-        element={protectedPage(
-          ['member', 'provider'],
-          'Member Assistance',
-        )}
+        element={
+          !auth.user ? (
+            <Navigate to="/login" replace />
+          ) : auth.user.role === 'member' ||
+            auth.user.role === 'provider' ? (
+            <Chat
+              key={auth.user.username}
+              user={auth.user}
+              signOut={auth.signOut}
+              error={auth.error}
+            />
+          ) : (
+            <Navigate
+              to={getHomePath(auth.user.role)}
+              replace
+            />
+          )
+        }
       />
 
       <Route
