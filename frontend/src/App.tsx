@@ -8,6 +8,7 @@ import { LoaderCircle, LogOut, HeartPulse } from 'lucide-react'
 import { useAuth } from './hooks/useAuth'
 import Login from './pages/Login'
 import Chat from './pages/Chat'
+import Agent from './pages/Agent'
 import type { User, UserRole } from './types/auth'
 
 function getHomePath(role: UserRole): string {
@@ -132,6 +133,17 @@ function AppRoutes() {
         <Navigate
           to={getHomePath(auth.user.role)}
           replace
+        />
+      )
+    }
+
+    if (auth.user.role === 'agent') {
+      return (
+        <Agent
+          key={auth.user.username}
+          user={auth.user}
+          signOut={auth.signOut}
+          error={auth.error}
         />
       )
     }
