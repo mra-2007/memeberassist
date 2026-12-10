@@ -331,6 +331,18 @@ def ask_index(
 
 
 @app.command()
+def latency(
+    rounds: int = typer.Option(1, help="How many times to ask the demo questions."),
+    verbose: bool = typer.Option(False, "-v", "--verbose"),
+) -> None:
+    """Measure real end-to-end latency per stage through the chat API."""
+    extra = ["--rounds", str(rounds)]
+    if verbose:
+        extra.append("-v")
+    _script("measure_latency", extra)
+
+
+@app.command()
 def eval_retrieval(
     calibrate: bool = typer.Option(
         False, "--calibrate", help="Also sweep the confidence threshold."

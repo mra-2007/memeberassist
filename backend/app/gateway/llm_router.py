@@ -28,6 +28,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Literal, Protocol
 
 from app.config import get_settings
@@ -183,9 +184,17 @@ class GeminiAdapter:
         self._api_key = api_key
 
     def _client(self):  # type: ignore[no-untyped-def]
-        from google import genai
+        # One client per provider object: reusing it keeps the HTTPS connection
+        # open instead of paying a new TLS handshake on every call.
+        if getattr(self, "_cached_client", None) is None:
+            from google import genai
+            from google.genai import types
 
-        return genai.Client(api_key=self._api_key)
+            timeout_ms = int(get_settings().llm_timeout_seconds * 1000)
+            self._cached_client = genai.Client(
+                api_key=self._api_key, http_options=types.HttpOptions(timeout=timeout_ms)
+            )
+        return self._cached_client
 
     def list_models(self) -> tuple[str, ...]:
         """Model ids this key can use that can generate content.
@@ -265,10 +274,21 @@ class OpenAiCompatibleAdapter:
         self._base_url = base_url
 
     def _client(self):  # type: ignore[no-untyped-def]
-        from openai import OpenAI
+        if getattr(self, "_cached_client", None) is None:
+            from openai import OpenAI
 
-        # Ollama needs no key but the SDK requires the argument to be present.
-        return OpenAI(api_key=self._api_key or "not-needed", base_url=self._base_url)
+            # max_retries=0: the SDK would otherwise sleep and retry on a 429,
+            # which on Groq's free tier stalled the planner for 8-10 s. Failing
+            # fast lets the router try the next provider at once. A local model
+            # on CPU is slow by nature, so Ollama gets a longer timeout.
+            timeout = get_settings().llm_timeout_seconds * (4 if self.name == "ollama" else 1)
+            self._cached_client = OpenAI(
+                api_key=self._api_key or "not-needed",  # Ollama needs no key
+                base_url=self._base_url,
+                max_retries=0,
+                timeout=timeout,
+            )
+        return self._cached_client
 
     def list_models(self) -> tuple[str, ...]:
         """Model ids the provider reports as available."""
@@ -377,34 +397,44 @@ def _is_retryable(error: Exception) -> bool:
 # ---------------------------------------------------------------------------
 # the router
 # ---------------------------------------------------------------------------
+@lru_cache(maxsize=16)
+def _gemini_adapter(model: str, api_key: str, name: str) -> GeminiAdapter:
+    return GeminiAdapter(model, api_key, name=name)
+
+
+@lru_cache(maxsize=16)
+def _openai_adapter(name: str, model: str, api_key: str, base_url: str) -> OpenAiCompatibleAdapter:
+    return OpenAiCompatibleAdapter(name, model, api_key, base_url)
+
+
 def _adapter_for(name: str) -> _Adapter | None:
-    """Build the adapter for a provider name, or None when unconfigured."""
+    """The adapter for a provider name, or None when unconfigured.
+
+    Adapters are cached by their exact configuration so each keeps one open
+    HTTPS client; a changed key or model gets a new adapter.
+    """
     settings = get_settings()
     if name == "gemini" and settings.gemini_api_key and settings.gemini_main_model:
-        return GeminiAdapter(settings.gemini_main_model, settings.gemini_api_key)
+        return _gemini_adapter(settings.gemini_main_model, settings.gemini_api_key, "gemini")
     if name == "gemini_lite" and settings.gemini_api_key and settings.gemini_lite_model:
-        return GeminiAdapter(
-            settings.gemini_lite_model, settings.gemini_api_key, name="gemini_lite"
-        )
+        return _gemini_adapter(settings.gemini_lite_model, settings.gemini_api_key, "gemini_lite")
     if name == "groq" and settings.groq_api_key and settings.groq_main_model:
-        return OpenAiCompatibleAdapter(
+        return _openai_adapter(
             "groq", settings.groq_main_model, settings.groq_api_key, GROQ_BASE_URL
         )
     if name == "groq_fast" and settings.groq_api_key and settings.groq_fast_model:
-        return OpenAiCompatibleAdapter(
+        return _openai_adapter(
             "groq_fast", settings.groq_fast_model, settings.groq_api_key, GROQ_BASE_URL
         )
     if name == "openrouter" and settings.openrouter_api_key and settings.openrouter_model:
-        return OpenAiCompatibleAdapter(
+        return _openai_adapter(
             "openrouter",
             settings.openrouter_model,
             settings.openrouter_api_key,
             OPENROUTER_BASE_URL,
         )
     if name == "ollama" and settings.ollama_model:
-        return OpenAiCompatibleAdapter(
-            "ollama", settings.ollama_model, "", settings.ollama_base_url
-        )
+        return _openai_adapter("ollama", settings.ollama_model, "", settings.ollama_base_url)
     return None
 
 

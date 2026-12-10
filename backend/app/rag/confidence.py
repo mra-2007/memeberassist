@@ -39,6 +39,17 @@ plan that says "Rehabilitation services". That belongs with the answering step
 and the router-first tool pre-fetch, which the specification puts in Phase 3, so
 it is scheduled there rather than half-built here.
 
+**Re-fitted 2026-12-10, after query expansion landed** (``answer.expand_query``,
+which the retrieval eval now applies exactly as the chat does). Hit rate rose
+from 18/21 to **19/21 (90%)**. The best threshold is now **0.033**: all 21
+answerable kept, **2 of 4** unanswerable refused (23/25 overall). The
+lowest answerable top score is 0.03366 and the highest unanswerable is still
+LASIK at 0.07514, so the classes still overlap and the "I don't know" target
+(>= 90%) is **still not met by this check alone**. The next measured step is the
+planned reranker upgrade (bge-reranker-v2-m3), compared on this same sweep.
+In the live chat the answering model also declines when the passages do not
+answer; that end-to-end rate is measured by the Phase 7 evaluation.
+
 Until then this module reports its real accuracy, errs toward declining, and the
 gateway offers a human whenever it declines. A false refusal costs the member a
 handoff; a confident wrong answer about their coverage costs them money.
@@ -53,10 +64,10 @@ from app.rag.retrieve import Retrieved
 
 #: Minimum top rerank score for the retrieved set to be considered answerable.
 #: See the module docstring for how this was measured and what it does not do.
-CONFIDENCE_THRESHOLD = 0.016
+CONFIDENCE_THRESHOLD = 0.033
 
 #: When the threshold was last fitted, and against what.
-CALIBRATED_ON = dt.date(2026, 10, 28)
+CALIBRATED_ON = dt.date(2026, 12, 10)
 CALIBRATION_SET = (
     "eval/testset.yaml: 21 document-answerable questions + 4 written to be unanswerable, "
     "retrieved for member M10234's plan (47501TX0040002) from index chunker v4"

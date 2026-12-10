@@ -15,7 +15,7 @@ from __future__ import annotations
 import pytest
 
 from app.rag.chunk import Chunk
-from app.rag.confidence import CONFIDENCE_THRESHOLD, confidence_verdict
+from app.rag.confidence import CALIBRATED_ON, CONFIDENCE_THRESHOLD, confidence_verdict
 from app.rag.index_store import tokenize
 from app.rag.retrieve import (
     ALL_PLANS,
@@ -239,7 +239,7 @@ class TestConfidence:
         results = [make_result(make_chunk("a"), rerank=0.42)]
         explanation = confidence_verdict(results).explain()
         assert "0.42" in explanation
-        assert "2026-10-28" in explanation
+        assert CALIBRATED_ON.isoformat() in explanation
 
 
 class TestTokenizer:

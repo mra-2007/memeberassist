@@ -23,7 +23,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 
 from app.db.models import PlanBenefit, ProcedurePrice
@@ -46,8 +46,35 @@ class EstimateArgs(BaseModel):
         default=None, description="where it is done, if the member said"
     )
     network: Literal["in_network", "out_of_network"] = Field(
-        default="in_network", description="provider network tier"
+        default="in_network", description='"in_network" or "out_of_network"'
     )
+
+    @field_validator("network", mode="before")
+    @classmethod
+    def _normalise_network(cls, value: object) -> object:
+        """Accept the spellings a model actually sends: "in-network", "Out of network", null."""
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return "in_network"
+        if isinstance(value, str):
+            key = value.strip().lower().replace("-", "_").replace(" ", "_")
+            if key in ("in_network", "innetwork", "network", "in"):
+                return "in_network"
+            if key in ("out_of_network", "outofnetwork", "out_network", "oon", "out"):
+                return "out_of_network"
+        return value
+
+    @field_validator("setting", mode="before")
+    @classmethod
+    def _normalise_setting(cls, value: object) -> object:
+        """Treat unknown or empty settings as "use the procedure's usual setting"."""
+        if isinstance(value, str):
+            key = value.strip().lower()
+            if key in ("office", "clinic", "doctor's office"):
+                return "office"
+            if key in ("facility", "hospital", "outpatient facility", "outpatient"):
+                return "facility"
+            return None
+        return value
 
 
 def _rule(row: PlanBenefit | None, benefit_name: str, tier: str) -> BenefitRule:

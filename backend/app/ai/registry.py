@@ -53,6 +53,23 @@ def _load_retrieval_models() -> None:
             logger.warning("%s failed to load: %s", name, error)
 
 
+def _warm_search_path() -> None:
+    """Run one throw-away search so the first member's question is not the slow one.
+
+    Loading the weights is only part of the cost: the vector store opens its
+    collection and both models run their first inference lazily, which made the
+    first real question take about a minute on a 2-core machine.
+    """
+    try:
+        from app.rag.retrieve import retrieve
+
+        started = time.perf_counter()
+        retrieve("Is an MRI covered?", plan_id=None)
+        logger.info("search path warm in %d ms", int((time.perf_counter() - started) * 1000))
+    except Exception as error:  # index not built yet, or the rag extra missing
+        logger.warning("search warm-up skipped: %s", error)
+
+
 def warm_up_in_background() -> None:
     """Start loading every local model without delaying server start-up."""
     settings = get_settings()
@@ -60,6 +77,7 @@ def warm_up_in_background() -> None:
     def work() -> None:
         if settings.warm_models:
             _load_retrieval_models()
+            _warm_search_path()
         ner_backend()
         signals.warm_up()
 
