@@ -66,7 +66,7 @@ MAX_TOOLS_PER_MESSAGE = 3
 PLANNER_MAX_TOKENS = 1200
 ANSWER_MAX_TOKENS = 1500
 
-_CLAIM_ID = re.compile(r"\bCLM-\d{3,6}\b", re.IGNORECASE)
+_CLAIM_ID = re.compile(r"\bCLM-\d{3,6}(?:-\d{1,2})?\b", re.IGNORECASE)
 
 Event = dict[str, Any]
 

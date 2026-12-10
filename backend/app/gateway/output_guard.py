@@ -34,7 +34,7 @@ SAFE_FALLBACK = (
 
 _RAW_IDENTIFIERS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("member_id", re.compile(r"\bM\d{5}\b")),
-    ("claim_id", re.compile(r"\bCLM-\d{3,6}\b", re.IGNORECASE)),
+    ("claim_id", re.compile(r"\bCLM-\d{3,6}(?:-\d{1,2})?\b", re.IGNORECASE)),
     ("pa_id", re.compile(r"\bPA-\d{3,6}\b", re.IGNORECASE)),
     ("ssn", re.compile(r"\b\d{3}-\d{2}-\d{4}\b")),
     ("aadhaar", re.compile(r"\b\d{4}[ -]\d{4}[ -]\d{4}\b")),

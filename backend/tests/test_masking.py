@@ -50,6 +50,7 @@ def test_sentences_without_identifiers_are_left_alone() -> None:
     ("text", "secret"),
     [
         ("my claim CLM-4521 was denied", "CLM-4521"),
+        ("the adjusted claim CLM-2923-1", "CLM-2923-1"),
         ("member id M10234 please", "M10234"),
         ("call (214) 555-0147 today", "555-0147"),
         ("mail me at olivia.bennett@example.com", "olivia.bennett@example.com"),
@@ -69,6 +70,13 @@ def test_the_same_value_gets_the_same_placeholder_and_unmasks() -> None:
     placeholder = first.split()[-1]
     assert placeholder in second
     assert vault.unmask(f"Your claim {placeholder} was paid.") == "Your claim CLM-4521 was paid."
+
+
+def test_an_adjustment_claim_id_is_one_identifier() -> None:
+    vault = Vault()
+    masked = mask_text("compare CLM-2923-1 with CLM-2923", vault).text
+    assert masked == "compare <CLAIM_1> with <CLAIM_2>"
+    assert vault.unmask("<CLAIM_1>") == "CLM-2923-1"
 
 
 def test_masking_is_idempotent() -> None:

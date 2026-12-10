@@ -699,6 +699,20 @@ and emergency make no model call, handoff, CSRF, role checks, zero raw ids to th
 
 ---
 
+### Later on 2026-12-10 — latency work and a PostgreSQL-only test failure
+
+- **Adjustment claim ids** such as `CLM-2923-1` were masked as `<CLAIM_1>-1`, so the claim tool
+  looked up the original claim instead. The claim-id pattern (masker, output guard, gateway) now
+  takes the suffix. Caught by `test_another_members_claim_is_not_found` on PostgreSQL, where the
+  unordered query picked a different claim than on SQLite; the test now orders by claim id and
+  prints the masked text and plan if it fails. The claim tool itself was never at risk: every
+  query is filtered to the signed-in member.
+- **Latency:** reranking is the slow stage (11–30 s per document question on a 2-core cloud box;
+  plan ~0.6 s, answer 3–5 s). Fixes: SDK retries off so a Groq 429 (free tier: 8,000 tokens/min)
+  falls through to the next provider at once instead of stalling 8–10 s; LLM clients reused;
+  start-up runs one warm search. New `manage.py latency` measures every stage on the real stack —
+  to be run on the 20-core laptop for the real number.
+
 ## Next steps (exact)
 
 1. **Latency** — profile the ~25 s document questions (reranker on CPU, model warm-up, two LLM

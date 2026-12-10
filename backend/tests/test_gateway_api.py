@@ -154,13 +154,18 @@ def test_another_members_claim_is_not_found(api) -> None:
     client, _ = api
     with session_scope() as db:
         other_claim = db.scalar(
-            select(Claim.claim_id).join(Member).where(Member.member_id == OTHER).limit(1)
+            select(Claim.claim_id)
+            .join(Member)
+            .where(Member.member_id == OTHER)
+            .order_by(Claim.claim_id)
+            .limit(1)
         )
     if other_claim is None:
         pytest.skip("no claim for the other member")
     done = _chat(client, f"Show claim {other_claim}")
     tool = done["trace"]["tools"][0]
-    assert tool["name"] == "get_claim" and not tool["ok"]
+    why = f"claim {other_claim}: masked={done['trace'].get('masked')!r} plan={done['trace'].get('plan')}"
+    assert tool["name"] == "get_claim" and not tool["ok"], why
     # Only the member's own typed text ("original", shown back to them) holds the id.
     rest = {k: v for k, v in done["trace"].items() if k != "original"}
     assert other_claim not in json.dumps(rest)

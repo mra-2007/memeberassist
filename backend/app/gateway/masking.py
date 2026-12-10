@@ -43,7 +43,7 @@ _MONTH = (
 _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("EMAIL", re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")),
     ("MEMBER_ID", re.compile(r"\bM\d{5}\b")),
-    ("CLAIM", re.compile(r"\bCLM-\d{3,6}\b", re.IGNORECASE)),
+    ("CLAIM", re.compile(r"\bCLM-\d{3,6}(?:-\d{1,2})?\b", re.IGNORECASE)),
     ("PA", re.compile(r"\bPA-\d{3,6}\b", re.IGNORECASE)),
     ("SSN", re.compile(r"\b\d{3}-\d{2}-\d{4}\b")),
     ("AADHAAR", re.compile(r"\b\d{4}[ -]\d{4}[ -]\d{4}\b|\b\d{12}\b")),
