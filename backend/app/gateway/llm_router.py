@@ -373,6 +373,11 @@ def _is_retryable(error: Exception) -> bool:
         for word in ("unauthor", "forbidden", "api key", "invalid_api_key", "401", "403")
     ):
         return False
+    # Groq's gpt-oss models sometimes try to call a tool on their own even
+    # though no tools are offered; Groq rejects that reply with a 400. The
+    # prompt is fine and another provider (or model) answers it normally.
+    if "model called a tool" in text or "tool_use_failed" in text:
+        return True
     if any(word in text for word in ("invalid", "bad request", "400", "not found", "404")):
         return False
     return any(
