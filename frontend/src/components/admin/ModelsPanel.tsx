@@ -151,7 +151,7 @@ export default function ModelsPanel() {
               </h3>
 
               <p className="mt-2 text-xl font-bold capitalize text-slate-900">
-                {data.privacy_mode.replaceAll('_', ' ')}
+                {data.privacy_mode ? 'Enabled — Local AI only' : 'Disabled — Cloud AI permitted'}
               </p>
             </div>
 

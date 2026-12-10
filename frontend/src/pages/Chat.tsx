@@ -1,3 +1,4 @@
+import SourceCitation from '../components/SourceCitation'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -16,8 +17,11 @@ import {
   Sparkles,
   AlertCircle,
   LoaderCircle,
+  Mic,
+  MicOff,
 } from 'lucide-react'
 import { useChat } from '../hooks/useChat'
+import { useSpeechRecognition } from '../hooks/useSpeechRecognition'
 import SecurityPanel from '../components/SecurityPanel'
 import type { User } from '../types/auth'
 
@@ -46,6 +50,12 @@ export default function Chat({
 
   const busy = chat.loading || chat.actionPending
 
+  const speech = useSpeechRecognition((transcript) => {
+    setInput((previous) =>
+      `${previous.trim()} ${transcript}`.trim().slice(0, 8000),
+    )
+  })
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({
       behavior: 'auto',
@@ -55,6 +65,7 @@ export default function Chat({
 
   function send(text: string) {
     if (!text.trim() || busy) return
+    speech.cancel()
     setInput('')
     void chat.sendMessage(text)
   }
@@ -77,7 +88,7 @@ export default function Chat({
               MemberAssist
             </h1>
             <p className="text-xs text-slate-500">
-              Healthcare assistance
+              {user.role === 'provider' ? 'Provider workspace' : 'Healthcare assistance'}
             </p>
           </div>
         </div>
@@ -99,7 +110,10 @@ export default function Chat({
 
           <button
             type="button"
-            onClick={() => void signOut().catch(() => undefined)}
+            onClick={() => {
+              speech.cancel()
+              void signOut().catch(() => undefined)
+            }}
             className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm hover:bg-slate-100"
           >
             <LogOut size={16} />
@@ -108,14 +122,15 @@ export default function Chat({
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
 
-        <aside className="flex shrink-0 flex-col gap-3 border-b border-slate-200 bg-white p-3 md:w-64 md:border-b-0 md:border-r md:p-5">
+        <aside className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-white p-2 lg:w-56 lg:flex-col lg:flex-nowrap lg:border-b-0 lg:border-r lg:p-4 xl:w-64">
 
           <button
             type="button"
             disabled={chat.actionPending}
             onClick={() => {
+              speech.cancel()
               chat.newChat()
               setInput('')
             }}
@@ -125,7 +140,7 @@ export default function Chat({
             New conversation
           </button>
 
-          <div className="hidden rounded-xl bg-slate-50 p-4 md:block">
+          <div className="hidden rounded-xl bg-slate-50 p-4 lg:block">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
               <UserRound size={18} />
               Your profile
@@ -152,7 +167,7 @@ export default function Chat({
             )}
           </div>
 
-          <div className="hidden rounded-xl border border-teal-100 bg-teal-50 p-4 md:block">
+          <div className="hidden rounded-xl border border-teal-100 bg-teal-50 p-4 lg:block">
             <div className="flex items-center gap-2 text-sm font-semibold text-teal-800">
               <ShieldCheck size={18} />
               Privacy first
@@ -167,7 +182,7 @@ export default function Chat({
             type="button"
             disabled={busy || chat.handoffId !== null}
             onClick={() => void chat.talkToPerson()}
-            className="flex items-center justify-center gap-2 rounded-xl border border-teal-200 px-4 py-3 text-sm font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50 md:mt-auto"
+            className="flex items-center justify-center gap-2 rounded-xl border border-teal-200 px-4 py-3 text-sm font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50 lg:mt-auto"
           >
             <Headphones size={18} />
             {chat.handoffId !== null
@@ -191,16 +206,26 @@ export default function Chat({
                   </div>
 
                   <h2 className="mt-6 text-3xl font-bold text-slate-900">
-                    How can I help you today?
+                    {user.role === 'provider'
+                      ? 'How can we support your practice?'
+                      : 'How can I help you today?'}
                   </h2>
 
                   <p className="mt-3 text-sm leading-relaxed text-slate-500">
-                    Ask about your healthcare coverage, benefits,
-                    claims or plan documents.
+                    {user.role === 'provider'
+                      ? 'Explore coverage policies, authorization requirements, procedure codes and claims guidance.'
+                      : 'Ask about your healthcare coverage, benefits, claims or plan documents.'}
                   </p>
 
                   <div className="mt-8 grid gap-3 sm:grid-cols-2">
-                    {suggestions.map((suggestion) => (
+                    {(user.role === 'provider'
+                      ? [
+                          'What are the prior authorization requirements for an MRI?',
+                          'How do I understand a claim denial reason?',
+                          'Explain CPT and ICD-10 codes.',
+                          'Where can I find coverage policy documents?',
+                        ]
+                      : suggestions).map((suggestion) => (
                       <button
                         key={suggestion}
                         type="button"
@@ -279,16 +304,10 @@ export default function Chat({
 
                             <div className="flex flex-wrap gap-2">
                               {message.response.sources.map((source, index) => (
-                                <span
+                                <SourceCitation
                                   key={`${source.label}-${index}`}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-teal-100 bg-teal-50 px-3 py-2 text-xs text-teal-800"
-                                >
-                                  <FileText size={14} />
-                                  {source.label}: {source.title}
-                                  {source.page != null
-                                    ? ` · p. ${source.page}`
-                                    : ''}
-                                </span>
+                                  source={source}
+                                />
                               ))}
                             </div>
                           </div>
@@ -387,6 +406,19 @@ export default function Chat({
                 </div>
               )}
 
+              {speech.error && (
+                <div role="alert" className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+                  {speech.error}
+                </div>
+              )}
+
+              {speech.listening && (
+                <div role="status" className="mb-3 flex items-center gap-2 rounded-lg bg-teal-50 p-3 text-xs font-medium text-teal-800">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
+                  Listening… Speak your synthetic demo question.
+                </div>
+              )}
+
               <form
                 onSubmit={handleSubmit}
                 className="flex items-end gap-3 rounded-2xl border border-slate-300 bg-white p-3 focus-within:border-teal-600"
@@ -406,11 +438,43 @@ export default function Chat({
                       send(input)
                     }
                   }}
-                  placeholder="Ask about your healthcare benefits..."
+                  placeholder={
+                    user.role === 'provider'
+                      ? 'Ask about coverage policies or claims...'
+                      : 'Ask about your healthcare benefits...'
+                  }
                   rows={2}
                   maxLength={8000}
                   className="min-w-0 flex-1 resize-none bg-transparent p-2 text-sm outline-none"
                 />
+
+                <button
+                  type="button"
+                  aria-label={speech.listening ? 'Stop voice input' : 'Start voice input'}
+                  aria-pressed={speech.listening}
+                  disabled={busy || !speech.supported}
+                  title={speech.supported
+                    ? 'Voice input — synthetic information only'
+                    : 'Voice input unavailable in this browser'}
+                  onClick={() => {
+                    if (speech.listening) {
+                      speech.stop()
+                    } else if (window.confirm(
+                      'Voice recognition may use your browser provider’s external services. Speak synthetic demo information only. Continue?',
+                    )) {
+                      speech.start()
+                    }
+                  }}
+                  className={`shrink-0 rounded-xl p-3 transition disabled:opacity-40 ${
+                    speech.listening
+                      ? 'animate-pulse bg-red-100 text-red-700'
+                      : 'bg-slate-100 text-teal-700 hover:bg-teal-100'
+                  }`}
+                >
+                  {speech.listening
+                    ? <MicOff size={20} />
+                    : <Mic size={20} />}
+                </button>
 
                 {chat.loading ? (
                   <button
@@ -436,6 +500,9 @@ export default function Chat({
 
               <p className="mt-2 text-center text-xs text-slate-500">
                 Synthetic demo only. Not a substitute for medical advice.
+                {speech.supported
+                  ? ' Voice recognition may use external browser services.'
+                  : ' Voice input is unavailable in this browser.'}
               </p>
 
             </div>
@@ -444,7 +511,7 @@ export default function Chat({
         </section>
 
         {showSecurity && (
-          <div className="max-h-[45dvh] shrink-0 overflow-y-auto xl:max-h-none">
+          <div className="max-h-[30dvh] min-h-0 shrink-0 overflow-y-auto lg:max-h-none lg:w-72 xl:w-80">
             <SecurityPanel
               key={chat.latestResponse?.message_id ?? 'pending'}
               response={chat.latestResponse}

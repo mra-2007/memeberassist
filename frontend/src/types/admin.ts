@@ -79,7 +79,7 @@ export interface LocalModel {
 }
 
 export interface ModelStatusResponse {
-  privacy_mode: string
+  privacy_mode: boolean
   main_order: string[]
   aux_order: string[]
   providers: ModelProvider[]

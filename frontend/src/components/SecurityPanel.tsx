@@ -97,7 +97,7 @@ export default function SecurityPanel({
   const hasTrace = Object.keys(trace).length > 0
 
   return (
-    <aside className="w-full shrink-0 overflow-y-auto border-t border-slate-200 bg-white xl:w-80 xl:border-l xl:border-t-0">
+    <aside className="w-full min-w-0 border-t border-slate-200 bg-white lg:border-l lg:border-t-0">
 
       <div className="border-b border-slate-200 p-4">
         <div className="flex items-center gap-2 text-teal-800">
