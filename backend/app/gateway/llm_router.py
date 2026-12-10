@@ -1,0 +1,613 @@
+"""The only module in MemberAssist that may talk to a language model.
+
+Security invariant 2.2.1: no other module imports an LLM SDK or names an LLM
+endpoint, and `tests/test_architecture.py` enforces it. Everything — tools, RAG,
+the API routes, the scripts — comes through here, so masking, the tool
+allowlist, the output guard and the audit log cannot be bypassed by accident.
+
+**This module does not mask anything.** It is the transport, not the gateway.
+Masking happens in the pipeline *before* a call reaches `complete()`, which is
+why the gateway is the caller and never the other way round. The one thing this
+module does enforce is a refusal to send text that still looks like raw identity
+data, as a backstop against a future caller forgetting — see `_assert_masked`.
+
+**Fallback order comes from configuration**, not from code: `MAIN_LLM_ORDER` and
+`AUX_LLM_ORDER` in `.env`. A provider that fails with a retryable error is
+dropped for that call and the next one is tried; a provider that fails because it
+is misconfigured raises, because silently degrading to a weaker model is the kind
+of thing that should be noticed.
+
+Privacy mode (`PRIVACY_MODE=true`) pins every call to the local Ollama provider
+and never falls back to a cloud provider, because the point of privacy mode is
+that nothing leaves the machine.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import time
+from dataclasses import dataclass, field
+from typing import Literal, Protocol
+
+from app.config import get_settings
+
+logger = logging.getLogger(__name__)
+
+Role = Literal["system", "user", "assistant"]
+ProviderName = Literal["gemini", "gemini_lite", "groq", "groq_fast", "openrouter", "ollama"]
+
+#: Provider base URLs. Only this module may name them.
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+
+#: Patterns that must never reach a provider. This is a backstop, not the
+#: masker: if one of these matches, a caller skipped the masking layer and that
+#: is a bug worth failing loudly for rather than a payload worth sending.
+_RAW_IDENTITY_PATTERNS = (
+    ("member id", re.compile(r"\bM1[0-9]{4}\b")),
+    ("ssn", re.compile(r"\b[0-9]{3}-[0-9]{2}-[0-9]{4}\b")),
+    ("email", re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.]{2,}\b")),
+    ("us phone", re.compile(r"\b\(?[0-9]{3}\)?[ .-][0-9]{3}[ .-][0-9]{4}\b")),
+)
+
+
+#: Outcome of the most recent call to each provider, for the AI-stack status
+#: page. Holds timings and scrubbed error text only -- never a key or a prompt.
+LAST_CALLS: dict[str, dict[str, object]] = {}
+
+
+class LlmError(RuntimeError):
+    """A language-model call failed."""
+
+    def __init__(self, provider: str, message: str, *, retryable: bool) -> None:
+        super().__init__(f"{provider}: {message}")
+        self.provider = provider
+        self.retryable = retryable
+
+
+class UnmaskedTextError(RuntimeError):
+    """Text reaching the router still contains raw identity data."""
+
+
+@dataclass(frozen=True)
+class Message:
+    """One turn of a conversation, already masked.
+
+    Attributes:
+        role: Who produced it.
+        content: The masked text.
+    """
+
+    role: Role
+    content: str
+
+
+@dataclass(frozen=True)
+class Completion:
+    """What a provider returned, plus what it cost to get it.
+
+    Attributes:
+        text: The model's reply.
+        provider: Which provider answered.
+        model: The exact model id used.
+        latency_ms: Wall-clock milliseconds for the call that succeeded.
+        attempts: Providers tried, in order, including the one that worked.
+        prompt_tokens: Reported prompt tokens, when the provider reports them.
+        completion_tokens: Reported completion tokens, when reported.
+    """
+
+    text: str
+    provider: str
+    model: str
+    latency_ms: int
+    attempts: tuple[str, ...] = ()
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+
+
+@dataclass(frozen=True)
+class ProviderStatus:
+    """Whether one provider is usable, and which model it would use.
+
+    Attributes:
+        name: Provider name as used in the fallback order.
+        configured: True when a key (or local model name) is present.
+        model: The model id in configuration, if any.
+        reachable: True when a real call succeeded; None when not attempted.
+        detail: One line about what happened. Never contains a key.
+        models_available: Model ids the provider reports, when it can list them.
+    """
+
+    name: str
+    configured: bool
+    model: str
+    reachable: bool | None = None
+    detail: str = ""
+    models_available: tuple[str, ...] = field(default_factory=tuple)
+
+
+class _Adapter(Protocol):
+    """What every provider adapter must offer."""
+
+    name: str
+    model: str
+
+    def complete(
+        self, messages: list[Message], *, temperature: float, max_tokens: int
+    ) -> Completion:
+        """Send a masked conversation and return the reply."""
+        ...
+
+    def list_models(self) -> tuple[str, ...]:
+        """Model ids the provider reports as available."""
+        ...
+
+
+# ---------------------------------------------------------------------------
+# masking backstop
+# ---------------------------------------------------------------------------
+def _assert_masked(messages: list[Message]) -> None:
+    """Refuse to send text that still looks like raw identity data.
+
+    Raises:
+        UnmaskedTextError: when a pattern matches. The message names the kind of
+            identifier found and never includes the matched text itself, because
+            an exception travels into logs.
+    """
+    for message in messages:
+        for label, pattern in _RAW_IDENTITY_PATTERNS:
+            if pattern.search(message.content):
+                raise UnmaskedTextError(
+                    f"A {label} reached the LLM router unmasked in a {message.role} message. "
+                    "The masking layer must run before any provider call; refusing to send."
+                )
+
+
+# ---------------------------------------------------------------------------
+# adapters
+# ---------------------------------------------------------------------------
+def _split_system(messages: list[Message]) -> tuple[str | None, list[Message]]:
+    """Separate a leading system instruction from the conversation."""
+    if messages and messages[0].role == "system":
+        return messages[0].content, messages[1:]
+    return None, messages
+
+
+class GeminiAdapter:
+    """Google Gemini, via the google-genai SDK."""
+
+    def __init__(self, model: str, api_key: str, *, name: str = "gemini") -> None:
+        self.name = name
+        self.model = model
+        self._api_key = api_key
+
+    def _client(self):  # type: ignore[no-untyped-def]
+        from google import genai
+
+        return genai.Client(api_key=self._api_key)
+
+    def list_models(self) -> tuple[str, ...]:
+        """Model ids this key can use that can generate content.
+
+        The client is held in a local for the whole loop on purpose:
+        ``models.list()`` returns a pager that fetches on iteration, so letting
+        the client fall out of scope closes it mid-listing.
+        """
+        try:
+            client = self._client()
+            names: list[str] = []
+            for model in client.models.list():
+                actions = getattr(model, "supported_actions", None) or []
+                if actions and "generateContent" not in actions:
+                    continue
+                raw = getattr(model, "name", "") or ""
+                if raw:
+                    names.append(raw.removeprefix("models/"))
+            return tuple(names)
+        except Exception as error:
+            raise LlmError(self.name, _clean(error), retryable=False) from error
+
+    def complete(
+        self, messages: list[Message], *, temperature: float, max_tokens: int
+    ) -> Completion:
+        from google.genai import types
+
+        system, turns = _split_system(messages)
+        contents = [
+            types.Content(
+                role="model" if message.role == "assistant" else "user",
+                parts=[types.Part(text=message.content)],
+            )
+            for message in turns
+        ]
+        config = types.GenerateContentConfig(
+            temperature=temperature,
+            max_output_tokens=max_tokens,
+            system_instruction=system,
+        )
+        started = time.perf_counter()
+        try:
+            client = self._client()
+            response = client.models.generate_content(
+                model=self.model, contents=contents, config=config
+            )
+        except Exception as error:
+            raise LlmError(self.name, _clean(error), retryable=_is_retryable(error)) from error
+        elapsed = int((time.perf_counter() - started) * 1000)
+
+        usage = getattr(response, "usage_metadata", None)
+        text = (getattr(response, "text", None) or "").strip()
+        if not text:
+            raise LlmError(
+                self.name,
+                f"{self.model} returned an empty reply; "
+                "the token budget may be too small for a thinking model",
+                retryable=True,
+            )
+        return Completion(
+            text=text,
+            provider=self.name,
+            model=self.model,
+            latency_ms=elapsed,
+            prompt_tokens=getattr(usage, "prompt_token_count", None),
+            completion_tokens=getattr(usage, "candidates_token_count", None),
+        )
+
+
+class OpenAiCompatibleAdapter:
+    """Any provider speaking the OpenAI chat API: Groq, OpenRouter, Ollama."""
+
+    def __init__(self, name: str, model: str, api_key: str, base_url: str) -> None:
+        self.name = name
+        self.model = model
+        self._api_key = api_key
+        self._base_url = base_url
+
+    def _client(self):  # type: ignore[no-untyped-def]
+        from openai import OpenAI
+
+        # Ollama needs no key but the SDK requires the argument to be present.
+        return OpenAI(api_key=self._api_key or "not-needed", base_url=self._base_url)
+
+    def list_models(self) -> tuple[str, ...]:
+        """Model ids the provider reports as available."""
+        try:
+            return tuple(model.id for model in self._client().models.list().data)
+        except Exception as error:
+            raise LlmError(self.name, _clean(error), retryable=False) from error
+
+    def complete(
+        self, messages: list[Message], *, temperature: float, max_tokens: int
+    ) -> Completion:
+        started = time.perf_counter()
+        try:
+            response = self._client().chat.completions.create(
+                model=self.model,
+                messages=[{"role": m.role, "content": m.content} for m in messages],  # type: ignore[misc]
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+        except Exception as error:
+            raise LlmError(self.name, _clean(error), retryable=_is_retryable(error)) from error
+        elapsed = int((time.perf_counter() - started) * 1000)
+
+        choice = response.choices[0] if response.choices else None
+        usage = response.usage
+        text = ((choice.message.content if choice else None) or "").strip()
+
+        # A reasoning model spends tokens thinking before it writes anything, and
+        # those tokens count against max_tokens. Too small a budget therefore
+        # returns finish_reason "length" with *empty* content -- a reply that
+        # looks successful and says nothing. Groq's gpt-oss models do exactly
+        # this: at max_tokens=16 the content is empty and all 16 tokens went to
+        # reasoning. Returning that to a member would be a bug, so it is raised
+        # as retryable: the next provider may well answer.
+        if not text and choice is not None and getattr(choice, "finish_reason", "") == "length":
+            raise LlmError(
+                self.name,
+                f"{self.model} hit the {max_tokens}-token limit before writing any reply "
+                "(a reasoning model spends tokens thinking first); raise max_tokens",
+                retryable=True,
+            )
+        if not text:
+            raise LlmError(
+                self.name,
+                f"{self.model} returned an empty reply "
+                f"(finish_reason={getattr(choice, 'finish_reason', 'unknown')!r})",
+                retryable=True,
+            )
+
+        return Completion(
+            text=text,
+            provider=self.name,
+            model=self.model,
+            latency_ms=elapsed,
+            prompt_tokens=getattr(usage, "prompt_tokens", None),
+            completion_tokens=getattr(usage, "completion_tokens", None),
+        )
+
+
+def _clean(error: Exception) -> str:
+    """An error message with anything key-shaped removed.
+
+    Provider SDKs sometimes echo the request, including the key, into the
+    exception string. A key must never reach a log.
+    """
+    text = str(error)
+    text = re.sub(r"(AIza|gsk_|sk-or-v?1?-|sk-)[A-Za-z0-9_\-]{8,}", "<redacted-key>", text)
+    text = re.sub(r"(?i)(api[-_]?key\"?\s*[:=]\s*\"?)[^\s\"&,}]+", r"\1<redacted>", text)
+    return text[:300]
+
+
+def _is_retryable(error: Exception) -> bool:
+    """True for a transient failure worth trying the next provider for.
+
+    An authentication or bad-request failure is not retryable: another provider
+    would not fix a missing key or a malformed prompt, and falling through would
+    hide the real cause.
+    """
+    text = str(error).lower()
+    if any(
+        word in text
+        for word in ("unauthor", "forbidden", "api key", "invalid_api_key", "401", "403")
+    ):
+        return False
+    if any(word in text for word in ("invalid", "bad request", "400", "not found", "404")):
+        return False
+    return any(
+        word in text
+        for word in (
+            "timeout",
+            "timed out",
+            "unavailable",
+            "overloaded",
+            "rate limit",
+            "429",
+            "500",
+            "502",
+            "503",
+            "504",
+            "connection",
+            "temporar",
+        )
+    )
+
+
+# ---------------------------------------------------------------------------
+# the router
+# ---------------------------------------------------------------------------
+def _adapter_for(name: str) -> _Adapter | None:
+    """Build the adapter for a provider name, or None when unconfigured."""
+    settings = get_settings()
+    if name == "gemini" and settings.gemini_api_key and settings.gemini_main_model:
+        return GeminiAdapter(settings.gemini_main_model, settings.gemini_api_key)
+    if name == "gemini_lite" and settings.gemini_api_key and settings.gemini_lite_model:
+        return GeminiAdapter(
+            settings.gemini_lite_model, settings.gemini_api_key, name="gemini_lite"
+        )
+    if name == "groq" and settings.groq_api_key and settings.groq_main_model:
+        return OpenAiCompatibleAdapter(
+            "groq", settings.groq_main_model, settings.groq_api_key, GROQ_BASE_URL
+        )
+    if name == "groq_fast" and settings.groq_api_key and settings.groq_fast_model:
+        return OpenAiCompatibleAdapter(
+            "groq_fast", settings.groq_fast_model, settings.groq_api_key, GROQ_BASE_URL
+        )
+    if name == "openrouter" and settings.openrouter_api_key and settings.openrouter_model:
+        return OpenAiCompatibleAdapter(
+            "openrouter",
+            settings.openrouter_model,
+            settings.openrouter_api_key,
+            OPENROUTER_BASE_URL,
+        )
+    if name == "ollama" and settings.ollama_model:
+        return OpenAiCompatibleAdapter(
+            "ollama", settings.ollama_model, "", settings.ollama_base_url
+        )
+    return None
+
+
+def provider_chain(kind: Literal["main", "aux"] = "main") -> list[str]:
+    """The provider names to try, in order, for this kind of call."""
+    settings = get_settings()
+    if settings.privacy_mode:
+        # Privacy mode means nothing leaves the machine, so there is no fallback.
+        return ["ollama"]
+    return settings.main_chain if kind == "main" else settings.aux_chain
+
+
+def complete(
+    messages: list[Message],
+    *,
+    kind: Literal["main", "aux"] = "main",
+    temperature: float | None = None,
+    max_tokens: int = 800,
+) -> Completion:
+    """Send a masked conversation to the first provider that answers.
+
+    Args:
+        messages: The conversation, already masked by the gateway.
+        kind: ``main`` for reasoning, ``aux`` for cheap auxiliary tasks.
+        temperature: Overrides ``LLM_TEMPERATURE``.
+        max_tokens: Cap on the reply length.
+
+    Returns:
+        The completion, naming the provider and model that answered and every
+        provider tried along the way.
+
+    Raises:
+        UnmaskedTextError: when raw identity data reached the router.
+        LlmError: when no provider in the chain could answer.
+    """
+    _assert_masked(messages)
+    settings = get_settings()
+    chain = provider_chain(kind)
+    attempts: list[str] = []
+    failures: list[str] = []
+
+    for name in chain:
+        adapter = _adapter_for(name)
+        if adapter is None:
+            failures.append(f"{name}: not configured")
+            continue
+        attempts.append(name)
+        try:
+            result = adapter.complete(
+                messages,
+                temperature=settings.llm_temperature if temperature is None else temperature,
+                max_tokens=max_tokens,
+            )
+        except LlmError as error:
+            failures.append(str(error))
+            LAST_CALLS[name] = {
+                "ok": False,
+                "ms": None,
+                "at": time.time(),
+                "detail": str(error)[:200],
+            }
+            if not error.retryable:
+                logger.error("%s failed and is not retryable: %s", name, error)
+                raise
+            logger.warning("%s failed, trying the next provider: %s", name, error)
+            continue
+        logger.info("%s answered in %d ms using %s", name, result.latency_ms, result.model)
+        LAST_CALLS[name] = {"ok": True, "ms": result.latency_ms, "at": time.time(), "detail": ""}
+        return Completion(
+            text=result.text,
+            provider=result.provider,
+            model=result.model,
+            latency_ms=result.latency_ms,
+            attempts=tuple(attempts),
+            prompt_tokens=result.prompt_tokens,
+            completion_tokens=result.completion_tokens,
+        )
+
+    raise LlmError(
+        ",".join(chain) or "none",
+        "no provider in the chain could answer: " + "; ".join(failures),
+        retryable=False,
+    )
+
+
+def check_provider(name: str, *, call: bool = True) -> ProviderStatus:
+    """Report whether one provider is configured and whether it actually answers.
+
+    Args:
+        name: Provider name.
+        call: Make a real one-token call. When False, only configuration is read.
+
+    Returns:
+        Its status. Never contains an API key, including in ``detail``.
+    """
+    settings = get_settings()
+    adapter = _adapter_for(name)
+    model = {
+        "gemini": settings.gemini_main_model,
+        "gemini_lite": settings.gemini_lite_model,
+        "groq": settings.groq_main_model,
+        "groq_fast": settings.groq_fast_model,
+        "openrouter": settings.openrouter_model,
+        "ollama": settings.ollama_model,
+    }.get(name, "")
+
+    if adapter is None:
+        has_key = {
+            "gemini": bool(settings.gemini_api_key),
+            "gemini_lite": bool(settings.gemini_api_key),
+            "groq": bool(settings.groq_api_key),
+            "groq_fast": bool(settings.groq_api_key),
+            "openrouter": bool(settings.openrouter_api_key),
+            "ollama": bool(settings.ollama_model),
+        }.get(name, False)
+        detail = "no model id configured" if has_key else "no API key configured"
+        return ProviderStatus(name=name, configured=False, model=model, detail=detail)
+
+    if not call:
+        return ProviderStatus(name=name, configured=True, model=model, detail="not called")
+
+    try:
+        result = adapter.complete(
+            [Message(role="user", content="Reply with the single word: ready")],
+            temperature=0.0,
+            max_tokens=PROBE_MAX_TOKENS,
+        )
+    except LlmError as error:
+        return ProviderStatus(
+            name=name, configured=True, model=model, reachable=False, detail=str(error)
+        )
+    return ProviderStatus(
+        name=name,
+        configured=True,
+        model=model,
+        reachable=True,
+        detail=f"replied {result.text[:40]!r} in {result.latency_ms} ms",
+    )
+
+
+def _listing_adapter_for(name: str) -> _Adapter | None:
+    """An adapter built for listing only, which needs a key but not a model id.
+
+    ``check-models`` exists to discover model ids, so it cannot require one to
+    already be configured. Listing needs only the credential.
+    """
+    settings = get_settings()
+    if name in ("gemini", "gemini_lite") and settings.gemini_api_key:
+        return GeminiAdapter("", settings.gemini_api_key, name=name)
+    if name in ("groq", "groq_fast") and settings.groq_api_key:
+        return OpenAiCompatibleAdapter(name, "", settings.groq_api_key, GROQ_BASE_URL)
+    if name == "openrouter" and settings.openrouter_api_key:
+        return OpenAiCompatibleAdapter(name, "", settings.openrouter_api_key, OPENROUTER_BASE_URL)
+    if name == "ollama":
+        return OpenAiCompatibleAdapter(name, "", "", settings.ollama_base_url)
+    return None
+
+
+#: Token budget for a liveness probe. Generous on purpose: a reasoning model
+#: spends tokens thinking before it writes, so a small budget produces an empty
+#: reply that looks like a failure of the key rather than of the budget.
+PROBE_MAX_TOKENS = 256
+
+
+def probe_model(provider: str, model: str, *, max_tokens: int = PROBE_MAX_TOKENS) -> Completion:
+    """Make one real call to a named model, whatever is configured in .env.
+
+    ``check-models`` needs this because a provider's model listing is not a
+    promise: Gemini lists models that answer a call with
+    "no longer available to new users". Only a real call settles it.
+
+    Raises:
+        LlmError: when the provider has no credential, or the call fails.
+    """
+    settings = get_settings()
+    adapter: _Adapter | None = None
+    if provider.startswith("gemini") and settings.gemini_api_key:
+        adapter = GeminiAdapter(model, settings.gemini_api_key, name=provider)
+    elif provider.startswith("groq") and settings.groq_api_key:
+        adapter = OpenAiCompatibleAdapter(provider, model, settings.groq_api_key, GROQ_BASE_URL)
+    elif provider == "openrouter" and settings.openrouter_api_key:
+        adapter = OpenAiCompatibleAdapter(
+            provider, model, settings.openrouter_api_key, OPENROUTER_BASE_URL
+        )
+    elif provider == "ollama":
+        adapter = OpenAiCompatibleAdapter(provider, model, "", settings.ollama_base_url)
+    if adapter is None:
+        raise LlmError(provider, "no API key configured", retryable=False)
+
+    return adapter.complete(
+        [Message(role="user", content="Reply with the single word: ready")],
+        temperature=0.0,
+        max_tokens=max_tokens,
+    )
+
+
+def available_models(name: str) -> tuple[str, ...]:
+    """Model ids a provider reports.
+
+    Raises:
+        LlmError: when the provider has no credential, or the listing fails.
+    """
+    adapter = _adapter_for(name) or _listing_adapter_for(name)
+    if adapter is None:
+        raise LlmError(name, "no API key configured", retryable=False)
+    return adapter.list_models()

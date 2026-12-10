@@ -16,8 +16,9 @@ from fastapi import FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import __version__
-from app.api import health
+from app import __version__, logging_filter
+from app.ai import registry
+from app.api import admin, auth, chat, feedback, handoff, health
 from app.config import get_settings
 
 logger = logging.getLogger("memberassist")
@@ -46,10 +47,11 @@ def _apply_telemetry_opt_out() -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """Start-up and shut-down work (local model warm-up lands here in Phase 3)."""
+    """Start-up and shut-down work, including local model warm-up."""
     settings = get_settings()
     _apply_telemetry_opt_out()
     logging.basicConfig(level=settings.log_level.upper())
+    logging_filter.install()
     missing = settings.missing_required_keys()
     if missing:
         logger.warning("Starting with missing configuration: %s", ", ".join(missing))
@@ -59,6 +61,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         settings.app_env,
         "sqlite" if settings.is_sqlite else "postgresql",
     )
+    # Local models load in the background so the server answers health checks
+    # at once; the status page shows each one move from "loading" to "ready".
+    registry.warm_up_in_background()
     yield
     logger.info("MemberAssist shutting down")
 
@@ -103,7 +108,8 @@ def create_app() -> FastAPI:
             response.headers.setdefault(name, value)
         return response
 
-    app.include_router(health.router)
+    for module in (health, auth, chat, feedback, handoff, admin):
+        app.include_router(module.router)
 
     @app.get("/api", tags=["meta"])
     async def api_root() -> dict[str, str]:

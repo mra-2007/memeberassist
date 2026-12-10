@@ -88,6 +88,20 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 30.0
     llm_temperature: float = 0.2
 
+    # ---- local guard models ----------------------------------------------
+    #: Load the prompt-injection and emotion classifiers at start-up. Turn off
+    #: on a machine short of memory; the status page then reports them as off.
+    local_guard_models: bool = True
+    #: Load the embedding and reranking models in the background at start-up,
+    #: so the first question does not pay their ~20 s load time.
+    warm_models: bool = True
+    #: Injection-classifier score at or above which a message is blocked when
+    #: the planning model also flags it. Not yet calibrated on this corpus.
+    injection_block_threshold: float = 0.98
+    #: Mean anger+disgust probability over the last two member messages at
+    #: which the conversation is handed to a person. Not yet calibrated.
+    frustration_threshold: float = 0.6
+
     @field_validator("plan_year", mode="before")
     @classmethod
     def _blank_year_is_default(cls, value: object) -> object:

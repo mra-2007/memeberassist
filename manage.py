@@ -200,6 +200,16 @@ def web() -> None:
 
 
 @app.command()
+def check_models(
+    write: bool = typer.Option(False, "--write", help="Write the chosen model ids into .env."),
+    verbose: bool = typer.Option(False, "-v", "--verbose"),
+) -> None:
+    """List each provider's models, choose ids, and make one real call each."""
+    extra = (["--write"] if write else []) + (["-v"] if verbose else [])
+    _script("check_models", extra)
+
+
+@app.command()
 def db_up() -> None:
     """Start the PostgreSQL container used for development."""
     _exit(_run(["docker", "compose", "up", "-d", "db"]))

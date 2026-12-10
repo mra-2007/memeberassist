@@ -1,0 +1,166 @@
+"""Cost estimator: what a procedure is likely to cost this member.
+
+**All arithmetic happens here, in Python.** The language model receives the
+finished figures and the steps behind them and only explains them. The
+calculation itself is `app/services/cost_sharing.settle`, the same function
+that settles claims, so an estimate and a claim for the same service cannot
+disagree.
+
+Inputs, all real or derived from real data:
+
+* the plan's cost sharing for the procedure's benefit category (CMS filings);
+* the member's remaining deductible and out-of-pocket maximum;
+* a Medicare benchmark price for the procedure code (CMS fee schedules).
+
+The price is a **Medicare benchmark**, not this insurer's contracted rate, and
+the result always says so. Where CMS's average submitted charge is unavailable
+(see PROGRESS.md, blocker B7) there is a single estimate rather than a low-high
+range; no multiplier is invented to manufacture one.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+
+from app.db.models import PlanBenefit, ProcedurePrice
+from app.gateway.tool_registry import Tool, ToolContext, ToolResult, register
+from app.services.cost_sharing import BenefitRule, Settlement, settle
+from app.tools.benefits import load_balance
+from app.tools.reference import code_benefits, match_procedures
+
+DISCLAIMER = (
+    "This is an estimate, not a bill. It uses a Medicare benchmark price; "
+    "your provider's actual charge and your plan's contracted rate may differ."
+)
+
+
+class EstimateArgs(BaseModel):
+    """Arguments for ``estimate_cost``."""
+
+    procedure: str = Field(description='plain name or 5-digit code, e.g. "knee MRI" or "73721"')
+    setting: Literal["office", "facility"] | None = Field(
+        default=None, description="where it is done, if the member said"
+    )
+    network: Literal["in_network", "out_of_network"] = Field(
+        default="in_network", description="provider network tier"
+    )
+
+
+def _rule(row: PlanBenefit | None, benefit_name: str, tier: str) -> BenefitRule:
+    if row is None:
+        return BenefitRule(
+            benefit_name, tier, None, None, False, False, "Not listed in this plan's filing"
+        )
+    return BenefitRule(
+        benefit_name=row.benefit_name,
+        network_tier=row.network_tier,
+        copay=row.copay,
+        coinsurance=row.coinsurance,
+        after_deductible=row.after_deductible,
+        is_covered=row.is_covered,
+        display_text=row.display_text,
+    )
+
+
+def _money(value: Decimal) -> str:
+    return f"${value:,.2f}"
+
+
+def _settlement_view(result: Settlement) -> dict[str, Any]:
+    return {
+        "price_used": _money(result.price_used),
+        "you_pay": _money(result.member_pays),
+        "plan_pays": _money(result.plan_pays),
+        "goes_to_deductible": _money(result.applied_to_deductible),
+        "steps": result.steps,
+    }
+
+
+def estimate_cost(ctx: ToolContext, args: EstimateArgs) -> ToolResult:
+    """Estimate the member's share for one procedure."""
+    if ctx.member is None:
+        return ToolResult(ok=False, error="This is only available to members.")
+
+    codes = match_procedures(args.procedure)
+    if not codes:
+        return ToolResult(
+            ok=False,
+            error=(
+                "I don't have a price for that service. I can estimate common services such as "
+                "an MRI, X-ray, office visit, blood test, physical therapy or an ER visit."
+            ),
+        )
+    code = codes[0]
+    mapping = code_benefits()[code]
+    setting = args.setting or mapping.place_of_service
+
+    prices = ctx.db.scalars(select(ProcedurePrice).where(ProcedurePrice.hcpcs_code == code)).all()
+    price = next(
+        (p for p in prices if p.place_of_service == setting), prices[0] if prices else None
+    )
+    if price is None:
+        return ToolResult(ok=False, error="I don't have a benchmark price for that service.")
+
+    plan, _, _, left = load_balance(ctx, ctx.member)
+    row = ctx.db.scalar(
+        select(PlanBenefit).where(
+            PlanBenefit.plan_id == plan.plan_id,
+            PlanBenefit.benefit_name == mapping.benefit_name,
+            PlanBenefit.network_tier == args.network,
+        )
+    )
+    rule = _rule(row, mapping.benefit_name, args.network)
+
+    low = settle(price.avg_allowed, rule, left)
+    data: dict[str, Any] = {
+        "procedure": mapping.notes or price.description,
+        "procedure_code": code,
+        "setting": price.place_of_service,
+        "network": args.network,
+        "plan": plan.name,
+        "plan_benefit": mapping.benefit_name,
+        "plan_rule": rule.display_text,
+        "covered": rule.is_covered,
+        "deductible_left_before": _money(left.deductible_left),
+        "out_of_pocket_left_before": _money(left.oop_left),
+        "estimate": _settlement_view(low),
+        "price_basis": (f"Medicare average allowed amount, {price.data_year} ({price.source})"),
+        "price_source_url": price.source_url,
+        "prior_authorization_commonly_required": mapping.pa_commonly_required,
+        "disclaimer": DISCLAIMER,
+    }
+    if price.avg_submitted_charge is not None:
+        high = settle(price.avg_submitted_charge, rule, left)
+        data["high_estimate"] = _settlement_view(high)
+        data["range"] = f"{_money(low.member_pays)} to {_money(high.member_pays)}"
+    else:
+        data["range_note"] = (
+            "A single benchmark estimate: CMS's average submitted charge is not available, "
+            "so no high estimate is shown."
+        )
+    if args.network == "out_of_network":
+        data["out_of_network_note"] = (
+            "Out-of-network providers can bill more than the benchmark, "
+            "and the difference may be yours to pay."
+        )
+    if len(codes) > 1:
+        data["other_matches"] = [code_benefits()[c].notes or c for c in codes[1:3]]
+    return ToolResult(ok=True, data=data)
+
+
+register(
+    Tool(
+        name="estimate_cost",
+        description=(
+            "Estimate what a named procedure will cost the member, from their plan's rule, "
+            "their remaining deductible and a Medicare benchmark price. Does all the arithmetic."
+        ),
+        args_model=EstimateArgs,
+        roles=frozenset({"member"}),
+        handler=estimate_cost,
+    )
+)

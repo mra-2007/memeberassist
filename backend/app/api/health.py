@@ -1,15 +1,14 @@
 """Health and readiness endpoints.
 
 ``/api/health`` is cheap and safe to poll (Docker health checks use it).
-``/api/health/models`` gains live model status in Phase 3, when the AI
-registry and LLM router exist; until then it reports which providers are
-*configured* and says so explicitly rather than implying they are loaded.
+``/api/health/models`` reports the live AI stack from the registry: which local
+models are loaded and how each LLM provider last behaved.
 """
 
 from __future__ import annotations
 
 import time
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter
 
@@ -54,18 +53,12 @@ async def config_status() -> dict[str, Any]:
 
 
 @router.get("/models")
-async def models_status() -> dict[str, Any]:
-    """Live AI-stack status.
+def models_status() -> dict[str, Any]:
+    """Live AI-stack status: which models are loaded and how providers last behaved.
 
-    Phase 0 has no models loaded yet, so this returns the honest
-    ``not_implemented_until_phase_3`` readiness state instead of inventing
-    statuses. Phase 3 replaces the body with real registry data.
+    Read from the running process. It makes no provider calls; an admin can ask
+    for a real probe of each provider at ``/api/admin/models?probe=true``.
     """
-    settings = get_settings()
-    readiness: Literal["not_implemented_until_phase_3"] = "not_implemented_until_phase_3"
-    return {
-        "readiness": readiness,
-        "cloud_providers": settings.configured_providers(),
-        "local_models": [],
-        "note": "Model loading and live latency arrive with the AI registry in Phase 3.",
-    }
+    from app.ai import registry
+
+    return registry.status(probe=False)

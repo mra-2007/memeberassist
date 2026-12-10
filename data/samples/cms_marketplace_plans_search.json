@@ -1,0 +1,4353 @@
+{
+ "plans": [
+  {
+   "id": "47501TX0040004",
+   "name": "Wellpoint Essential Bronze 6000 ($0 Virtual PCP + $0 Select Drugs + Incentives)",
+   "premium": 489.4,
+   "premium_w_credit": 166.4,
+   "ehb_premium": 489.4,
+   "pediatric_ehb_premium": 0,
+   "aptc_eligible_premium": 489.4,
+   "metal_level": "Bronze",
+   "type": "HMO",
+   "design_type": "NOT_APPLICABLE",
+   "is_standardized_plan": false,
+   "state": "TX",
+   "benefits": [
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_OUTPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Outpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "SPECIALIST_VISIT",
+     "name": "Specialist Visit",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "URGENT_CARE_CENTERS_OR_FACILITIES",
+     "name": "Urgent Care Centers Or Facilities",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "EMERGENCY_ROOM_SERVICES",
+     "name": "Emergency Room Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 500,
+       "copay_options": "Copay after deductible",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$500 Copay after deductible/50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 500,
+       "copay_options": "Copay after deductible",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$500 Copay after deductible/50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "GENERIC_DRUGS",
+     "name": "Generic Drugs",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 10,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$10",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 35,
+       "copay_options": "",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$35",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "PRIMARY_CARE_VISIT_TO_TREAT_AN_INJURY_OR_ILLNESS",
+     "name": "Primary Care Visit to Treat an Injury or Illness",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_INPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Inpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 500,
+       "copay_options": "Copay per Stay after deductible",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$500 Copay per Stay after deductible/50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    }
+   ],
+   "deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 6000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 6000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    },
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 6000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network Tier 2",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "disease_mgmt_programs": [
+    "Asthma",
+    "Depression",
+    "Diabetes",
+    "Heart Disease",
+    "High Blood Pressure and High Cholesterol",
+    "Low Back Pain",
+    "Pain Management"
+   ],
+   "has_national_network": false,
+   "market": "Individual",
+   "max_age_child": 25,
+   "moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10600,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10600,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    },
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10600,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network Tier 2",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "product_division": "HealthCare",
+   "benefits_url": "https://sbc.wellpoint.com/dpsdeeplink/deepLink/WellpointEssentialBronze60000VirtualPCP0SelectDrugsIncentives/8Y7Z/English/DG166708945699.pdf",
+   "brochure_url": "http://file.wellpoint.com/2026/1081326TXCENWLP_2026.pdf",
+   "formulary_url": "https://www.wellpoint.com/TXSelectdrugtier4even",
+   "network_url": "https://www.wellpoint.com/find-care/?alphaprefix=3730",
+   "issuer": {
+    "id": "47501",
+    "name": "WellPoint",
+    "eligible_dependents": [
+     "Self",
+     "Spouse",
+     "Child",
+     "Stepson or Stepdaughter",
+     "Grandson or Granddaughter",
+     "Life Partner",
+     "Foster Child",
+     "Ward"
+    ],
+    "address": {
+     "street1": "",
+     "street2": "",
+     "city": "",
+     "state": "",
+     "zipcode": ""
+    },
+    "state": "TX",
+    "individual_url": "http://wellpoint.com/",
+    "shop_url": "",
+    "toll_free": "1-833-476-1458",
+    "tty": "1-711-000-0000"
+   },
+   "hsa_eligible": true,
+   "insurance_market": "QHP",
+   "specialist_referral_required": false,
+   "oopc": -1,
+   "tobacco_lookback": 0,
+   "suppression_state": "Available",
+   "guaranteed_rate": false,
+   "simple_choice": false,
+   "quality_rating": {
+    "available": true,
+    "year": 2026,
+    "global_rating": 0,
+    "clinical_quality_management_rating": 0,
+    "enrollee_experience_rating": 0,
+    "plan_efficiency_rating": 0,
+    "global_not_rated_reason": "New-Ineligible for Scoring",
+    "clinical_quality_management_not_rated_reason": "Not Rated",
+    "enrollee_experience_not_rated_reason": "Not Rated",
+    "plan_efficiency_not_rated_reason": "Not Rated"
+   },
+   "is_ineligible": false,
+   "rx_3mo_mail_order": false,
+   "covers_nonhyde_abortion": false,
+   "service_area_id": "TXS001",
+   "waiting_period_duration": ""
+  },
+  {
+   "id": "47501TX0040005",
+   "name": "Wellpoint Essential Bronze 7500 Standard ($0 Virtual PCP + $0 Select Drugs + Incentives)",
+   "premium": 496.04,
+   "premium_w_credit": 173.04,
+   "ehb_premium": 496.04,
+   "pediatric_ehb_premium": 0,
+   "aptc_eligible_premium": 496.04,
+   "metal_level": "Bronze",
+   "type": "HMO",
+   "design_type": "DESIGN1",
+   "is_standardized_plan": true,
+   "state": "TX",
+   "benefits": [
+    {
+     "type": "PRIMARY_CARE_VISIT_TO_TREAT_AN_INJURY_OR_ILLNESS",
+     "name": "Primary Care Visit to Treat an Injury or Illness",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_INPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Inpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "GENERIC_DRUGS",
+     "name": "Generic Drugs",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 25,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$25",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "SPECIALIST_VISIT",
+     "name": "Specialist Visit",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 100,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$100",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "URGENT_CARE_CENTERS_OR_FACILITIES",
+     "name": "Urgent Care Centers Or Facilities",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 75,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$75",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 75,
+       "copay_options": "",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$75",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "EMERGENCY_ROOM_SERVICES",
+     "name": "Emergency Room Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_OUTPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Outpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    }
+   ],
+   "deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 7500,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 7500,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "disease_mgmt_programs": [
+    "Asthma",
+    "Depression",
+    "Diabetes",
+    "Heart Disease",
+    "High Blood Pressure and High Cholesterol",
+    "Low Back Pain",
+    "Pain Management"
+   ],
+   "has_national_network": false,
+   "market": "Individual",
+   "max_age_child": 25,
+   "moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "product_division": "HealthCare",
+   "benefits_url": "https://sbc.wellpoint.com/dpsdeeplink/deepLink/WellpointEssentialBronze7500Standard0VirtualPCP0SelectDrugsIncentives/8Y7L/English/DG166708945631.pdf",
+   "brochure_url": "http://file.wellpoint.com/2026/1081326TXCENWLP_2026.pdf",
+   "formulary_url": "https://www.wellpoint.com/TXSelectdrugtier4even",
+   "network_url": "https://www.wellpoint.com/find-care/?alphaprefix=3730",
+   "issuer": {
+    "id": "47501",
+    "name": "WellPoint",
+    "eligible_dependents": [
+     "Self",
+     "Spouse",
+     "Child",
+     "Stepson or Stepdaughter",
+     "Grandson or Granddaughter",
+     "Life Partner",
+     "Foster Child",
+     "Ward"
+    ],
+    "address": {
+     "street1": "",
+     "street2": "",
+     "city": "",
+     "state": "",
+     "zipcode": ""
+    },
+    "state": "TX",
+    "individual_url": "http://wellpoint.com/",
+    "shop_url": "",
+    "toll_free": "1-833-476-1458",
+    "tty": "1-711-000-0000"
+   },
+   "hsa_eligible": true,
+   "insurance_market": "QHP",
+   "specialist_referral_required": false,
+   "oopc": -1,
+   "tobacco_lookback": 0,
+   "suppression_state": "Available",
+   "guaranteed_rate": false,
+   "simple_choice": false,
+   "quality_rating": {
+    "available": true,
+    "year": 2026,
+    "global_rating": 0,
+    "clinical_quality_management_rating": 0,
+    "enrollee_experience_rating": 0,
+    "plan_efficiency_rating": 0,
+    "global_not_rated_reason": "New-Ineligible for Scoring",
+    "clinical_quality_management_not_rated_reason": "Not Rated",
+    "enrollee_experience_not_rated_reason": "Not Rated",
+    "plan_efficiency_not_rated_reason": "Not Rated"
+   },
+   "is_ineligible": false,
+   "rx_3mo_mail_order": false,
+   "covers_nonhyde_abortion": false,
+   "service_area_id": "TXS001",
+   "waiting_period_duration": ""
+  },
+  {
+   "id": "47501TX0040003",
+   "name": "Wellpoint Essential Bronze 6000 Adult Dental/Vision ($0 Virtual PCP+$0 Select Drugs)",
+   "premium": 497.53,
+   "premium_w_credit": 174.53,
+   "ehb_premium": 489.37,
+   "pediatric_ehb_premium": 0,
+   "aptc_eligible_premium": 489.37,
+   "metal_level": "Bronze",
+   "type": "HMO",
+   "design_type": "NOT_APPLICABLE",
+   "is_standardized_plan": false,
+   "state": "TX",
+   "benefits": [
+    {
+     "type": "PRIMARY_CARE_VISIT_TO_TREAT_AN_INJURY_OR_ILLNESS",
+     "name": "Primary Care Visit to Treat an Injury or Illness",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_INPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Inpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 500,
+       "copay_options": "Copay per Stay after deductible",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$500 Copay per Stay after deductible/50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MAJOR_DENTAL_CARE_ADULT",
+     "name": "Major Dental Care - Adult",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50%",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "SPECIALIST_VISIT",
+     "name": "Specialist Visit",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "URGENT_CARE_CENTERS_OR_FACILITIES",
+     "name": "Urgent Care Centers Or Facilities",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "EMERGENCY_ROOM_SERVICES",
+     "name": "Emergency Room Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 500,
+       "copay_options": "Copay after deductible",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$500 Copay after deductible/50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 500,
+       "copay_options": "Copay after deductible",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$500 Copay after deductible/50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "ROUTINE_DENTAL_SERVICES_ADULT",
+     "name": "Routine Dental Services (Adult)",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "No Charge",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "No Charge",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_OUTPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Outpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "BASIC_DENTAL_CARE_ADULT",
+     "name": "Basic Dental Care - Adult",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.4,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "40%",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "GENERIC_DRUGS",
+     "name": "Generic Drugs",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 10,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$10",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 35,
+       "copay_options": "",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$35",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    }
+   ],
+   "deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 6000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 6000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    },
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 6000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network Tier 2",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "disease_mgmt_programs": [
+    "Asthma",
+    "Depression",
+    "Diabetes",
+    "Heart Disease",
+    "High Blood Pressure and High Cholesterol",
+    "Low Back Pain",
+    "Pain Management"
+   ],
+   "has_national_network": false,
+   "market": "Individual",
+   "max_age_child": 25,
+   "moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10600,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10600,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    },
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10600,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network Tier 2",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "product_division": "HealthCare",
+   "benefits_url": "https://sbc.wellpoint.com/dpsdeeplink/deepLink/WellpointEssentialBronze6000AdultDentalVision0VirtualPCP0SelectDrugs/8Y9K/English/DG166708945663.pdf",
+   "brochure_url": "http://file.wellpoint.com/2026/1081326TXCENWLP_2026.pdf",
+   "formulary_url": "https://www.wellpoint.com/TXSelectdrugtier4even",
+   "network_url": "https://www.wellpoint.com/find-care/?alphaprefix=3732",
+   "issuer": {
+    "id": "47501",
+    "name": "WellPoint",
+    "eligible_dependents": [
+     "Self",
+     "Spouse",
+     "Child",
+     "Stepson or Stepdaughter",
+     "Grandson or Granddaughter",
+     "Life Partner",
+     "Foster Child",
+     "Ward"
+    ],
+    "address": {
+     "street1": "",
+     "street2": "",
+     "city": "",
+     "state": "",
+     "zipcode": ""
+    },
+    "state": "TX",
+    "individual_url": "http://wellpoint.com/",
+    "shop_url": "",
+    "toll_free": "1-833-476-1458",
+    "tty": "1-711-000-0000"
+   },
+   "hsa_eligible": true,
+   "insurance_market": "QHP",
+   "specialist_referral_required": false,
+   "oopc": -1,
+   "tobacco_lookback": 0,
+   "suppression_state": "Available",
+   "guaranteed_rate": false,
+   "simple_choice": false,
+   "quality_rating": {
+    "available": true,
+    "year": 2026,
+    "global_rating": 0,
+    "clinical_quality_management_rating": 0,
+    "enrollee_experience_rating": 0,
+    "plan_efficiency_rating": 0,
+    "global_not_rated_reason": "New-Ineligible for Scoring",
+    "clinical_quality_management_not_rated_reason": "Not Rated",
+    "enrollee_experience_not_rated_reason": "Not Rated",
+    "plan_efficiency_not_rated_reason": "Not Rated"
+   },
+   "is_ineligible": false,
+   "rx_3mo_mail_order": false,
+   "covers_nonhyde_abortion": false,
+   "service_area_id": "TXS001",
+   "waiting_period_duration": ""
+  },
+  {
+   "id": "40788TX0460006",
+   "name": "BSW Savers Bronze HMO H S A 006",
+   "premium": 499.18,
+   "premium_w_credit": 176.18,
+   "ehb_premium": 499.18,
+   "pediatric_ehb_premium": 0,
+   "aptc_eligible_premium": 499.18,
+   "metal_level": "Bronze",
+   "type": "HMO",
+   "design_type": "NOT_APPLICABLE",
+   "is_standardized_plan": false,
+   "state": "TX",
+   "benefits": [
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_OUTPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Outpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "No Charge After Deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "SPECIALIST_VISIT",
+     "name": "Specialist Visit",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "No Charge After Deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "URGENT_CARE_CENTERS_OR_FACILITIES",
+     "name": "Urgent Care Centers Or Facilities",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "No Charge After Deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "No Charge After Deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "EMERGENCY_ROOM_SERVICES",
+     "name": "Emergency Room Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "No Charge After Deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "No Charge After Deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "GENERIC_DRUGS",
+     "name": "Generic Drugs",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "No Charge After Deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "PRIMARY_CARE_VISIT_TO_TREAT_AN_INJURY_OR_ILLNESS",
+     "name": "Primary Care Visit to Treat an Injury or Illness",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "No Charge After Deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_INPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Inpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "No Charge After Deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    }
+   ],
+   "deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 8000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 8000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "disease_mgmt_programs": [
+    "Asthma",
+    "Diabetes",
+    "Heart Disease",
+    "Pregnancy"
+   ],
+   "has_national_network": false,
+   "market": "Individual",
+   "max_age_child": 25,
+   "moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 8000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 8000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "product_division": "HealthCare",
+   "benefits_url": "https://wadcdnstorageprod.blob.core.windows.net/bswhp/PlanDocs/2026/SBC/01_SWHP_2026_BHIW6M06_X_SBC.pdf",
+   "brochure_url": "https://wadcdnstorageprod.blob.core.windows.net/bswhp/Individual/Marketplace/2026/BSWHP-MemberGuide-MktPlc.pdf",
+   "formulary_url": "https://wadcdnstorageprod.blob.core.windows.net/bswhp/Formulary/Essential-Health-Benefits-Formulary-26.pdf",
+   "network_url": "https://portal.swhp.org/#/search?networkCode=PREM_HMO_INDV",
+   "issuer": {
+    "id": "40788",
+    "name": "Baylor Scott and White Health Plan",
+    "eligible_dependents": [
+     "Self",
+     "Spouse",
+     "Child",
+     "Stepson or Stepdaughter",
+     "Grandson or Granddaughter",
+     "Foster Child",
+     "Ward"
+    ],
+    "address": {
+     "street1": "",
+     "street2": "",
+     "city": "",
+     "state": "",
+     "zipcode": ""
+    },
+    "state": "TX",
+    "individual_url": "https://www.bswhealthplan.com/individuals-families/pages/marketplace.aspx",
+    "shop_url": "https://www.bswhealthplan.com/group/pages/default.aspx",
+    "toll_free": "1-844-633-5325",
+    "tty": "1-800-735-2989"
+   },
+   "hsa_eligible": true,
+   "insurance_market": "QHP",
+   "specialist_referral_required": false,
+   "oopc": -1,
+   "tobacco_lookback": 6,
+   "suppression_state": "Available",
+   "guaranteed_rate": false,
+   "simple_choice": false,
+   "quality_rating": {
+    "available": true,
+    "year": 2026,
+    "global_rating": 2,
+    "clinical_quality_management_rating": 2,
+    "enrollee_experience_rating": 0,
+    "plan_efficiency_rating": 3,
+    "global_not_rated_reason": "",
+    "clinical_quality_management_not_rated_reason": "",
+    "enrollee_experience_not_rated_reason": "Insufficient data to calculate a score according to the QRS rating methodology",
+    "plan_efficiency_not_rated_reason": ""
+   },
+   "is_ineligible": false,
+   "rx_3mo_mail_order": false,
+   "covers_nonhyde_abortion": false,
+   "service_area_id": "TXS001",
+   "waiting_period_duration": ""
+  },
+  {
+   "id": "40788TX0460007",
+   "name": "BSW Savers Bronze HMO H S A  007 (CMS Standardized Plan with $0 Pediatric PCP copay)",
+   "premium": 507.17,
+   "premium_w_credit": 184.17,
+   "ehb_premium": 507.17,
+   "pediatric_ehb_premium": 0,
+   "aptc_eligible_premium": 507.17,
+   "metal_level": "Bronze",
+   "type": "HMO",
+   "design_type": "DESIGN1",
+   "is_standardized_plan": true,
+   "state": "TX",
+   "benefits": [
+    {
+     "type": "PRIMARY_CARE_VISIT_TO_TREAT_AN_INJURY_OR_ILLNESS",
+     "name": "Primary Care Visit to Treat an Injury or Illness",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_INPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Inpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_OUTPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Outpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "SPECIALIST_VISIT",
+     "name": "Specialist Visit",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 100,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$100",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "URGENT_CARE_CENTERS_OR_FACILITIES",
+     "name": "Urgent Care Centers Or Facilities",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 75,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$75",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 75,
+       "copay_options": "",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$75",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "EMERGENCY_ROOM_SERVICES",
+     "name": "Emergency Room Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "GENERIC_DRUGS",
+     "name": "Generic Drugs",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 25,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$25",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    }
+   ],
+   "deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 7500,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 7500,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "disease_mgmt_programs": [
+    "Asthma",
+    "Diabetes",
+    "Heart Disease",
+    "Pregnancy"
+   ],
+   "has_national_network": false,
+   "market": "Individual",
+   "max_age_child": 25,
+   "moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "product_division": "HealthCare",
+   "benefits_url": "https://wadcdnstorageprod.blob.core.windows.net/bswhp/PlanDocs/2026/SBC/01_SWHP_2026_BHIW6M41_X_SBC.pdf",
+   "brochure_url": "https://wadcdnstorageprod.blob.core.windows.net/bswhp/Individual/Marketplace/2026/BSWHP-MemberGuide-MktPlc.pdf",
+   "formulary_url": "https://wadcdnstorageprod.blob.core.windows.net/bswhp/Formulary/Essential-Health-Benefits-Formulary-26.pdf",
+   "network_url": "https://portal.swhp.org/#/search?networkCode=PREM_HMO_INDV",
+   "issuer": {
+    "id": "40788",
+    "name": "Baylor Scott and White Health Plan",
+    "eligible_dependents": [
+     "Self",
+     "Spouse",
+     "Child",
+     "Stepson or Stepdaughter",
+     "Grandson or Granddaughter",
+     "Foster Child",
+     "Ward"
+    ],
+    "address": {
+     "street1": "",
+     "street2": "",
+     "city": "",
+     "state": "",
+     "zipcode": ""
+    },
+    "state": "TX",
+    "individual_url": "https://www.bswhealthplan.com/individuals-families/pages/marketplace.aspx",
+    "shop_url": "https://www.bswhealthplan.com/group/pages/default.aspx",
+    "toll_free": "1-844-633-5325",
+    "tty": "1-800-735-2989"
+   },
+   "hsa_eligible": true,
+   "insurance_market": "QHP",
+   "specialist_referral_required": false,
+   "oopc": -1,
+   "tobacco_lookback": 6,
+   "suppression_state": "Available",
+   "guaranteed_rate": false,
+   "simple_choice": false,
+   "quality_rating": {
+    "available": true,
+    "year": 2026,
+    "global_rating": 2,
+    "clinical_quality_management_rating": 2,
+    "enrollee_experience_rating": 0,
+    "plan_efficiency_rating": 3,
+    "global_not_rated_reason": "",
+    "clinical_quality_management_not_rated_reason": "",
+    "enrollee_experience_not_rated_reason": "Insufficient data to calculate a score according to the QRS rating methodology",
+    "plan_efficiency_not_rated_reason": ""
+   },
+   "is_ineligible": false,
+   "rx_3mo_mail_order": false,
+   "covers_nonhyde_abortion": false,
+   "service_area_id": "TXS001",
+   "waiting_period_duration": ""
+  },
+  {
+   "id": "47501TX0040002",
+   "name": "Wellpoint Essential Bronze 4000 HSA (+ Incentives)",
+   "premium": 510.84,
+   "premium_w_credit": 187.84,
+   "ehb_premium": 510.84,
+   "pediatric_ehb_premium": 0,
+   "aptc_eligible_premium": 510.84,
+   "metal_level": "Bronze",
+   "type": "HMO",
+   "design_type": "NOT_APPLICABLE",
+   "is_standardized_plan": false,
+   "state": "TX",
+   "benefits": [
+    {
+     "type": "PRIMARY_CARE_VISIT_TO_TREAT_AN_INJURY_OR_ILLNESS",
+     "name": "Primary Care Visit to Treat an Injury or Illness",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.4,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "40% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_INPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Inpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.4,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 500,
+       "copay_options": "Copay per Stay after deductible",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$500 Copay per Stay after deductible/40% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "GENERIC_DRUGS",
+     "name": "Generic Drugs",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.2,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "20% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.35,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "35% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "SPECIALIST_VISIT",
+     "name": "Specialist Visit",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.4,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "40% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "URGENT_CARE_CENTERS_OR_FACILITIES",
+     "name": "Urgent Care Centers Or Facilities",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.4,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "40% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.4,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "40% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "EMERGENCY_ROOM_SERVICES",
+     "name": "Emergency Room Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.4,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 500,
+       "copay_options": "Copay after deductible",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$500 Copay after deductible/40% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.4,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 500,
+       "copay_options": "Copay after deductible",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$500 Copay after deductible/40% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_OUTPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Outpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.4,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "40% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    }
+   ],
+   "deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 4000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 4000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    },
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 4000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network Tier 2",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "disease_mgmt_programs": [
+    "Asthma",
+    "Depression",
+    "Diabetes",
+    "Heart Disease",
+    "High Blood Pressure and High Cholesterol",
+    "Low Back Pain",
+    "Pain Management"
+   ],
+   "has_national_network": false,
+   "market": "Individual",
+   "max_age_child": 25,
+   "moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 8450,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 8450,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    },
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 8450,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network Tier 2",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "product_division": "HealthCare",
+   "benefits_url": "https://sbc.wellpoint.com/dpsdeeplink/deepLink/WellpointEssentialBronze4000HSAIncentives/8Y9B/English/DG166708944883.pdf",
+   "brochure_url": "http://file.wellpoint.com/2026/1081326TXCENWLP_2026.pdf",
+   "formulary_url": "https://www.wellpoint.com/TXSelectdrugtier4even",
+   "network_url": "https://www.wellpoint.com/find-care/?alphaprefix=3730",
+   "issuer": {
+    "id": "47501",
+    "name": "WellPoint",
+    "eligible_dependents": [
+     "Self",
+     "Spouse",
+     "Child",
+     "Stepson or Stepdaughter",
+     "Grandson or Granddaughter",
+     "Life Partner",
+     "Foster Child",
+     "Ward"
+    ],
+    "address": {
+     "street1": "",
+     "street2": "",
+     "city": "",
+     "state": "",
+     "zipcode": ""
+    },
+    "state": "TX",
+    "individual_url": "http://wellpoint.com/",
+    "shop_url": "",
+    "toll_free": "1-833-476-1458",
+    "tty": "1-711-000-0000"
+   },
+   "hsa_eligible": true,
+   "insurance_market": "QHP",
+   "specialist_referral_required": false,
+   "oopc": -1,
+   "tobacco_lookback": 0,
+   "suppression_state": "Available",
+   "guaranteed_rate": false,
+   "simple_choice": false,
+   "quality_rating": {
+    "available": true,
+    "year": 2026,
+    "global_rating": 0,
+    "clinical_quality_management_rating": 0,
+    "enrollee_experience_rating": 0,
+    "plan_efficiency_rating": 0,
+    "global_not_rated_reason": "New-Ineligible for Scoring",
+    "clinical_quality_management_not_rated_reason": "Not Rated",
+    "enrollee_experience_not_rated_reason": "Not Rated",
+    "plan_efficiency_not_rated_reason": "Not Rated"
+   },
+   "is_ineligible": false,
+   "rx_3mo_mail_order": false,
+   "covers_nonhyde_abortion": false,
+   "service_area_id": "TXS001",
+   "waiting_period_duration": ""
+  },
+  {
+   "id": "40788TX0460009",
+   "name": "BSW Savers Bronze HMO H S A  009 (One free PCP visit, $0 Pediatric PCP visits)",
+   "premium": 513.1,
+   "premium_w_credit": 190.1,
+   "ehb_premium": 513.1,
+   "pediatric_ehb_premium": 0,
+   "aptc_eligible_premium": 513.1,
+   "metal_level": "Bronze",
+   "type": "HMO",
+   "design_type": "NOT_APPLICABLE",
+   "is_standardized_plan": false,
+   "state": "TX",
+   "benefits": [
+    {
+     "type": "SPECIALIST_VISIT",
+     "name": "Specialist Visit",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 100,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$100",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "URGENT_CARE_CENTERS_OR_FACILITIES",
+     "name": "Urgent Care Centers Or Facilities",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 100,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$100",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 100,
+       "copay_options": "",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$100",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "EMERGENCY_ROOM_SERVICES",
+     "name": "Emergency Room Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.3,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "30% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.3,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "30% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_OUTPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Outpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 40,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$40",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "PRIMARY_CARE_VISIT_TO_TREAT_AN_INJURY_OR_ILLNESS",
+     "name": "Primary Care Visit to Treat an Injury or Illness",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 40,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$40",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_INPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Inpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.3,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "30% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "GENERIC_DRUGS",
+     "name": "Generic Drugs",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 25,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$25",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 1,
+       "coinsurance_options": "",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Covered",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    }
+   ],
+   "deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 5300,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 5300,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "disease_mgmt_programs": [
+    "Asthma",
+    "Diabetes",
+    "Heart Disease",
+    "Pregnancy"
+   ],
+   "has_national_network": false,
+   "market": "Individual",
+   "max_age_child": 25,
+   "moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10600,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10600,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "product_division": "HealthCare",
+   "benefits_url": "https://wadcdnstorageprod.blob.core.windows.net/bswhp/PlanDocs/2026/SBC/01_SWHP_2026_BHIW6M29_X_SBC.pdf",
+   "brochure_url": "https://wadcdnstorageprod.blob.core.windows.net/bswhp/Individual/Marketplace/2026/BSWHP-MemberGuide-MktPlc.pdf",
+   "formulary_url": "https://wadcdnstorageprod.blob.core.windows.net/bswhp/Formulary/Essential-Health-Benefits-Formulary-26.pdf",
+   "network_url": "https://portal.swhp.org/#/search?networkCode=PREM_HMO_INDV",
+   "issuer": {
+    "id": "40788",
+    "name": "Baylor Scott and White Health Plan",
+    "eligible_dependents": [
+     "Self",
+     "Spouse",
+     "Child",
+     "Stepson or Stepdaughter",
+     "Grandson or Granddaughter",
+     "Foster Child",
+     "Ward"
+    ],
+    "address": {
+     "street1": "",
+     "street2": "",
+     "city": "",
+     "state": "",
+     "zipcode": ""
+    },
+    "state": "TX",
+    "individual_url": "https://www.bswhealthplan.com/individuals-families/pages/marketplace.aspx",
+    "shop_url": "https://www.bswhealthplan.com/group/pages/default.aspx",
+    "toll_free": "1-844-633-5325",
+    "tty": "1-800-735-2989"
+   },
+   "hsa_eligible": true,
+   "insurance_market": "QHP",
+   "specialist_referral_required": false,
+   "oopc": -1,
+   "tobacco_lookback": 6,
+   "suppression_state": "Available",
+   "guaranteed_rate": false,
+   "simple_choice": false,
+   "quality_rating": {
+    "available": true,
+    "year": 2026,
+    "global_rating": 2,
+    "clinical_quality_management_rating": 2,
+    "enrollee_experience_rating": 0,
+    "plan_efficiency_rating": 3,
+    "global_not_rated_reason": "",
+    "clinical_quality_management_not_rated_reason": "",
+    "enrollee_experience_not_rated_reason": "Insufficient data to calculate a score according to the QRS rating methodology",
+    "plan_efficiency_not_rated_reason": ""
+   },
+   "is_ineligible": false,
+   "rx_3mo_mail_order": false,
+   "covers_nonhyde_abortion": false,
+   "service_area_id": "TXS001",
+   "waiting_period_duration": ""
+  },
+  {
+   "id": "47501TX0030002",
+   "name": "Wellpoint Essential Bronze POS 5500 ($0 Virtual PCP + $0 Select Drugs + Incentives)",
+   "premium": 516.43,
+   "premium_w_credit": 193.43,
+   "ehb_premium": 516.43,
+   "pediatric_ehb_premium": 0,
+   "aptc_eligible_premium": 516.43,
+   "metal_level": "Bronze",
+   "type": "POS",
+   "design_type": "NOT_APPLICABLE",
+   "is_standardized_plan": false,
+   "state": "TX",
+   "benefits": [
+    {
+     "type": "GENERIC_DRUGS",
+     "name": "Generic Drugs",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.35,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "35% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_OUTPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Outpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.35,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "35% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "PRIMARY_CARE_VISIT_TO_TREAT_AN_INJURY_OR_ILLNESS",
+     "name": "Primary Care Visit to Treat an Injury or Illness",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 30,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$30",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_INPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Inpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 500,
+       "copay_options": "Copay per Stay after deductible",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$500 Copay per Stay after deductible/50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "SPECIALIST_VISIT",
+     "name": "Specialist Visit",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.35,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "35% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "URGENT_CARE_CENTERS_OR_FACILITIES",
+     "name": "Urgent Care Centers Or Facilities",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "EMERGENCY_ROOM_SERVICES",
+     "name": "Emergency Room Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 500,
+       "copay_options": "Copay after deductible",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$500 Copay after deductible/50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 500,
+       "copay_options": "Copay after deductible",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$500 Copay after deductible/50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    }
+   ],
+   "deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 5500,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 5500,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    },
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 5500,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network Tier 2",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    },
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 20000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "Out-of-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "disease_mgmt_programs": [
+    "Asthma",
+    "Depression",
+    "Diabetes",
+    "Heart Disease",
+    "High Blood Pressure and High Cholesterol",
+    "Low Back Pain",
+    "Pain Management"
+   ],
+   "has_national_network": false,
+   "market": "Individual",
+   "max_age_child": 25,
+   "moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10600,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10600,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    },
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10600,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network Tier 2",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "product_division": "HealthCare",
+   "benefits_url": "https://sbc.wellpoint.com/dpsdeeplink/deepLink/WellpointEssentialBronzePOS55000VirtualPCP0SelectDrugsIncentives/8Y8G/English/DG166708945301.pdf",
+   "brochure_url": "http://file.wellpoint.com/2026/1081326TXCENWLP_2026.pdf",
+   "formulary_url": "https://www.wellpoint.com/TXSelectdrugtier4even",
+   "network_url": "https://www.wellpoint.com/find-care/?alphaprefix=3730",
+   "issuer": {
+    "id": "47501",
+    "name": "WellPoint",
+    "eligible_dependents": [
+     "Self",
+     "Spouse",
+     "Child",
+     "Stepson or Stepdaughter",
+     "Grandson or Granddaughter",
+     "Life Partner",
+     "Foster Child",
+     "Ward"
+    ],
+    "address": {
+     "street1": "",
+     "street2": "",
+     "city": "",
+     "state": "",
+     "zipcode": ""
+    },
+    "state": "TX",
+    "individual_url": "http://wellpoint.com/",
+    "shop_url": "",
+    "toll_free": "1-833-476-1458",
+    "tty": "1-711-000-0000"
+   },
+   "hsa_eligible": true,
+   "insurance_market": "QHP",
+   "specialist_referral_required": false,
+   "oopc": -1,
+   "tobacco_lookback": 0,
+   "suppression_state": "Available",
+   "guaranteed_rate": false,
+   "simple_choice": false,
+   "quality_rating": {
+    "available": true,
+    "year": 2026,
+    "global_rating": 0,
+    "clinical_quality_management_rating": 0,
+    "enrollee_experience_rating": 0,
+    "plan_efficiency_rating": 0,
+    "global_not_rated_reason": "New-Ineligible for Scoring",
+    "clinical_quality_management_not_rated_reason": "Not Rated",
+    "enrollee_experience_not_rated_reason": "Not Rated",
+    "plan_efficiency_not_rated_reason": "Not Rated"
+   },
+   "is_ineligible": false,
+   "rx_3mo_mail_order": false,
+   "covers_nonhyde_abortion": false,
+   "service_area_id": "TXS001",
+   "waiting_period_duration": ""
+  },
+  {
+   "id": "47501TX0030004",
+   "name": "Wellpoint Essential Bronze POS 7500 Standard ($0 Virtual PCP + $0 Select Drugs + Incentives)",
+   "premium": 520.89,
+   "premium_w_credit": 197.89,
+   "ehb_premium": 520.89,
+   "pediatric_ehb_premium": 0,
+   "aptc_eligible_premium": 520.89,
+   "metal_level": "Bronze",
+   "type": "POS",
+   "design_type": "DESIGN1",
+   "is_standardized_plan": true,
+   "state": "TX",
+   "benefits": [
+    {
+     "type": "GENERIC_DRUGS",
+     "name": "Generic Drugs",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 25,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$25",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_OUTPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Outpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "SPECIALIST_VISIT",
+     "name": "Specialist Visit",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 100,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$100",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "URGENT_CARE_CENTERS_OR_FACILITIES",
+     "name": "Urgent Care Centers Or Facilities",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 75,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$75",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 75,
+       "copay_options": "",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$75",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "EMERGENCY_ROOM_SERVICES",
+     "name": "Emergency Room Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "PRIMARY_CARE_VISIT_TO_TREAT_AN_INJURY_OR_ILLNESS",
+     "name": "Primary Care Visit to Treat an Injury or Illness",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_INPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Inpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    }
+   ],
+   "deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 7500,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 7500,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    },
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 20000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "Out-of-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "disease_mgmt_programs": [
+    "Asthma",
+    "Depression",
+    "Diabetes",
+    "Heart Disease",
+    "High Blood Pressure and High Cholesterol",
+    "Low Back Pain",
+    "Pain Management"
+   ],
+   "has_national_network": false,
+   "market": "Individual",
+   "max_age_child": 25,
+   "moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "product_division": "HealthCare",
+   "benefits_url": "https://sbc.wellpoint.com/dpsdeeplink/deepLink/WellpointEssentialBronzePOS7500Standard0VirtualPCP0SelectDrugsIncentives/8YAQ/English/DG166708945701.pdf",
+   "brochure_url": "http://file.wellpoint.com/2026/1081326TXCENWLP_2026.pdf",
+   "formulary_url": "https://www.wellpoint.com/TXSelectdrugtier4even",
+   "network_url": "https://www.wellpoint.com/find-care/?alphaprefix=3730",
+   "issuer": {
+    "id": "47501",
+    "name": "WellPoint",
+    "eligible_dependents": [
+     "Self",
+     "Spouse",
+     "Child",
+     "Stepson or Stepdaughter",
+     "Grandson or Granddaughter",
+     "Life Partner",
+     "Foster Child",
+     "Ward"
+    ],
+    "address": {
+     "street1": "",
+     "street2": "",
+     "city": "",
+     "state": "",
+     "zipcode": ""
+    },
+    "state": "TX",
+    "individual_url": "http://wellpoint.com/",
+    "shop_url": "",
+    "toll_free": "1-833-476-1458",
+    "tty": "1-711-000-0000"
+   },
+   "hsa_eligible": true,
+   "insurance_market": "QHP",
+   "specialist_referral_required": false,
+   "oopc": -1,
+   "tobacco_lookback": 0,
+   "suppression_state": "Available",
+   "guaranteed_rate": false,
+   "simple_choice": false,
+   "quality_rating": {
+    "available": true,
+    "year": 2026,
+    "global_rating": 0,
+    "clinical_quality_management_rating": 0,
+    "enrollee_experience_rating": 0,
+    "plan_efficiency_rating": 0,
+    "global_not_rated_reason": "New-Ineligible for Scoring",
+    "clinical_quality_management_not_rated_reason": "Not Rated",
+    "enrollee_experience_not_rated_reason": "Not Rated",
+    "plan_efficiency_not_rated_reason": "Not Rated"
+   },
+   "is_ineligible": false,
+   "rx_3mo_mail_order": false,
+   "covers_nonhyde_abortion": false,
+   "service_area_id": "TXS001",
+   "waiting_period_duration": ""
+  },
+  {
+   "id": "47501TX0030003",
+   "name": "Wellpoint Essential Bronze POS 4500 ($0 Virtual PCP + $0 Select Drugs + Incentives)",
+   "premium": 522.16,
+   "premium_w_credit": 199.16,
+   "ehb_premium": 522.16,
+   "pediatric_ehb_premium": 0,
+   "aptc_eligible_premium": 522.16,
+   "metal_level": "Bronze",
+   "type": "POS",
+   "design_type": "NOT_APPLICABLE",
+   "is_standardized_plan": false,
+   "state": "TX",
+   "benefits": [
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_OUTPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Outpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.4,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "40% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "SPECIALIST_VISIT",
+     "name": "Specialist Visit",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 100,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$100",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "URGENT_CARE_CENTERS_OR_FACILITIES",
+     "name": "Urgent Care Centers Or Facilities",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "EMERGENCY_ROOM_SERVICES",
+     "name": "Emergency Room Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 500,
+       "copay_options": "Copay after deductible",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$500 Copay after deductible/50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 500,
+       "copay_options": "Copay after deductible",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$500 Copay after deductible/50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "GENERIC_DRUGS",
+     "name": "Generic Drugs",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 20,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$20",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 35,
+       "copay_options": "",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$35",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "PRIMARY_CARE_VISIT_TO_TREAT_AN_INJURY_OR_ILLNESS",
+     "name": "Primary Care Visit to Treat an Injury or Illness",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 50,
+       "copay_options": "",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$50",
+       "benefit_before_deductible": "BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    },
+    {
+     "type": "MENTAL_BEHAVIORAL_HEALTH_INPATIENT_SERVICES",
+     "name": "Mental/Behavioral Health Inpatient Services",
+     "covered": true,
+     "cost_sharings": [
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 500,
+       "copay_options": "Copay per Stay after deductible",
+       "network_tier": "In-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "$500 Copay per Stay after deductible/50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0,
+       "coinsurance_options": "Not Applicable",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "In-Network Tier 2",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "Not Applicable",
+       "benefit_before_deductible": "Not BBD"
+      },
+      {
+       "coinsurance_rate": 0.5,
+       "coinsurance_options": "Coinsurance after deductible",
+       "copay_amount": 0,
+       "copay_options": "Not Applicable",
+       "network_tier": "Out-of-Network",
+       "csr": "Exchange variant (no CSR)",
+       "display_string": "50% Coinsurance after deductible",
+       "benefit_before_deductible": "Not BBD"
+      }
+     ],
+     "explanation": "",
+     "exclusions": "",
+     "has_limits": false,
+     "limit_unit": "",
+     "limit_quantity": 0
+    }
+   ],
+   "deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 4500,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_deductibles": [
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 4500,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    },
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 4500,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network Tier 2",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    },
+    {
+     "type": "Combined Medical and Drug EHB Deductible",
+     "amount": 20000,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "Out-of-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "disease_mgmt_programs": [
+    "Asthma",
+    "Depression",
+    "Diabetes",
+    "Heart Disease",
+    "High Blood Pressure and High Cholesterol",
+    "Low Back Pain",
+    "Pain Management"
+   ],
+   "has_national_network": false,
+   "market": "Individual",
+   "max_age_child": 25,
+   "moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10600,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "tiered_moops": [
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10600,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    },
+    {
+     "type": "Maximum Out of Pocket for Medical and Drug EHB Benefits (Total)",
+     "amount": 10600,
+     "csr": "Exchange variant (no CSR)",
+     "network_tier": "In-Network Tier 2",
+     "family_cost": "Individual",
+     "individual": true,
+     "family": false,
+     "display_string": ""
+    }
+   ],
+   "product_division": "HealthCare",
+   "benefits_url": "https://sbc.wellpoint.com/dpsdeeplink/deepLink/WellpointEssentialBronzePOS45000VirtualPCP0SelectDrugsIncentives/8Y86/English/DG166708944850.pdf",
+   "brochure_url": "http://file.wellpoint.com/2026/1081326TXCENWLP_2026.pdf",
+   "formulary_url": "https://www.wellpoint.com/TXSelectdrugtier4even",
+   "network_url": "https://www.wellpoint.com/find-care/?alphaprefix=3730",
+   "issuer": {
+    "id": "47501",
+    "name": "WellPoint",
+    "eligible_dependents": [
+     "Self",
+     "Spouse",
+     "Child",
+     "Stepson or Stepdaughter",
+     "Grandson or Granddaughter",
+     "Life Partner",
+     "Foster Child",
+     "Ward"
+    ],
+    "address": {
+     "street1": "",
+     "street2": "",
+     "city": "",
+     "state": "",
+     "zipcode": ""
+    },
+    "state": "TX",
+    "individual_url": "http://wellpoint.com/",
+    "shop_url": "",
+    "toll_free": "1-833-476-1458",
+    "tty": "1-711-000-0000"
+   },
+   "hsa_eligible": true,
+   "insurance_market": "QHP",
+   "specialist_referral_required": false,
+   "oopc": -1,
+   "tobacco_lookback": 0,
+   "suppression_state": "Available",
+   "guaranteed_rate": false,
+   "simple_choice": false,
+   "quality_rating": {
+    "available": true,
+    "year": 2026,
+    "global_rating": 0,
+    "clinical_quality_management_rating": 0,
+    "enrollee_experience_rating": 0,
+    "plan_efficiency_rating": 0,
+    "global_not_rated_reason": "New-Ineligible for Scoring",
+    "clinical_quality_management_not_rated_reason": "Not Rated",
+    "enrollee_experience_not_rated_reason": "Not Rated",
+    "plan_efficiency_not_rated_reason": "Not Rated"
+   },
+   "is_ineligible": false,
+   "rx_3mo_mail_order": false,
+   "covers_nonhyde_abortion": false,
+   "service_area_id": "TXS001",
+   "waiting_period_duration": ""
+  }
+ ],
+ "total": 136,
+ "rate_area": {
+  "state": "TX",
+  "area": 8
+ },
+ "facet_groups": [
+  {
+   "name": "premiums",
+   "facets": [
+    {
+     "value": "200",
+     "count": 10
+    },
+    {
+     "value": "300",
+     "count": 20
+    },
+    {
+     "value": "400",
+     "count": 53
+    },
+    {
+     "value": "500",
+     "count": 87
+    },
+    {
+     "value": "600",
+     "count": 106
+    },
+    {
+     "value": "700",
+     "count": 122
+    },
+    {
+     "value": "800",
+     "count": 132
+    },
+    {
+     "value": "900",
+     "count": 136
+    }
+   ]
+  },
+  {
+   "name": "metalLevels",
+   "facets": [
+    {
+     "value": "Bronze",
+     "count": 33,
+     "standardized_plans": 11
+    },
+    {
+     "value": "Silver",
+     "count": 52,
+     "standardized_plans": 16
+    },
+    {
+     "value": "Gold",
+     "count": 51,
+     "standardized_plans": 15
+    }
+   ]
+  },
+  {
+   "name": "types",
+   "facets": [
+    {
+     "value": "HMO",
+     "count": 94
+    },
+    {
+     "value": "POS",
+     "count": 18
+    },
+    {
+     "value": "EPO",
+     "count": 24
+    }
+   ]
+  },
+  {
+   "name": "issuers",
+   "facets": [
+    {
+     "value": "Ambetter from Superior HealthPlan",
+     "count": 18
+    },
+    {
+     "value": "Baylor Scott and White Health Plan",
+     "count": 10
+    },
+    {
+     "value": "Blue Cross and Blue Shield of Texas",
+     "count": 21
+    },
+    {
+     "value": "Cigna Healthcare",
+     "count": 11
+    },
+    {
+     "value": "Imperial Insurance Companies, Inc.",
+     "count": 7
+    },
+    {
+     "value": "Molina Healthcare",
+     "count": 12
+    },
+    {
+     "value": "Oscar Insurance Company",
+     "count": 23
+    },
+    {
+     "value": "UnitedHealthcare",
+     "count": 14
+    },
+    {
+     "value": "WellPoint",
+     "count": 20
+    }
+   ]
+  },
+  {
+   "name": "diseaseMgmtPrograms",
+   "facets": [
+    {
+     "value": "Asthma",
+     "count": 115
+    },
+    {
+     "value": "Heart Disease",
+     "count": 115
+    },
+    {
+     "value": "Depression",
+     "count": 64
+    },
+    {
+     "value": "Diabetes",
+     "count": 103
+    },
+    {
+     "value": "High Blood Pressure and High Cholesterol",
+     "count": 87
+    },
+    {
+     "value": "Low Back Pain",
+     "count": 41
+    },
+    {
+     "value": "Pain Management",
+     "count": 41
+    },
+    {
+     "value": "Pregnancy",
+     "count": 72
+    },
+    {
+     "value": "Weight Loss Programs",
+     "count": 12
+    }
+   ]
+  },
+  {
+   "name": "simpleChoice",
+   "facets": [
+    {
+     "value": "Simple Choice",
+     "count": 0
+    }
+   ]
+  },
+  {
+   "name": "qualityRatings",
+   "facets": [
+    {
+     "value": "Three Star Rating",
+     "count": 36
+    },
+    {
+     "value": "Two Star Rating",
+     "count": 53
+    }
+   ]
+  }
+ ],
+ "ranges": {
+  "premiums": {
+   "min": 166.4,
+   "max": 844.65
+  },
+  "deductibles": {
+   "min": 0,
+   "max": 10600
+  }
+ }
+}

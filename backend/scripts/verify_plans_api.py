@@ -47,10 +47,17 @@ KEY_REQUEST_URL = "https://developer.cms.gov/marketplace-api"
 #: A household is required by the search endpoint. These values do not affect a
 #: plan's deductible or out-of-pocket maximum, which is what we compare; they
 #: only decide which plans are returned and what subsidy is quoted.
+#:
+#: Age 45 on purpose: at 65 the member is Medicare-eligible and the Marketplace
+#: returns a narrower set, which made plans look absent from the API.
 REFERENCE_HOUSEHOLD = {
     "income": 52000,
-    "people": [{"age": 65, "aptc_eligible": True, "gender": "Male", "uses_tobacco": False}],
+    "people": [{"age": 45, "aptc_eligible": True, "gender": "Male", "uses_tobacco": False}],
 }
+
+#: The search returns at most this many plans per request whatever ``limit``
+#: says, and reports the real count in ``total``. Measured against the live API.
+PAGE_SIZE = 10
 
 #: Dallas County, matching PLAN_STATE / PLAN_COUNTY_FIPS in .env.
 REFERENCE_ZIP = "75252"
@@ -108,23 +115,23 @@ def _api_key() -> str:
     return key
 
 
-def search_plans(*, limit: int = 100, save: bool = True) -> list[dict]:
-    """Fetch the plans offered in the configured county from the live API.
+def search_plans(*, save: bool = True, max_pages: int = 30) -> list[dict]:
+    """Fetch every plan offered in the configured county, following pagination.
 
     Args:
-        limit: Plans to request.
-        save: Write a sample response to ``data/samples`` for reference.
+        save: Write the first page to ``data/samples`` for reference.
+        max_pages: Safety stop, so a changed API cannot loop forever.
 
     Returns:
-        The API's plan objects.
+        Every plan object the API lists for the county.
 
     Raises:
-        MissingApiKeyError: when no key is configured.
+        MissingApiKeyError: when no key is configured or it is rejected.
         RuntimeError: when the API answers with an error.
     """
     settings = get_settings()
     key = _api_key()
-    body = {
+    base_body = {
         "household": REFERENCE_HOUSEHOLD,
         "market": "Individual",
         "place": {
@@ -133,29 +140,58 @@ def search_plans(*, limit: int = 100, save: bool = True) -> list[dict]:
             "zipcode": REFERENCE_ZIP,
         },
         "year": settings.plan_year,
-        "limit": limit,
+        "limit": PAGE_SIZE,
     }
+
+    collected: list[dict] = []
+    seen: set[str] = set()
+    total: int | None = None
+
     with _client() as client:
-        response = client.post(PLAN_SEARCH_URL, params={"apikey": key}, json=body)
+        for page in range(max_pages):
+            body = {**base_body, "offset": page * PAGE_SIZE}
+            response = client.post(PLAN_SEARCH_URL, params={"apikey": key}, json=body)
 
-    if response.status_code in (401, 403):
-        raise MissingApiKeyError(
-            f"The API rejected the key with HTTP {response.status_code}: "
-            f"{response.text[:200]}. Keys expire every 60 days — renew at {KEY_REQUEST_URL}."
-        )
-    if response.status_code >= 400:
-        raise RuntimeError(
-            f"{PLAN_SEARCH_URL} returned HTTP {response.status_code}: {response.text[:300]}"
-        )
+            if response.status_code in (401, 403):
+                raise MissingApiKeyError(
+                    f"The API rejected the key with HTTP {response.status_code}: "
+                    f"{response.text[:200]}. Keys expire every 60 days — "
+                    f"renew at {KEY_REQUEST_URL}."
+                )
+            if response.status_code >= 400:
+                raise RuntimeError(
+                    f"{PLAN_SEARCH_URL} returned HTTP {response.status_code}: {response.text[:300]}"
+                )
 
-    payload = response.json()
-    if save:
-        save_sample("cms_marketplace_plans_search", payload)
-    plans = payload.get("plans") or []
+            payload = response.json()
+            if page == 0:
+                total = payload.get("total")
+                if save:
+                    save_sample("cms_marketplace_plans_search", payload)
+
+            plans = payload.get("plans") or []
+            fresh = [p for p in plans if str(p.get("id")) not in seen]
+            for plan in fresh:
+                seen.add(str(plan.get("id")))
+            collected.extend(fresh)
+
+            if not plans or (total is not None and len(collected) >= total):
+                break
+
     logger.info(
-        "API returned %d plans for %s %s", len(plans), settings.plan_state, settings.plan_year
+        "API lists %s plans for %s %s; fetched %d",
+        total if total is not None else "an unknown number of",
+        settings.plan_state,
+        settings.plan_year,
+        len(collected),
     )
-    return list(plans)
+    if total is not None and len(collected) < total:
+        logger.warning(
+            "fetched %d of %d plans; raise max_pages if a plan is reported absent",
+            len(collected),
+            total,
+        )
+    return collected
 
 
 def _decimal(value: object) -> Decimal | None:
