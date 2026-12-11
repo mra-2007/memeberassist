@@ -808,7 +808,7 @@ button in the frontend (teammate).
 
 **Still to do for done:** click through the demo flows in the browser with the real models.
 
-### Phase 17 — insights dashboard (2026-12-11) 🟡 built and tested; laptop SQL check pending
+### Phase 17 — insights dashboard (2026-12-11) ✅ done
 
 - `backend/app/services/insights.py` + `GET /api/admin/analytics` (admin only), computed from live tables on every call:
   claims and cost by month (plan paid, member paid, denial rate), denial rate by reason (share of all claims),
@@ -821,7 +821,11 @@ button in the frontend (teammate).
 - **Tests:** `tests/test_insights.py` — 7 arithmetic tests and the admin-only check pass in the cloud workspace;
   2 SQL spot-check tests (claim totals, top procedure, denials, PA counts vs direct SQL) need the seeded DB.
 
-**Still to do for done:** run `tests/test_insights.py` on the seeded laptop DB and look at the tab in the browser.
+- **Real seed (Ali's laptop, PostgreSQL, 2026-12-11):** `tests/test_insights.py` passed, including both SQL spot checks
+  (claim totals, denials, top procedure and PA counts match direct SQL).
+- **Browser (2026-12-11):** Admin → Insights opened in Chrome against a throwaway synthetic SQLite fixture (120 claims,
+  14 PA requests, 40 timed answers): every chart and card renders with the fixture's numbers (for example 7 of 40 fallback
+  answers, as seeded). Denial-reason labels widened so long codes are not cut off.
 
 ## Phase 18 — Final, `v2-final` ⬜ not started
 

@@ -24,11 +24,21 @@ import {
 import type { AnalyticsResponse } from '../../types/admin'
 import AnalyticsChart from './AnalyticsChart'
 
-function Stat({ label, value, note }: { label: string; value: string | number; note?: string }) {
+function Stat({
+  label,
+  value,
+  note,
+  small = false,
+}: {
+  label: string
+  value: string | number
+  note?: string
+  small?: boolean
+}) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5">
       <p className="text-xs font-semibold text-slate-500">{label}</p>
-      <p className="mt-3 text-2xl font-bold text-slate-900">{value}</p>
+      <p className={`mt-3 font-bold text-slate-900 ${small ? 'text-base' : 'text-2xl'}`}>{value}</p>
       {note && <p className="mt-2 text-xs text-slate-500">{note}</p>}
     </div>
   )
@@ -166,6 +176,7 @@ export default function ClaimsAnalyticsPanel() {
             />
             <Stat
               label="PA turnaround by outcome"
+              small
               value={
                 Object.keys(data.prior_auth.avg_days_by_outcome).length === 0
                   ? 'Not available'
@@ -236,7 +247,7 @@ export default function ClaimsAnalyticsPanel() {
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart
                       data={data.claims.denials_by_reason.map((d) => ({
-                        name: d.code,
+                        name: d.code.replaceAll('_', ' '),
                         rate: Math.round((d.rate ?? 0) * 1000) / 10,
                         reason: d.reason,
                       }))}
@@ -245,11 +256,13 @@ export default function ClaimsAnalyticsPanel() {
                     >
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
                       <XAxis type="number" unit="%" tick={{ fontSize: 11 }} />
-                      <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={80} />
+                      <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={120} />
                       <Tooltip
                         formatter={(value) => [`${String(value)}%`, 'Denial rate']}
                         labelFormatter={(label) => {
-                          const row = data.claims.denials_by_reason.find((d) => d.code === label)
+                          const row = data.claims.denials_by_reason.find(
+                            (d) => d.code.replaceAll('_', ' ') === label,
+                          )
                           return row?.reason ? `${String(label)}: ${row.reason}` : String(label)
                         }}
                       />
