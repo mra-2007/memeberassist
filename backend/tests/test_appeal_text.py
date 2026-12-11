@@ -194,3 +194,20 @@ def test_two_rejected_drafts_are_refused(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(llm_router, "complete", Drafts(bad, bad))
     with pytest.raises(AppealError):
         appeals.draft_body(_parts())
+
+
+def test_an_uncited_claim_about_what_the_plan_allows_is_caught() -> None:
+    # From a live letter: a reasonable-sounding rule that no cited passage states.
+    sentence = (
+        "Because the plan's documents allow a retroactive review of a service when the "
+        "procedural requirement was unmet, the claim should be reconsidered on its merits."
+    )
+    body = GOOD_BODY.replace("I therefore ask", sentence + "\n\nI therefore ask", 1)
+    assert "uncited_plan_claim" in {p for p, _ in review_body(body)}
+    cited = GOOD_BODY.replace("I therefore ask", sentence[:-1] + " [S3].\n\nI therefore ask", 1)
+    assert "uncited_plan_claim" not in {p for p, _ in review_body(cited)}
+
+
+def test_curly_quotes_dashes_and_spaced_percent_become_ascii() -> None:
+    text = f"{chr(0x201C)}a {chr(0x2026)} b{chr(0x201D)} {chr(0x2014)} 40{chr(0x202F)}% plan{chr(0x2019)}s"
+    assert plain(text) == '"a ... b" - 40% plan\'s'

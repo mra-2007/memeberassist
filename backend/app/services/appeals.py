@@ -63,6 +63,13 @@ _REQUEST: dict[str, str] = {
     ),
 }
 
+#: How the letter names each denial reason (the stored reason is worded to the member).
+DENIAL_LABEL: dict[str, str] = {
+    "PA_MISSING": "Prior authorization not on file by the date of service",
+    "OUT_OF_NETWORK": "Provider treated as out of network",
+    "NOT_COVERED": "Service treated as not covered",
+}
+
 #: What the denial itself establishes, per reason: true for every claim with that code.
 _GROUNDS: dict[str, str] = {
     "PA_MISSING": (
@@ -144,6 +151,11 @@ Truthfulness:
   anything unless the facts say so. For example, never write that the provider "has submitted"
   or "is prepared to submit" a request, or that I "was told" something.
 - Do not claim the service was medically necessary or urgent; the facts do not establish it.
+- Every statement about what the plan, its documents or a glossary says, allows, requires,
+  lists or covers must carry the citation in the same sentence, and the cited passage must say
+  it. If no passage says it, leave it out. Never infer what the plan allows.
+- Do not repeat my member ID, plan name or the denial code: the "Re:" block already has them.
+- Quote sparingly and never with an ellipsis; paraphrase instead.
 - Do not mention enclosures, attachments, contact details or deadlines: the server adds them.
 
 Style: formal, courteous and concise, with precise vocabulary and no filler. Plain ASCII
@@ -229,7 +241,7 @@ def _procedure(claim: Claim) -> str:
 
     mapping = code_benefits().get(claim.hcpcs_code)
     name = (mapping.notes if mapping and mapping.notes else None) or claim.hcpcs_code
-    return f"{name} (procedure code {claim.hcpcs_code})"
+    return f"{name}, procedure code {claim.hcpcs_code}"
 
 
 def gather(db: Session, member: Member, claim: Claim, *, search: Any) -> LetterParts:
@@ -355,6 +367,17 @@ _REVIEW: tuple[tuple[str, str, re.Pattern[str]], ...] = (
         re.compile(
             r"(?<!whether )\b(?:it|this|the \w+) (?:was|is|were) (?:medically )?(?:necessary|"
             r"essential|urgent)\b|\bemergenc\w*\b|\burgent(?:ly)?\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "uncited_plan_claim",
+        "states what the plan or its documents say, allow, require, list or cover without a "
+        "citation in that sentence; cite the passage that says it, or leave the claim out",
+        re.compile(
+            r"(?:^|(?<=[.!?])\s)(?=[^.!?]*\b(?:plan|polic(?:y|ies)|documents?|glossary|"
+            r"summary of benefits)\b[^.!?]*\b(?:allows?|permits?|provides? for|requires?|"
+            r"states?|says?|lists?|defines?|covers?)\b)(?![^.!?]*\[S\d)[^.!?]*[.!?]",
             re.IGNORECASE,
         ),
     ),
@@ -505,13 +528,18 @@ _LEFTOVER = re.compile(r"<[A-Z][A-Z_]*>|<[A-Z][A-Z_]*_\d+>")
 _PLAIN = {
     **dict.fromkeys((0x00A0, 0x2007, 0x2009, 0x202F), " "),  # no-break and thin spaces
     **dict.fromkeys((0x2010, 0x2011, 0x2012, 0x2212), "-"),  # hyphen and minus look-alikes
+    **dict.fromkeys((0x2013, 0x2014), "-"),  # en and em dashes
+    **dict.fromkeys((0x2018, 0x2019, 0x201A), "'"),  # curly single quotes
+    **dict.fromkeys((0x201C, 0x201D, 0x201E), '"'),  # curly double quotes
+    0x2026: "...",
     **dict.fromkeys((0x200B, 0x2120, 0x2122, 0x00AE), None),  # zero-width space, SM, TM, (R)
 }
+_SPACED_PERCENT = re.compile(r"(\d) %")
 
 
 def plain(text: str) -> str:
     """Normalise no-break spaces and hyphen look-alikes (as in ``2026-10-04``) to ASCII."""
-    return unicodedata.normalize("NFC", text).translate(_PLAIN)
+    return _SPACED_PERCENT.sub(r"\1%", unicodedata.normalize("NFC", text).translate(_PLAIN))
 
 
 def ensure_complete(text: str) -> None:
@@ -581,9 +609,10 @@ def fill(db: Session, letter: AppealLetter) -> FilledLetter:
 
     cited = {label for group in _CITED.findall(body) for label in re.findall(r"S\d+", group)}
     references = [plain(format_reference(c)) for c in letter.citations or [] if c["label"] in cited]
-    denial = claim.denial_reason or claim.denial_code or "Not stated"
-    if claim.denial_code and claim.denial_code not in denial:
-        denial = f"{denial} ({claim.denial_code})"
+    code = claim.denial_code or ""
+    denial = DENIAL_LABEL.get(code) or claim.denial_reason or "Not stated"
+    if code:
+        denial = f"{denial} (code {code})"
     contact = [x for x in (member.phone and f"Phone: {member.phone}",
                            member.email and f"Email: {member.email}") if x]  # fmt: skip
     return FilledLetter(
