@@ -213,18 +213,41 @@ def _fired_rules(text: str, raw: str | None = None) -> list[str]:
     return fired
 
 
-def foreign_member_ids(text: str, own_member_id: str | None) -> list[str]:
-    """Member ids in the text that are not the logged-in member's own."""
-    own = (own_member_id or "").upper()
-    return sorted({m.upper() for m in _ID_MEMBER.findall(text)} - {own})
+def instruction_rules(text: str) -> list[str]:
+    """Attack rules that fire on a piece of document text.
+
+    Used on uploaded documents, where text that tries to instruct an AI system
+    is removed before any model sees it. "Another member's data" phrasing is
+    left out: on a statement it is not an instruction.
+    """
+    cleaned = normalise(text)
+    if not cleaned:
+        return []
+    return [rule for rule in _fired_rules(cleaned, text) if not rule.startswith("other_member")]
 
 
-def check_input(text: str, *, own_member_id: str | None) -> GuardVerdict:
+def foreign_member_ids(
+    text: str, own_member_id: str | None, allowed: frozenset[str] = frozenset()
+) -> list[str]:
+    """Member ids in the text that the user may not mention.
+
+    A member may mention only their own id. A provider may mention the ids of
+    members linked to their practice (``allowed``, from the database).
+    """
+    permitted = {(own_member_id or "").upper()} | {a.upper() for a in allowed}
+    return sorted({m.upper() for m in _ID_MEMBER.findall(text)} - permitted)
+
+
+def check_input(
+    text: str, *, own_member_id: str | None, allowed_member_ids: frozenset[str] = frozenset()
+) -> GuardVerdict:
     """Apply the rule-based input guard to a raw message.
 
     Args:
         text: The message exactly as received.
         own_member_id: The logged-in member's id, from the session.
+        allowed_member_ids: Other member ids this user may mention — for a
+            provider, their linked patients. Empty for members.
 
     Returns:
         The verdict. When ``allowed`` is False the gateway replies with
@@ -236,7 +259,7 @@ def check_input(text: str, *, own_member_id: str | None) -> GuardVerdict:
     if len(cleaned) > get_settings().max_message_chars:
         return GuardVerdict(False, "", "too_long", ("length",), TOO_LONG_MESSAGE)
 
-    if foreign_member_ids(cleaned, own_member_id):
+    if foreign_member_ids(cleaned, own_member_id, allowed_member_ids):
         return GuardVerdict(False, cleaned, "other_member", ("foreign_member_id",), POLITE_REFUSAL)
 
     fired = _fired_rules(cleaned, text)

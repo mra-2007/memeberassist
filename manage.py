@@ -390,6 +390,14 @@ def verify_plans(
 
 
 @app.command()
+def make_statements(
+    member: str = typer.Option("M10234", help="Member whose synthetic claims to use."),
+) -> None:
+    """Make 5 synthetic claim statements (3 PDF, 2 images) for explain-my-claim."""
+    _script("make_statements", ["--member", member])
+
+
+@app.command()
 def demo_facts() -> None:
     """Print the demo scenario's real numbers (plan, accumulators, claims)."""
     _script("demo_facts")

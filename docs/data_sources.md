@@ -457,3 +457,13 @@ uv run python manage.py seed        # migrate, then every step below in order
 
 Downloads are cached in `data/raw/`, so re-runs do not re-fetch from CMS.
 Delete that directory to force a fresh download.
+
+## Authored: PA documentation checklist
+
+`data/mappings/pa_documentation.csv` (added 2026-12-11) is **authored for this synthetic case study**, not taken from any insurer. It lists the kinds of documentation public commercial imaging and surgery guidelines commonly ask for (for example a period of conservative care before advanced imaging), so the PA pre-fill can show a provider what is missing. It is a rule table used by Python, never shown as a real payer's policy, and it never approves or denies: people decide.
+
+## Synthetic: claim statements for explain-my-claim (Phase 9)
+
+`manage.py make-statements` (`backend/scripts/make_statements.py`, added 2026-12-11) writes 5 **synthetic** claim statements to `data/synthetic/statements/` (git-ignored): 3 PDFs and 2 images (one PNG, one photo-style JPEG). They are built from the demo member's own synthetic claims, so an explanation can be checked against the database, and every one is printed with "SYNTHETIC DEMO DATA - NOT A REAL INSURANCE DOCUMENT". The layout is our own; it copies no insurer's form or branding. Statement 3 carries a hidden prompt injection (white 1-point text in the PDF text layer) for the security test. `manifest.json` beside the files records what each statement shows.
+
+Text is read locally with PyMuPDF (PDF text layer) and RapidOCR (`rapidocr-onnxruntime`, Apache-2.0, PP-OCR ONNX models bundled in the package) for images and scanned pages. No external service is called.
