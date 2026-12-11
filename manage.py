@@ -210,6 +210,24 @@ def check_models(
 
 
 @app.command()
+def demo_check(
+    base_url: str = typer.Option("https://localhost", "--base-url"),
+    ca_file: str = typer.Option("", "--ca-file"),
+) -> None:
+    """Verify the live MemberAssist demo through the API."""
+    extra = ["--base-url", base_url]
+    if ca_file:
+        extra += ["--ca-file", ca_file]
+    _script("demo_check", extra)
+
+
+@app.command()
+def download_models() -> None:
+    """Download and verify all required local AI models."""
+    _script("download_models")
+
+
+@app.command()
 def db_up() -> None:
     """Start the PostgreSQL container used for development."""
     _exit(_run(["docker", "compose", "up", "-d", "db"]))
