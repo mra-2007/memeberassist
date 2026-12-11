@@ -56,19 +56,17 @@ class LetterModel:
         self.prompts.append(text)
         if "appeal letters" in messages[0].content:
             placeholders = dict.fromkeys(re.findall(r"<[A-Z_]+_\d+>", messages[-1].content))
-            _person, member_id, claim, provider = [*placeholders, "", "", "", ""][:4]
+            _person, _member_id, claim, provider = [*placeholders, "", "", "", ""][:4]
             label = (re.findall(r"\[(S\d+)\]", messages[-1].content) or ["S1"])[0]
             body = (
-                f"I am writing to request an internal appeal of the denial of claim {claim} "
-                f"(member ID {member_id}) for a service I received from {provider}. The claim "
-                "was denied for the reason stated in the denial notice.\n\n"
-                "The denial concerns how the claim was processed rather than a finding that "
-                "the service falls outside my plan's coverage, and my plan documents describe "
-                f"the review process that applies to it [{label}]. I believe a fresh review "
-                "would allow the plan to assess the claim on its merits.\n\n"
-                "I therefore ask the plan to reconsider the denial and reprocess the claim under "
-                "my plan's benefits. If the denial is upheld, I ask for a written explanation "
-                "that identifies the specific plan provision relied on."
+                f"The denial of claim {claim} rests on the reason stated in the denial notice "
+                "and does not, on its face, find that the service is excluded from my plan's "
+                f"coverage or question the judgment of {provider}. A denial of this kind can "
+                "be resolved by reviewing the service on its merits.\n\n"
+                "My plan documents describe the review process that applies to a decision like "
+                f"this one [{label}]. That process exists so the plan can take a full and fair "
+                "second look at its decision, and a fresh review is the natural way to give the "
+                "service the consideration it is due under my benefits."
             )
         elif "planning step" in messages[0].content:
             body = json.dumps(
@@ -162,7 +160,8 @@ def test_a_letter_is_drafted_for_each_appealable_denial(stubs: LetterModel, code
         # Filled in on the server: the real values appear only in the rendered letter.
         filled = appeals.fill(db, letter)
         text = "\n".join(filled.paragraphs)
-        assert claim.claim_id in text and member.member_id in text
+        assert claim.claim_id in text and "I therefore ask the plan" in text
+        assert f"Member ID: {member.member_id}" in filled.reference_lines
         assert member.last_name in filled.sender_lines[0]
         assert not re.search(r"<[A-Z_]+_\d+>", text), "a placeholder was left unfilled"
         assert filled.references

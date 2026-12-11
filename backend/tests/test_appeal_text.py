@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -23,20 +24,16 @@ from app.services.appeals import (
 )
 
 GOOD_BODY = (
-    "I am writing to request an internal appeal of the denial of claim <CLAIM_1> for an MRI "
-    "of a lower-extremity joint without contrast (procedure code 73721), which I received from "
-    "<PROVIDER_1> on October 4, 2026. The claim was denied because no prior authorization was "
-    "on file by the date of service.\n\n"
-    "The denial concerns a procedural requirement about timing rather than a finding that the "
-    "service falls outside my plan's coverage. My plan's documents list diagnostic imaging as a "
-    "service that requires preauthorization [S1], and preauthorization is defined as a decision "
-    "the plan makes about a service before it is provided [S2]. A retroactive review would allow "
-    "the plan to assess this service on its merits, as the appeals process is intended to do "
-    "[S3].\n\n"
-    "I therefore ask the plan to carry out a retroactive prior authorization review of this "
-    "service, reverse the denial, and reprocess the claim under my plan's benefits. If the "
-    "denial is upheld, I ask for a written explanation that identifies the specific plan "
-    "provision relied on, and for copies of the documents used in the decision."
+    "This denial rests on a procedural requirement about timing, not on the substance of the "
+    "care I received. It does not state that the service is excluded from my plan's coverage, "
+    "nor does it question the clinical judgment of <PROVIDER_1>. A denial of this kind can therefore be resolved by reviewing the service on "
+    "its merits rather than on when the paperwork arrived.\n\n"
+    "My plan's Summary of Benefits and Coverage lists diagnostic imaging as a covered service "
+    "that requires preauthorization, which confirms that the service falls within my benefits "
+    "[S1]. The federal Uniform Glossary describes preauthorization as a decision the plan makes "
+    "about a service before it is provided, separate from whether the service is covered [S2]. "
+    "The internal appeals process exists so that the plan can take a full and fair second look "
+    "at decisions of this kind [S3], and a retroactive review is the natural way to do so here."
 )
 
 #: The sentences that made the reviewed sample letter wrong, masked as the model sees them.
@@ -53,7 +50,10 @@ BAD = {
     ),
     "told": "I was told by the office that no authorization was needed.",
     "necessary": "The MRI was medically necessary to diagnose my knee pain.",
-    "markdown": "- I ask the plan to reverse the denial.",
+    "markdown": "- The denial is procedural.",
+    "restates_request": "I ask the plan to reverse the denial.",
+    "denial_code": "The denial was issued under code PA_MISSING.",
+    "member_id": "My member ID is <MEMBER_ID_1>.",
 }
 
 
@@ -98,14 +98,18 @@ def test_a_good_first_person_body_passes_review() -> None:
 
 @pytest.mark.parametrize("name", sorted(BAD))
 def test_review_catches_invented_facts_third_person_and_markdown(name: str) -> None:
-    body = GOOD_BODY.replace("I therefore ask", BAD[name] + "\n\nI therefore ask", 1)
+    body = GOOD_BODY.replace("My plan's Summary", BAD[name] + " My plan's Summary", 1)
+    if name == "markdown":
+        body = GOOD_BODY.replace("My plan's Summary", "\n" + BAD[name] + "\nMy plan's Summary", 1)
     assert review_body(body), f"{name} was not caught"
 
 
 def test_review_needs_first_person_and_a_letter_shape() -> None:
     third = GOOD_BODY.replace("I ", "The member ").replace("my ", "their ")
     assert "not_first_person" in {p for p, _ in review_body(third)}
-    assert "shape" in {p for p, _ in review_body("I appeal claim <CLAIM_1> [S1].")}
+    assert "shape" in {p for p, _ in review_body("My claim <CLAIM_1> was denied [S1].")}
+    three = GOOD_BODY + "\n\nMy plan documents describe the appeals process [S3]."
+    assert "shape" in {p for p, _ in review_body(three)}
 
 
 def test_only_the_members_plan_and_federal_guidance_are_citable() -> None:
@@ -179,7 +183,7 @@ def test_a_rejected_draft_is_rewritten_once_with_the_problems_named(
 ) -> None:
     from app.gateway import llm_router
 
-    bad = GOOD_BODY.replace("I therefore ask", BAD["provider_prepared"] + " I therefore ask")
+    bad = GOOD_BODY.replace("My plan's Summary", BAD["provider_prepared"] + " My plan's Summary")
     model = Drafts(bad, GOOD_BODY)
     monkeypatch.setattr(llm_router, "complete", model)
     body, _ = appeals.draft_body(_parts())
@@ -190,8 +194,8 @@ def test_a_rejected_draft_is_rewritten_once_with_the_problems_named(
 def test_two_rejected_drafts_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.gateway import llm_router
 
-    bad = GOOD_BODY.replace("I am writing", "The member is writing")
-    monkeypatch.setattr(llm_router, "complete", Drafts(bad, bad))
+    bad = GOOD_BODY.replace("My plan's Summary", "The member received the MRI. My plan's Summary")
+    monkeypatch.setattr(llm_router, "complete", Drafts(bad, bad, bad))
     with pytest.raises(AppealError):
         appeals.draft_body(_parts())
 
@@ -202,12 +206,34 @@ def test_an_uncited_claim_about_what_the_plan_allows_is_caught() -> None:
         "Because the plan's documents allow a retroactive review of a service when the "
         "procedural requirement was unmet, the claim should be reconsidered on its merits."
     )
-    body = GOOD_BODY.replace("I therefore ask", sentence + "\n\nI therefore ask", 1)
+    body = GOOD_BODY.replace("My plan's Summary", sentence + " My plan's Summary", 1)
     assert "uncited_plan_claim" in {p for p, _ in review_body(body)}
-    cited = GOOD_BODY.replace("I therefore ask", sentence[:-1] + " [S3].\n\nI therefore ask", 1)
+    cited = GOOD_BODY.replace("My plan's Summary", sentence[:-1] + " [S3]. My plan's Summary", 1)
     assert "uncited_plan_claim" not in {p for p, _ in review_body(cited)}
 
 
 def test_curly_quotes_dashes_and_spaced_percent_become_ascii() -> None:
     text = f"{chr(0x201C)}a {chr(0x2026)} b{chr(0x201D)} {chr(0x2014)} 40{chr(0x202F)}% plan{chr(0x2019)}s"
     assert plain(text) == '"a ... b" - 40% plan\'s'
+
+
+def _claim(code: str, hcpcs: str = "73721") -> Any:
+    return SimpleNamespace(
+        claim_id="CLM-4521", denial_code=code, hcpcs_code=hcpcs,
+        service_date=dt.date(2026, 10, 4),
+    )  # fmt: skip
+
+
+def test_the_server_writes_the_opening_and_the_request() -> None:
+    provider = SimpleNamespace(name="Natalia Cabrera Almonte, MD")
+    opening = appeals.opening_paragraph(_claim("PA_MISSING"), provider)  # type: ignore[arg-type]
+    assert opening == (
+        "I am writing to request an internal appeal of the denial of claim CLM-4521 for the MRI "
+        "of a lower-extremity joint without contrast (procedure code 73721) that I received from "
+        "Natalia Cabrera Almonte, MD on October 4, 2026. The claim was denied because no prior "
+        "authorization was on file by the date of service."
+    )
+    for code in appeals.APPEALABLE:
+        request = appeals.request_paragraph(_claim(code))  # type: ignore[arg-type]
+        assert request.startswith("I therefore ask the plan to ") and appeals.IF_UPHELD in request
+        assert review_body(opening) and "  " not in request
