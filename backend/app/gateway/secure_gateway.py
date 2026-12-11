@@ -49,6 +49,7 @@ from app.gateway.system_prompt import CANARY, INTENTS, answer_prompt, planner_pr
 from app.gateway.tool_registry import Execution, Source, ToolContext, execute, tools_for_role
 from app.gateway.vault import Vault, vault_store
 from app.services import handoffs
+from app.services.pa import linked_member_ids
 from app.services.safety_routes import MEDICAL_ADVICE_REPLY, OUT_OF_SCOPE_REPLY, screen
 
 logger = logging.getLogger(__name__)
@@ -379,7 +380,11 @@ class _Run:
 
         # [2] input guard
         stage = time.perf_counter()
-        verdict = check_input(self.raw_text, own_member_id=own_id)
+        verdict = check_input(
+            self.raw_text,
+            own_member_id=own_id,
+            allowed_member_ids=frozenset(linked_member_ids(self.db, self.user)),
+        )
         injection_score = signals.score_injection(verdict.text) if verdict.text else None
         emotion = signals.score_emotion(verdict.text) if verdict.text else None
         self.timed("input_guard", stage)

@@ -457,3 +457,7 @@ uv run python manage.py seed        # migrate, then every step below in order
 
 Downloads are cached in `data/raw/`, so re-runs do not re-fetch from CMS.
 Delete that directory to force a fresh download.
+
+## Authored: PA documentation checklist
+
+`data/mappings/pa_documentation.csv` (added 2026-12-11) is **authored for this synthetic case study**, not taken from any insurer. It lists the kinds of documentation public commercial imaging and surgery guidelines commonly ask for (for example a period of conservative care before advanced imaging), so the PA pre-fill can show a provider what is missing. It is a rule table used by Python, never shown as a real payer's policy, and it never approves or denies: people decide.
