@@ -1,6 +1,7 @@
 export type UserRole = 'member' | 'provider' | 'agent' | 'admin'
 
 export interface User {
+  refill_alert_count?: number
   username: string
   display_name: string
   role: UserRole

@@ -792,3 +792,16 @@ Pending:
 - Structured refills response integration with SecureGateway.
 - Login reminder banner.
 - Live conversational verification.
+
+### Phase 15 — Login Refill Reminder Verification
+
+- Added authenticated member-specific refill alert count.
+- Added seven-day medication reminder banner.
+- Verified seeded member accounts.
+- Verified no refill alerts exposed to agent, admin or provider.
+- Successfully verified reminder banner in browser.
+- Frontend lint, typecheck and build passed.
+- Backend: 218 passed, 6 skipped, 10 deselected.
+- Confirmed existing pa.py Mypy error on main.
+
+Pending: live AI responses and structured gateway integration.
