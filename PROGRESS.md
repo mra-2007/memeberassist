@@ -771,3 +771,24 @@ has verified LLM provider connectivity.
 5. **Phase 8** — Docker Compose for backend + frontend, README, `demo_check.py`, tag `v1-core`.
 6. **CMS key** — run `manage.py verify-plans` with the saved key (B3).
 7. **Ollama privacy mode** — install Ollama, try a 3B tool-calling model (B4).
+
+### Phase 15 — Medication Refills (2026-12-11)
+
+Implemented:
+- Member-only get_my_refills tool.
+- Refill lookup using authenticated member identity.
+- Overdue, due today, due soon and upcoming statuses.
+- Seven-day reminder threshold.
+- Frontend refill cards with safety disclaimer.
+
+Verification:
+- All 12 refill tests passed.
+- Member isolation and unauthorized access tested.
+- Seeded demo member returned two medication schedules.
+- Earliest refill correctly reported as due in three days.
+- Frontend lint, typecheck and production build passed.
+
+Pending:
+- Structured refills response integration with SecureGateway.
+- Login reminder banner.
+- Live conversational verification.

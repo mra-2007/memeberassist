@@ -1,3 +1,5 @@
+import type { RefillResult } from '../components/RefillCards'
+
 export interface ChatRequest {
   message: string
   conversation_id: number | null
@@ -48,6 +50,7 @@ export interface ChatSource {
 }
 
 export interface DoneEvent {
+  refills?: RefillResult[]
   type: 'done'
   message_id: number | null
   conversation_id: number

@@ -1,3 +1,4 @@
+import RefillCards from '../components/RefillCards'
 import SourceCitation from '../components/SourceCitation'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -254,6 +255,10 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                           </div>
                         )}
                       </div>
+
+                      {message.response?.path === 'answered' && message.response.refills && (
+                        <RefillCards refills={message.response.refills} />
+                      )}
 
                       {message.response && message.response.sources.length > 0 && (
                         <div className="mt-3">

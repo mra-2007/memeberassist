@@ -9,6 +9,7 @@ from app.tools import (
     handoff,
     pa,
     plan_documents,
+    refills,
 )
 
 __all__ = [
@@ -20,4 +21,5 @@ __all__ = [
     "handoff",
     "pa",
     "plan_documents",
+    "refills",
 ]
