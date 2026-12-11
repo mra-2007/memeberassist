@@ -1,4 +1,5 @@
 import RefillCards from '../components/RefillCards'
+import ProviderCards from '../components/ProviderCards'
 import SourceCitation from '../components/SourceCitation'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react'
 import { useChat } from '../hooks/useChat'
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition'
+import StatementUpload from '../components/StatementUpload'
 import SecurityPanel from '../components/SecurityPanel'
 import type { User } from '../types/auth'
 
@@ -282,6 +284,9 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                       {message.response?.path === 'answered' && message.response.refills && (
                         <RefillCards refills={message.response.refills} />
                       )}
+                      {message.response?.path === 'answered' && message.response.providers && (
+                        <ProviderCards providers={message.response.providers} />
+                      )}
 
                       {message.response && message.response.sources.length > 0 && (
                         <div className="mt-3">
@@ -425,6 +430,14 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                   maxLength={8000}
                   className="min-w-0 flex-1 resize-none bg-transparent p-2 text-sm outline-none"
                 />
+
+                {user.role === 'member' && (
+                  <StatementUpload
+                    conversationId={chat.conversationId}
+                    disabled={busy}
+                    onAsk={(question, id) => void chat.sendMessage(question, false, id)}
+                  />
+                )}
 
                 <button
                   type="button"

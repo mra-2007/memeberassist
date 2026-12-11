@@ -23,7 +23,15 @@ export function useChat() {
     }
   }, [])
 
-  async function sendMessage(text: string, detailed = false): Promise<void> {
+  /**
+   * Send a message. `conversationOverride` is for a chat that the server has
+   * just created, such as by a statement upload, before React state catches up.
+   */
+  async function sendMessage(
+    text: string,
+    detailed = false,
+    conversationOverride?: number,
+  ): Promise<void> {
     const message = text.trim()
 
     if (!message || controllerRef.current || actionRef.current) return
@@ -49,7 +57,7 @@ export function useChat() {
       const result = await streamChat(
         {
           message,
-          conversation_id: conversationId,
+          conversation_id: conversationOverride ?? conversationId,
           detailed,
         },
         (event) => {

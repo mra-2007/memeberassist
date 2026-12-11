@@ -110,6 +110,9 @@ def status(*, probe: bool = False) -> dict[str, Any]:
     local = [
         {"name": name, "runs": "local", **entry} for name, entry in _retrieval.items()
     ] + signals.status()
+    from app.ai import ocr
+
+    local.append(ocr.status())
     local.append(
         {
             "name": "Name recognition for masking",

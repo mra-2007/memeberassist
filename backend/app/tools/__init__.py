@@ -23,3 +23,7 @@ __all__ = [
     "plan_documents",
     "refills",
 ]
+
+from app.tools import providers as providers
+
+__all__.append("providers")

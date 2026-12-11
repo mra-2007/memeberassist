@@ -1,4 +1,5 @@
 import type { RefillResult } from '../components/RefillCards'
+import type { ProviderResult } from '../components/ProviderCards'
 
 export interface ChatRequest {
   message: string
@@ -51,6 +52,7 @@ export interface ChatSource {
 
 export interface DoneEvent {
   refills?: RefillResult[]
+  providers?: ProviderResult[]
   type: 'done'
   message_id: number | null
   conversation_id: number

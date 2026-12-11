@@ -31,7 +31,8 @@ class ExplainCodesArgs(BaseModel):
     )
 
 
-def _explain_one(code: str) -> dict[str, Any]:
+def explain_one(code: str) -> dict[str, Any]:
+    """Explain one code from verified tables and public NLM sources; never invented text."""
     value = code.strip().upper()
     kind = clinical_tables.classify_code(value)
     entry: dict[str, Any] = {"code": value, "system": kind}
@@ -74,7 +75,7 @@ def _explain_one(code: str) -> dict[str, Any]:
 
 def explain_codes(_: ToolContext, args: ExplainCodesArgs) -> ToolResult:
     """Explain each code in plain language."""
-    return ToolResult(ok=True, data={"codes": [_explain_one(code) for code in args.codes]})
+    return ToolResult(ok=True, data={"codes": [explain_one(code) for code in args.codes]})
 
 
 register(
