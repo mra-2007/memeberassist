@@ -423,17 +423,19 @@ filings whether or not the API is ever reachable.
 
 ---
 
-## Sources for later phases
+## Sources for the week-2 phases (status 2026-12-11)
 
-Recorded here now so the plan is visible; not yet called.
-
-| Phase | Source | Endpoint |
+| Phase | Source | Status |
 | --- | --- | --- |
 | ~~2~~ | ~~Plan SBC PDFs, glossaries, appeals, Medicare policy~~ | **Done 2026-10-28 — see section 7 above.** |
-| 12 | NPI Registry, by specialty and city | as section 4 above |
-| 15 | RxNav (RxNorm normalisation) | `https://rxnav.nlm.nih.gov/REST/rxcui.json?name=<name>` — reachable, verified 2026-10-27 |
-| 15 | openFDA drug labels | `https://api.fda.gov/drug/label.json?search=openfda.generic_name:"<name>"&limit=1` — reachable, verified 2026-10-27 |
-| 15 | CMS Marketplace API drug coverage | `/drugs/covered` — **needs `CMS_MARKETPLACE_API_KEY`** |
+| 12 | NPI Registry, by specialty and city | **In use.** `find_provider` searches the 64 real NPI providers already seeded (section 4). Network membership is **simulated** (`providers.in_network`) and the UI says so |
+| 15 | Refill schedules | **Synthetic**, written by `make-data` into `refills` (`is_synthetic = true`) |
+| 15 | RxNav (RxNorm normalisation) | Not used yet. `https://rxnav.nlm.nih.gov/REST/rxcui.json?name=<name>` — reachable, verified 2026-10-27 |
+| 15 | openFDA drug labels | Not used yet. `https://api.fda.gov/drug/label.json?search=openfda.generic_name:"<name>"&limit=1` — reachable, verified 2026-10-27 |
+| 15 | CMS Marketplace API drug coverage | Not used yet. `/drugs/covered` — **needs `CMS_MARKETPLACE_API_KEY`** |
+| 14 | Voice | No data source. Audio is transcribed locally by faster-whisper (pending PR #14) and never stored |
+| 9 | Claim statements | **Synthetic**, see the last section |
+| 10 | Appeal letters | Cite only the member's own plan documents and CMS / HealthCare.gov pages already in the knowledge base |
 
 ---
 
