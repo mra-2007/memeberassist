@@ -775,7 +775,7 @@ the codes on it, so the reply passes every gateway layer and the output guard.
 correct, injection ignored) — `manage.py make-statements`, then upload each in the app; upload
 button in the frontend (teammate).
 
-### Phase 16 — sentiment tracking (2026-12-11) 🟡 built, laptop DB run pending
+### Phase 16 — sentiment tracking (2026-12-11) 🟡 built and tested; live check pending
 
 - `backend/app/services/sentiment.py`: rolling frustration score (exponentially weighted, newest message weight 0.5), mood `calm` / `tense` (≥ 0.35) / `frustrated` (≥ 0.6).
 - **Tone:** when the mood is tense or frustrated, the answering model gets one extra system line (acknowledge / apologise briefly, no cheerful filler; offer a person when frustrated).
@@ -783,6 +783,9 @@ button in the frontend (teammate).
 - **Agent console:** mood badge, rolling score, peak and a per-message frustration bar chart (`components/agent/FrustrationTrend.tsx`).
 - **Dashboard:** `GET /api/admin/sentiment` + `components/admin/SentimentPanel.tsx` on the Insights tab (mood counts, average by day, frustration handoffs).
 - **Tests:** `tests/test_sentiment.py` — 8 arithmetic tests pass in the cloud workspace; the 3 scripted-conversation tests (angry escalates, calm doesn't, tone softens) need the seeded DB.
+  **Real seed (Ali's laptop, PostgreSQL, 2026-12-11):** `tests/test_sentiment.py` **11 passed**, 0 failed (full suite before the test-script fix: 266 passed, only these 2 scripted tests failed).
+
+**Still to do for done:** in the browser with the real emotion model, check that an angry conversation hands off and a calm one doesn't.
 
 ### Phase 13 — proactive suggestions (2026-12-11)
 
