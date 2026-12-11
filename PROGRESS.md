@@ -835,6 +835,39 @@ button in the frontend (teammate).
 6. **CMS key** — run `manage.py verify-plans` with the saved key (B3).
 7. **Ollama privacy mode** — install Ollama, try a 3B tool-calling model (B4).
 
+### Phase 15 — Medication Refills (2026-12-11)
+
+Implemented:
+- Member-only get_my_refills tool.
+- Refill lookup using authenticated member identity.
+- Overdue, due today, due soon and upcoming statuses.
+- Seven-day reminder threshold.
+- Frontend refill cards with safety disclaimer.
+
+Verification:
+- All 12 refill tests passed.
+- Member isolation and unauthorized access tested.
+- Seeded demo member returned two medication schedules.
+- Earliest refill correctly reported as due in three days.
+- Frontend lint, typecheck and production build passed.
+
+Pending:
+- Structured refills response integration with SecureGateway.
+- Login reminder banner.
+- Live conversational verification.
+
+### Phase 15 — Login Refill Reminder Verification
+
+- Added authenticated member-specific refill alert count.
+- Added seven-day medication reminder banner.
+- Verified seeded member accounts.
+- Verified no refill alerts exposed to agent, admin or provider.
+- Successfully verified reminder banner in browser.
+- Frontend lint, typecheck and build passed.
+- Backend: 218 passed, 6 skipped, 10 deselected.
+- Confirmed existing pa.py Mypy error on main.
+
+Pending: live AI responses and structured gateway integration.
 ### Phase 12 — Find a Doctor (2026-12-11)
 
 Implemented:

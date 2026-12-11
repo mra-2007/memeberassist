@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from functools import lru_cache
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth.deps import current_user
 from app.auth.jwt import CSRF_COOKIE, SESSION_COOKIE, issue_token
 from app.auth.passwords import hash_password, verify_password
 from app.config import get_settings
-from app.db.models import Plan, User
+from app.db.models import Plan, Refill, User
 from app.db.session import get_db
 from app.gateway import audit
 from app.gateway.rate_limit import LOGIN_LIMIT_PER_MINUTE, limiter
@@ -50,6 +51,17 @@ def _profile(user: User, db: Session) -> dict[str, Any]:
         plan = db.get(Plan, user.member.plan_id)
         profile["member_id"] = user.member.member_id
         profile["plan_name"] = plan.name if plan else None
+
+        if user.role == "member":
+            profile["refill_alert_count"] = (
+                db.scalar(
+                    select(func.count(Refill.id)).where(
+                        Refill.member_id == user.member.member_id,
+                        Refill.next_due <= date.today() + timedelta(days=7),
+                    )
+                )
+                or 0
+            )
     return profile
 
 
