@@ -11,11 +11,7 @@ import {
   AlertCircle,
 } from 'lucide-react'
 import { getDemoAccounts } from '../lib/auth'
-import type {
-  DemoAccount,
-  LoginRequest,
-  User,
-} from '../types/auth'
+import type { DemoAccount, LoginRequest, User } from '../types/auth'
 
 interface LoginProps {
   signIn: (credentials: LoginRequest) => Promise<User>
@@ -65,9 +61,7 @@ export default function Login({ signIn, error }: LoginProps) {
 
   return (
     <main className="min-h-screen bg-slate-50 lg:grid lg:grid-cols-2">
-
       <section className="flex flex-col justify-between bg-teal-950 p-8 text-white lg:min-h-screen lg:p-16">
-
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-teal-700 p-3">
             <HeartPulse size={28} aria-hidden="true" />
@@ -75,9 +69,7 @@ export default function Login({ signIn, error }: LoginProps) {
 
           <div>
             <h1 className="text-2xl font-bold">MemberAssist</h1>
-            <p className="text-sm text-teal-200">
-              Intelligent healthcare assistance
-            </p>
+            <p className="text-sm text-teal-200">Intelligent healthcare assistance</p>
           </div>
         </div>
 
@@ -88,15 +80,12 @@ export default function Login({ signIn, error }: LoginProps) {
 
           <h2 className="mt-8 text-4xl font-bold leading-tight lg:text-5xl">
             Healthcare support,
-            <span className="block text-teal-300">
-              made simpler.
-            </span>
+            <span className="block text-teal-300">made simpler.</span>
           </h2>
 
           <p className="mt-6 text-lg leading-relaxed text-teal-100">
-            Understand your benefits, navigate claims and
-            access personalised healthcare guidance through
-            one secure platform.
+            Understand your benefits, navigate claims and access personalised healthcare guidance
+            through one secure platform.
           </p>
 
           <div className="mt-10 flex items-center gap-3 text-teal-200">
@@ -110,37 +99,24 @@ export default function Login({ signIn, error }: LoginProps) {
           </div>
         </div>
 
-        <p className="text-xs text-teal-300">
-          Educational prototype · Synthetic demo data only
-        </p>
-
+        <p className="text-xs text-teal-300">Educational prototype · Synthetic demo data only</p>
       </section>
 
       <section className="flex items-center justify-center px-6 py-12">
-
         <div className="w-full max-w-md">
-
           <div className="mb-8">
             <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
               Synthetic Data Demo
             </span>
 
-            <h2 className="mt-5 text-3xl font-bold text-slate-900">
-              Welcome back
-            </h2>
+            <h2 className="mt-5 text-3xl font-bold text-slate-900">Welcome back</h2>
 
-            <p className="mt-2 text-slate-500">
-              Sign in to access your MemberAssist workspace.
-            </p>
+            <p className="mt-2 text-slate-500">Sign in to access your MemberAssist workspace.</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
-
             <div>
-              <label
-                htmlFor="username"
-                className="mb-2 block text-sm font-semibold text-slate-700"
-              >
+              <label htmlFor="username" className="mb-2 block text-sm font-semibold text-slate-700">
                 Username
               </label>
 
@@ -157,10 +133,7 @@ export default function Login({ signIn, error }: LoginProps) {
             </div>
 
             <div>
-              <label
-                htmlFor="password"
-                className="mb-2 block text-sm font-semibold text-slate-700"
-              >
+              <label htmlFor="password" className="mb-2 block text-sm font-semibold text-slate-700">
                 Password
               </label>
 
@@ -215,21 +188,16 @@ export default function Login({ signIn, error }: LoginProps) {
                 </>
               )}
             </button>
-
           </form>
 
           <div className="mt-8 border-t border-slate-200 pt-6">
-
-            <h3 className="text-sm font-semibold text-slate-700">
-              Explore demo accounts
-            </h3>
+            <h3 className="text-sm font-semibold text-slate-700">Explore demo accounts</h3>
 
             <p className="mt-1 text-xs text-slate-500">
               Select an account to fill in its username.
             </p>
 
             <div className="mt-4 grid grid-cols-2 gap-3">
-
               {accounts.map((account) => (
                 <button
                   key={account.username}
@@ -251,7 +219,6 @@ export default function Login({ signIn, error }: LoginProps) {
                   </span>
                 </button>
               ))}
-
             </div>
 
             {accountsUnavailable && (
@@ -259,17 +226,13 @@ export default function Login({ signIn, error }: LoginProps) {
                 Demo accounts are temporarily unavailable.
               </p>
             )}
-
           </div>
 
           <p className="mt-8 text-center text-xs text-slate-400">
             MemberAssist · AI Healthcare Prototype
           </p>
-
         </div>
-
       </section>
-
     </main>
   )
 }

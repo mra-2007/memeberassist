@@ -7,11 +7,7 @@ function getSafeUrl(value: string | null): string | null {
   try {
     const url = new URL(value)
 
-    if (
-      (url.protocol === 'https:' || url.protocol === 'http:') &&
-      !url.username &&
-      !url.password
-    ) {
+    if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) {
       return url.href
     }
 
@@ -21,11 +17,7 @@ function getSafeUrl(value: string | null): string | null {
   }
 }
 
-export default function SourceCitation({
-  source,
-}: {
-  source: ChatSource
-}) {
+export default function SourceCitation({ source }: { source: ChatSource }) {
   const url = getSafeUrl(source.url)
 
   const content = (
@@ -34,16 +26,13 @@ export default function SourceCitation({
 
       <span className="min-w-0 break-words">
         {source.label}: {source.title}
-
         {source.section && (
-          <span className="block text-[11px] text-teal-700">
-            {source.section}
-          </span>
+          <span className="block text-[11px] text-teal-700">{source.section}</span>
         )}
-
         {source.page !== null && (
           <span className="text-[11px]">
-            {' · Page '}{source.page}
+            {' · Page '}
+            {source.page}
           </span>
         )}
       </span>

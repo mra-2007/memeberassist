@@ -1,9 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  streamChat,
-  submitFeedback,
-  requestHandoff,
-} from '../lib/chat'
+import { streamChat, submitFeedback, requestHandoff } from '../lib/chat'
 import type { ChatMessage, DoneEvent } from '../types/chat'
 
 export function useChat() {
@@ -27,10 +23,7 @@ export function useChat() {
     }
   }, [])
 
-  async function sendMessage(
-    text: string,
-    detailed = false,
-  ): Promise<void> {
+  async function sendMessage(text: string, detailed = false): Promise<void> {
     const message = text.trim()
 
     if (!message || controllerRef.current || actionRef.current) return
@@ -71,9 +64,7 @@ export function useChat() {
 
             setMessages((previous) =>
               previous.map((item) =>
-                item.id === assistantId
-                  ? { ...item, text: item.text + event.text }
-                  : item,
+                item.id === assistantId ? { ...item, text: item.text + event.text } : item,
               ),
             )
           }
@@ -111,9 +102,7 @@ export function useChat() {
           item.id === assistantId
             ? {
                 ...item,
-                text: cancelled
-                  ? 'Response stopped.'
-                  : 'Unable to complete the response.',
+                text: cancelled ? 'Response stopped.' : 'Unable to complete the response.',
                 failed: true,
               }
             : item,
@@ -122,9 +111,7 @@ export function useChat() {
 
       if (!cancelled) {
         setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to send your message. Please try again.',
+          err instanceof Error ? err.message : 'Unable to send your message. Please try again.',
         )
       }
     } finally {
@@ -161,10 +148,7 @@ export function useChat() {
     await sendMessage('Tell me more', true)
   }
 
-  async function rateMessage(
-    id: string,
-    rating: 1 | -1,
-  ): Promise<void> {
+  async function rateMessage(id: string, rating: 1 | -1): Promise<void> {
     const message = messages.find((item) => item.id === id)
     const messageId = message?.response?.message_id
 
@@ -181,9 +165,7 @@ export function useChat() {
       })
 
       setMessages((previous) =>
-        previous.map((item) =>
-          item.id === id ? { ...item, rating } : item,
-        ),
+        previous.map((item) => (item.id === id ? { ...item, rating } : item)),
       )
 
       if (result.handoff_id !== null) {
@@ -191,11 +173,7 @@ export function useChat() {
         setHandoffNotice('Your conversation has been referred to a human agent.')
       }
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to submit feedback. Please try again.',
-      )
+      setError(err instanceof Error ? err.message : 'Unable to submit feedback. Please try again.')
     } finally {
       actionRef.current = false
       setActionPending(false)
@@ -221,9 +199,7 @@ export function useChat() {
       setHandoffNotice(result.message)
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to request assistance. Please try again.',
+        err instanceof Error ? err.message : 'Unable to request assistance. Please try again.',
       )
     } finally {
       actionRef.current = false

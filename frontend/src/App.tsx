@@ -1,9 +1,4 @@
-import {
-  BrowserRouter,
-  Routes,
-  Route,
-  Navigate,
-} from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { LoaderCircle } from 'lucide-react'
 import { useAuth } from './hooks/useAuth'
 import Login from './pages/Login'
@@ -34,57 +29,33 @@ function AppRoutes() {
         role="status"
         className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-50"
       >
-        <LoaderCircle
-          size={36}
-          className="animate-spin text-teal-700"
-        />
+        <LoaderCircle size={36} className="animate-spin text-teal-700" />
 
-        <p className="text-sm text-slate-600">
-          Checking your session...
-        </p>
+        <p className="text-sm text-slate-600">Checking your session...</p>
       </main>
     )
   }
 
   const user = auth.user
 
-  const home = user
-    ? getHomePath(user.role)
-    : '/login'
+  const home = user ? getHomePath(user.role) : '/login'
 
   return (
     <Routes>
-
-      <Route
-        path="/"
-        element={<Navigate to={home} replace />}
-      />
+      <Route path="/" element={<Navigate to={home} replace />} />
 
       <Route
         path="/login"
         element={
-          user ? (
-            <Navigate to={home} replace />
-          ) : (
-            <Login
-              signIn={auth.signIn}
-              error={auth.error}
-            />
-          )
+          user ? <Navigate to={home} replace /> : <Login signIn={auth.signIn} error={auth.error} />
         }
       />
 
       <Route
         path="/chat"
         element={
-          user &&
-          (user.role === 'member' || user.role === 'provider') ? (
-            <Chat
-              key={user.username}
-              user={user}
-              signOut={auth.signOut}
-              error={auth.error}
-            />
+          user && (user.role === 'member' || user.role === 'provider') ? (
+            <Chat key={user.username} user={user} signOut={auth.signOut} error={auth.error} />
           ) : (
             <Navigate to={home} replace />
           )
@@ -95,12 +66,7 @@ function AppRoutes() {
         path="/agent"
         element={
           user && user.role === 'agent' ? (
-            <Agent
-              key={user.username}
-              user={user}
-              signOut={auth.signOut}
-              error={auth.error}
-            />
+            <Agent key={user.username} user={user} signOut={auth.signOut} error={auth.error} />
           ) : (
             <Navigate to={home} replace />
           )
@@ -111,23 +77,14 @@ function AppRoutes() {
         path="/admin"
         element={
           user && user.role === 'admin' ? (
-            <Admin
-              key={user.username}
-              user={user}
-              signOut={auth.signOut}
-              error={auth.error}
-            />
+            <Admin key={user.username} user={user} signOut={auth.signOut} error={auth.error} />
           ) : (
             <Navigate to={home} replace />
           )
         }
       />
 
-      <Route
-        path="*"
-        element={<Navigate to={home} replace />}
-      />
-
+      <Route path="*" element={<Navigate to={home} replace />} />
     </Routes>
   )
 }
@@ -141,13 +98,8 @@ export default function App() {
             role="status"
             className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-50"
           >
-            <LoaderCircle
-              size={36}
-              className="animate-spin text-teal-700"
-            />
-            <p className="text-sm text-slate-600">
-              Loading your workspace...
-            </p>
+            <LoaderCircle size={36} className="animate-spin text-teal-700" />
+            <p className="text-sm text-slate-600">Loading your workspace...</p>
           </main>
         }
       >

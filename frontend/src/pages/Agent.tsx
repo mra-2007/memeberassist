@@ -30,9 +30,7 @@ function formatDate(value: string | null): string {
 
   const date = new Date(value)
 
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleString()
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
 function formatTrigger(value: string): string {
@@ -43,30 +41,16 @@ function isResolved(handoff: Handoff): boolean {
   return handoff.status === 'resolved'
 }
 
-function StatCard({
-  label,
-  value,
-}: {
-  label: string
-  value: number | string
-}) {
+function StatCard({ label, value }: { label: string; value: number | string }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4">
-      <p className="text-xs font-medium text-slate-500">
-        {label}
-      </p>
-      <p className="mt-2 text-3xl font-bold text-teal-800">
-        {value}
-      </p>
+      <p className="text-xs font-medium text-slate-500">{label}</p>
+      <p className="mt-2 text-3xl font-bold text-teal-800">{value}</p>
     </div>
   )
 }
 
-export default function Agent({
-  user,
-  signOut,
-  error: authError,
-}: AgentProps) {
+export default function Agent({ user, signOut, error: authError }: AgentProps) {
   const [handoffs, setHandoffs] = useState<Handoff[]>([])
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
@@ -101,11 +85,7 @@ export default function Agent({
       } catch (err) {
         if (!active || controller.signal.aborted) return
 
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load support requests.',
-        )
+        setError(err instanceof Error ? err.message : 'Unable to load support requests.')
       } finally {
         controller = null
 
@@ -144,18 +124,10 @@ export default function Agent({
     return !isResolved(handoff)
   })
 
-  const selected =
-    filtered.find((handoff) => handoff.id === selectedId) ??
-    filtered[0] ??
-    null
+  const selected = filtered.find((handoff) => handoff.id === selectedId) ?? filtered[0] ?? null
 
   async function handleResolve() {
-    if (
-      !selected ||
-      isResolved(selected) ||
-      resolvingRef.current ||
-      refreshing
-    ) return
+    if (!selected || isResolved(selected) || resolvingRef.current || refreshing) return
 
     resolvingRef.current = true
     setResolving(true)
@@ -166,18 +138,12 @@ export default function Agent({
       const updated = await resolveHandoff(selected.id)
 
       setHandoffs((previous) =>
-        previous.map((handoff) =>
-          handoff.id === updated.id ? updated : handoff,
-        ),
+        previous.map((handoff) => (handoff.id === updated.id ? updated : handoff)),
       )
 
       setNotice(`Request #${updated.id} marked as resolved.`)
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to resolve this request.',
-      )
+      setError(err instanceof Error ? err.message : 'Unable to resolve this request.')
     } finally {
       resolvingRef.current = false
       setResolving(false)
@@ -186,7 +152,6 @@ export default function Agent({
 
   return (
     <main className="min-h-dvh bg-slate-50">
-
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 lg:px-8">
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-teal-700 p-3 text-white">
@@ -194,12 +159,8 @@ export default function Agent({
           </div>
 
           <div>
-            <h1 className="text-lg font-bold text-slate-900">
-              MemberAssist
-            </h1>
-            <p className="text-xs text-slate-500">
-              Agent Console
-            </p>
+            <h1 className="text-lg font-bold text-slate-900">MemberAssist</h1>
+            <p className="text-xs text-slate-500">Agent Console</p>
           </div>
         </div>
 
@@ -208,9 +169,7 @@ export default function Agent({
             Synthetic Data Demo
           </span>
 
-          <span className="text-sm text-slate-600">
-            {user.display_name}
-          </span>
+          <span className="text-sm text-slate-600">{user.display_name}</span>
 
           <button
             type="button"
@@ -224,7 +183,6 @@ export default function Agent({
       </header>
 
       <div className="mx-auto max-w-[1600px] p-4 lg:p-8">
-
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="flex items-center gap-2 text-2xl font-bold text-slate-900">
@@ -243,31 +201,22 @@ export default function Agent({
             onClick={() => refreshRef.current?.()}
             className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-teal-800 hover:bg-teal-50 disabled:opacity-50"
           >
-            <RefreshCw
-              size={17}
-              className={refreshing ? 'animate-spin' : ''}
-            />
+            <RefreshCw size={17} className={refreshing ? 'animate-spin' : ''} />
             Refresh queue
           </button>
         </div>
 
         <div className="mt-6 grid grid-cols-3 gap-3">
-          <StatCard
-            label="Total requests"
-            value={lastUpdated ? handoffs.length : '—'}
-          />
-          <StatCard
-            label="Pending"
-            value={lastUpdated ? pendingCount : '—'}
-          />
-          <StatCard
-            label="Resolved"
-            value={lastUpdated ? resolvedCount : '—'}
-          />
+          <StatCard label="Total requests" value={lastUpdated ? handoffs.length : '—'} />
+          <StatCard label="Pending" value={lastUpdated ? pendingCount : '—'} />
+          <StatCard label="Resolved" value={lastUpdated ? resolvedCount : '—'} />
         </div>
 
         {(error || authError) && (
-          <div role="alert" className="mt-4 flex items-center gap-2 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+          <div
+            role="alert"
+            className="mt-4 flex items-center gap-2 rounded-xl bg-red-50 p-4 text-sm text-red-700"
+          >
             <AlertCircle size={18} />
             {error || authError}
           </div>
@@ -280,13 +229,9 @@ export default function Agent({
         )}
 
         <div className="mt-6 grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
-
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-
             <div className="border-b border-slate-200 p-4">
-              <h3 className="font-bold text-slate-900">
-                Handoff queue
-              </h3>
+              <h3 className="font-bold text-slate-900">Handoff queue</h3>
 
               <div className="mt-3 flex gap-2">
                 {(['all', 'open', 'resolved'] as const).map((item) => (
@@ -296,9 +241,7 @@ export default function Agent({
                     aria-pressed={filter === item}
                     onClick={() => setFilter(item)}
                     className={`rounded-lg px-3 py-2 text-xs font-semibold capitalize ${
-                      filter === item
-                        ? 'bg-teal-700 text-white'
-                        : 'bg-slate-100 text-slate-600'
+                      filter === item ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-600'
                     }`}
                   >
                     {item}
@@ -308,18 +251,18 @@ export default function Agent({
             </div>
 
             <div className="max-h-[650px] overflow-y-auto p-3">
-
               {loading ? (
-                <div role="status" className="flex items-center justify-center gap-2 p-8 text-sm text-slate-500">
+                <div
+                  role="status"
+                  className="flex items-center justify-center gap-2 p-8 text-sm text-slate-500"
+                >
                   <LoaderCircle size={18} className="animate-spin" />
                   Loading requests...
                 </div>
               ) : filtered.length === 0 ? (
                 <div className="p-8 text-center text-sm text-slate-500">
                   <Inbox size={32} className="mx-auto mb-3" />
-                  {lastUpdated
-                    ? 'No matching support requests.'
-                    : 'Queue unavailable.'}
+                  {lastUpdated ? 'No matching support requests.' : 'Queue unavailable.'}
                 </div>
               ) : (
                 filtered.map((handoff) => (
@@ -342,11 +285,13 @@ export default function Agent({
                         Request #{handoff.id}
                       </span>
 
-                      <span className={`rounded-full px-2 py-1 text-xs font-medium ${
-                        isResolved(handoff)
-                          ? 'bg-teal-100 text-teal-800'
-                          : 'bg-amber-100 text-amber-800'
-                      }`}>
+                      <span
+                        className={`rounded-full px-2 py-1 text-xs font-medium ${
+                          isResolved(handoff)
+                            ? 'bg-teal-100 text-teal-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
                         {handoff.status}
                       </span>
                     </div>
@@ -359,13 +304,10 @@ export default function Agent({
                       {formatTrigger(handoff.trigger)}
                     </p>
 
-                    <p className="mt-2 text-xs text-slate-400">
-                      {formatDate(handoff.created_at)}
-                    </p>
+                    <p className="mt-2 text-xs text-slate-400">{formatDate(handoff.created_at)}</p>
                   </button>
                 ))
               )}
-
             </div>
 
             <div className="border-t border-slate-200 p-4 text-xs text-slate-500">
@@ -374,15 +316,11 @@ export default function Agent({
                 Auto-refresh every 10 seconds
               </p>
 
-              <p className="mt-2">
-                Last updated: {lastUpdated ?? 'Not yet'}
-              </p>
+              <p className="mt-2">Last updated: {lastUpdated ?? 'Not yet'}</p>
             </div>
-
           </section>
 
           <section className="min-w-0 rounded-2xl border border-slate-200 bg-white">
-
             {!selected ? (
               <div className="p-12 text-center text-slate-500">
                 <MessageSquare size={40} className="mx-auto mb-4" />
@@ -390,11 +328,8 @@ export default function Agent({
               </div>
             ) : (
               <div className="p-5 lg:p-6">
-
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="text-xl font-bold text-slate-900">
-                    Request #{selected.id}
-                  </h3>
+                  <h3 className="text-xl font-bold text-slate-900">Request #{selected.id}</h3>
 
                   <button
                     type="button"
@@ -412,7 +347,6 @@ export default function Agent({
                 </div>
 
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
-
                   <div className="rounded-xl bg-slate-50 p-4">
                     <p className="flex items-center gap-2 text-xs font-semibold text-slate-500">
                       <UserRound size={16} />
@@ -438,11 +372,8 @@ export default function Agent({
                       {formatTrigger(selected.trigger)}
                     </p>
 
-                    <p className="mt-1 text-xs text-slate-500">
-                      {formatDate(selected.created_at)}
-                    </p>
+                    <p className="mt-1 text-xs text-slate-500">{formatDate(selected.created_at)}</p>
                   </div>
-
                 </div>
 
                 <div className="mt-4 rounded-xl border border-teal-100 bg-teal-50 p-4 text-sm text-teal-900">
@@ -459,9 +390,7 @@ export default function Agent({
                 </div>
 
                 <div className="mt-5 rounded-xl border border-slate-200 p-4">
-                  <h4 className="font-semibold text-slate-900">
-                    Conversation summary
-                  </h4>
+                  <h4 className="font-semibold text-slate-900">Conversation summary</h4>
 
                   <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-600">
                     {selected.summary || 'No summary available.'}
@@ -478,25 +407,18 @@ export default function Agent({
                   )}
                 </div>
 
-                <h4 className="mt-6 font-bold text-slate-900">
-                  Conversation transcript
-                </h4>
+                <h4 className="mt-6 font-bold text-slate-900">Conversation transcript</h4>
 
                 <div className="mt-4 max-h-[500px] space-y-4 overflow-y-auto rounded-xl bg-slate-50 p-4">
-
                   {selected.transcript.length === 0 && (
-                    <p className="text-sm text-slate-500">
-                      No transcript available.
-                    </p>
+                    <p className="text-sm text-slate-500">No transcript available.</p>
                   )}
 
                   {selected.transcript.map((message, index) => (
                     <article
                       key={`${message.at}-${index}`}
                       className={`flex ${
-                        message.role === 'user'
-                          ? 'justify-end'
-                          : 'justify-start'
+                        message.role === 'user' ? 'justify-end' : 'justify-start'
                       }`}
                     >
                       <div className="max-w-[90%] min-w-0">
@@ -504,32 +426,27 @@ export default function Agent({
                           {message.role} · {formatDate(message.at)}
                         </p>
 
-                        <div className={`whitespace-pre-wrap break-words rounded-xl p-3 text-sm leading-relaxed ${
-                          message.role === 'user'
-                            ? 'bg-teal-700 text-white'
-                            : 'border border-slate-200 bg-white text-slate-800'
-                        }`}>
+                        <div
+                          className={`whitespace-pre-wrap break-words rounded-xl p-3 text-sm leading-relaxed ${
+                            message.role === 'user'
+                              ? 'bg-teal-700 text-white'
+                              : 'border border-slate-200 bg-white text-slate-800'
+                          }`}
+                        >
                           {message.text}
                         </div>
 
                         {message.path && (
-                          <p className="mt-1 text-xs text-slate-500">
-                            Path: {message.path}
-                          </p>
+                          <p className="mt-1 text-xs text-slate-500">Path: {message.path}</p>
                         )}
                       </div>
                     </article>
                   ))}
-
                 </div>
-
               </div>
             )}
-
           </section>
-
         </div>
-
       </div>
     </main>
   )

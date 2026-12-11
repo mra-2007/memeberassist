@@ -1,16 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 
-export function useSpeechRecognition(
-  onTranscript: (text: string) => void,
-) {
+export function useSpeechRecognition(onTranscript: (text: string) => void) {
   const [listening, setListening] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const recognitionRef = useRef<SpeechRecognition | null>(null)
 
-  const Recognition =
-    window.SpeechRecognition ||
-    window.webkitSpeechRecognition
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
 
   const supported = typeof Recognition === 'function'
 

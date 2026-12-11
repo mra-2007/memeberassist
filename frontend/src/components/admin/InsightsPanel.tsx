@@ -11,12 +11,7 @@ import {
   Headphones,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import {
-  getInsights,
-  toChartData,
-  formatPercentage,
-  formatLatency,
-} from '../../lib/admin'
+import { getInsights, toChartData, formatPercentage, formatLatency } from '../../lib/admin'
 import type { InsightsResponse } from '../../types/admin'
 import AnalyticsChart from './AnalyticsChart'
 
@@ -27,35 +22,20 @@ interface MetricCardProps {
   description?: string
 }
 
-function MetricCard({
-  label,
-  value,
-  icon: Icon,
-  description,
-}: MetricCardProps) {
+function MetricCard({ label, value, icon: Icon, description }: MetricCardProps) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5">
-
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold text-slate-500">
-          {label}
-        </p>
+        <p className="text-xs font-semibold text-slate-500">{label}</p>
 
         <div className="rounded-xl bg-teal-50 p-2 text-teal-700">
           <Icon size={19} />
         </div>
       </div>
 
-      <p className="mt-3 text-2xl font-bold text-slate-900">
-        {value}
-      </p>
+      <p className="mt-3 text-2xl font-bold text-slate-900">{value}</p>
 
-      {description && (
-        <p className="mt-2 text-xs text-slate-500">
-          {description}
-        </p>
-      )}
-
+      {description && <p className="mt-2 text-xs text-slate-500">{description}</p>}
     </div>
   )
 }
@@ -81,11 +61,7 @@ export default function InsightsPanel() {
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
 
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load analytics.',
-        )
+        setError(err instanceof Error ? err.message : 'Unable to load analytics.')
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -104,23 +80,13 @@ export default function InsightsPanel() {
 
   return (
     <section className="space-y-6">
-
       <div className="flex flex-wrap items-center justify-between gap-4">
-
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">
-            System insights
-          </h2>
+          <h2 className="text-2xl font-bold text-slate-900">System insights</h2>
 
-          <p className="mt-1 text-sm text-slate-500">
-            Live usage, security and claims analytics.
-          </p>
+          <p className="mt-1 text-sm text-slate-500">Live usage, security and claims analytics.</p>
 
-          {updatedAt && (
-            <p className="mt-1 text-xs text-slate-400">
-              Last updated: {updatedAt}
-            </p>
-          )}
+          {updatedAt && <p className="mt-1 text-xs text-slate-400">Last updated: {updatedAt}</p>}
         </div>
 
         <button
@@ -129,13 +95,9 @@ export default function InsightsPanel() {
           onClick={refresh}
           className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
         >
-          <RefreshCw
-            size={17}
-            className={loading ? 'animate-spin' : ''}
-          />
+          <RefreshCw size={17} className={loading ? 'animate-spin' : ''} />
           Refresh analytics
         </button>
-
       </div>
 
       {error && (
@@ -161,7 +123,6 @@ export default function InsightsPanel() {
       {data && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-
             <MetricCard
               label="Total conversations"
               value={data.chat.conversations}
@@ -189,11 +150,9 @@ export default function InsightsPanel() {
               icon={Timer}
               description="Average latency of answered messages"
             />
-
           </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
-
             <AnalyticsChart
               title="Questions by intent"
               description="Types of questions submitted by users"
@@ -241,26 +200,14 @@ export default function InsightsPanel() {
               data={toChartData(data.claims.by_status)}
               variant="donut"
             />
-
           </div>
 
-          <h2 className="text-xl font-bold text-slate-900">
-            Claims and escalation overview
-          </h2>
+          <h2 className="text-xl font-bold text-slate-900">Claims and escalation overview</h2>
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <MetricCard label="Total claims" value={data.claims.total} icon={FileText} />
 
-            <MetricCard
-              label="Total claims"
-              value={data.claims.total}
-              icon={FileText}
-            />
-
-            <MetricCard
-              label="Denied claims"
-              value={data.claims.denied}
-              icon={ShieldAlert}
-            />
+            <MetricCard label="Denied claims" value={data.claims.denied} icon={ShieldAlert} />
 
             <MetricCard
               label="Claim denial rate"
@@ -268,12 +215,7 @@ export default function InsightsPanel() {
               icon={FileText}
             />
 
-            <MetricCard
-              label="Human handoffs"
-              value={data.chat.handed_off}
-              icon={Headphones}
-            />
-
+            <MetricCard label="Human handoffs" value={data.chat.handed_off} icon={Headphones} />
           </div>
 
           <AnalyticsChart
@@ -281,10 +223,8 @@ export default function InsightsPanel() {
             description="Denial codes recorded in the synthetic claims dataset"
             data={toChartData(data.claims.denials_by_reason)}
           />
-
         </>
       )}
-
     </section>
   )
 }

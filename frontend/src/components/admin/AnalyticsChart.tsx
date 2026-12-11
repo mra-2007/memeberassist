@@ -20,15 +20,7 @@ interface AnalyticsChartProps {
   variant?: 'bar' | 'donut'
 }
 
-const COLORS = [
-  '#0f766e',
-  '#14b8a6',
-  '#0284c7',
-  '#6366f1',
-  '#d97706',
-  '#e11d48',
-  '#64748b',
-]
+const COLORS = ['#0f766e', '#14b8a6', '#0284c7', '#6366f1', '#d97706', '#e11d48', '#64748b']
 
 export default function AnalyticsChart({
   title,
@@ -36,23 +28,13 @@ export default function AnalyticsChart({
   data,
   variant = 'bar',
 }: AnalyticsChartProps) {
-  const total = data.reduce(
-    (sum, item) => sum + item.value,
-    0,
-  )
+  const total = data.reduce((sum, item) => sum + item.value, 0)
 
   return (
     <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5">
+      <h3 className="font-bold text-slate-900">{title}</h3>
 
-      <h3 className="font-bold text-slate-900">
-        {title}
-      </h3>
-
-      {description && (
-        <p className="mt-1 text-xs text-slate-500">
-          {description}
-        </p>
-      )}
+      {description && <p className="mt-1 text-xs text-slate-500">{description}</p>}
 
       {data.length === 0 || total === 0 ? (
         <div className="flex h-64 items-center justify-center text-sm text-slate-500">
@@ -61,9 +43,7 @@ export default function AnalyticsChart({
       ) : (
         <>
           <div className="mt-5 h-72 w-full">
-
             <ResponsiveContainer width="100%" height="100%">
-
               {variant === 'donut' ? (
                 <PieChart>
                   <Pie
@@ -75,10 +55,7 @@ export default function AnalyticsChart({
                     paddingAngle={3}
                   >
                     {data.map((item, index) => (
-                      <Cell
-                        key={item.name}
-                        fill={COLORS[index % COLORS.length] ?? '#0f766e'}
-                      />
+                      <Cell key={item.name} fill={COLORS[index % COLORS.length] ?? '#0f766e'} />
                     ))}
                   </Pie>
 
@@ -95,11 +72,7 @@ export default function AnalyticsChart({
                     left: 0,
                   }}
                 >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    vertical={false}
-                    stroke="#e2e8f0"
-                  />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
 
                   <XAxis
                     dataKey="name"
@@ -110,11 +83,7 @@ export default function AnalyticsChart({
                     height={60}
                   />
 
-                  <YAxis
-                    allowDecimals={false}
-                    tick={{ fontSize: 11 }}
-                    width={35}
-                  />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} width={35} />
 
                   <Tooltip />
 
@@ -127,9 +96,7 @@ export default function AnalyticsChart({
                   />
                 </BarChart>
               )}
-
             </ResponsiveContainer>
-
           </div>
 
           <details className="mt-3 border-t border-slate-100 pt-3">
@@ -139,24 +106,16 @@ export default function AnalyticsChart({
 
             <dl className="mt-3 space-y-2">
               {data.map((item) => (
-                <div
-                  key={item.name}
-                  className="flex justify-between gap-4 text-sm"
-                >
-                  <dt className="text-slate-600">
-                    {item.name}
-                  </dt>
+                <div key={item.name} className="flex justify-between gap-4 text-sm">
+                  <dt className="text-slate-600">{item.name}</dt>
 
-                  <dd className="font-semibold text-slate-900">
-                    {item.value}
-                  </dd>
+                  <dd className="font-semibold text-slate-900">{item.value}</dd>
                 </div>
               ))}
             </dl>
           </details>
         </>
       )}
-
     </section>
   )
 }

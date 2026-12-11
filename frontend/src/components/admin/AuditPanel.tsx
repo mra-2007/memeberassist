@@ -40,11 +40,7 @@ export default function AuditPanel() {
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
 
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load audit events.',
-        )
+        setError(err instanceof Error ? err.message : 'Unable to load audit events.')
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -65,12 +61,9 @@ export default function AuditPanel() {
 
   return (
     <section className="space-y-6">
-
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">
-            Security audit logs
-          </h2>
+          <h2 className="text-2xl font-bold text-slate-900">Security audit logs</h2>
 
           <p className="mt-1 text-sm text-slate-500">
             Recorded security activity and audit-chain integrity.
@@ -87,23 +80,26 @@ export default function AuditPanel() {
           }}
           className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-teal-800 disabled:opacity-50"
         >
-          <RefreshCw
-            size={17}
-            className={loading ? 'animate-spin' : ''}
-          />
+          <RefreshCw size={17} className={loading ? 'animate-spin' : ''} />
           Refresh audit
         </button>
       </div>
 
       {error && (
-        <div role="alert" className="flex items-center gap-2 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl bg-red-50 p-4 text-sm text-red-700"
+        >
           <AlertCircle size={18} />
           {error}
         </div>
       )}
 
       {loading && (
-        <div role="status" className="flex items-center gap-2 rounded-xl bg-white p-4 text-sm text-slate-600">
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-xl bg-white p-4 text-sm text-slate-600"
+        >
           <LoaderCircle className="animate-spin text-teal-700" />
           Retrieving audit records...
         </div>
@@ -111,26 +107,24 @@ export default function AuditPanel() {
 
       {data && (
         <>
-          <div className={`rounded-2xl border p-5 ${
-            data.chain.ok
-              ? 'border-teal-200 bg-teal-50'
-              : 'border-red-200 bg-red-50'
-          }`}>
+          <div
+            className={`rounded-2xl border p-5 ${
+              data.chain.ok ? 'border-teal-200 bg-teal-50' : 'border-red-200 bg-red-50'
+            }`}
+          >
             <div className="flex items-center gap-3">
-              {data.chain.ok
-                ? <ShieldCheck size={32} className="text-teal-700" />
-                : <ShieldAlert size={32} className="text-red-700" />}
+              {data.chain.ok ? (
+                <ShieldCheck size={32} className="text-teal-700" />
+              ) : (
+                <ShieldAlert size={32} className="text-red-700" />
+              )}
 
               <div>
                 <h3 className="font-bold text-slate-900">
-                  {data.chain.ok
-                    ? 'Audit chain intact'
-                    : 'Audit chain integrity issue'}
+                  {data.chain.ok ? 'Audit chain intact' : 'Audit chain integrity issue'}
                 </h3>
 
-                <p className="mt-1 text-sm text-slate-600">
-                  Records checked: {data.chain.rows}
-                </p>
+                <p className="mt-1 text-sm text-slate-600">Records checked: {data.chain.rows}</p>
               </div>
             </div>
 
@@ -141,21 +135,14 @@ export default function AuditPanel() {
             )}
 
             {data.chain.reason && (
-              <p className="mt-2 break-words text-sm text-slate-700">
-                {data.chain.reason}
-              </p>
+              <p className="mt-2 break-words text-sm text-slate-700">{data.chain.reason}</p>
             )}
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white">
-
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 p-4">
-
               <div className="relative min-w-0 flex-1">
-                <Search
-                  size={18}
-                  className="absolute left-3 top-3 text-slate-400"
-                />
+                <Search size={18} className="absolute left-3 top-3 text-slate-400" />
 
                 <input
                   type="search"
@@ -183,41 +170,35 @@ export default function AuditPanel() {
                 <option value={100}>Latest 100</option>
                 <option value={200}>Latest 200</option>
               </select>
-
             </div>
 
             <div className="overflow-x-auto">
-
               <table className="w-full min-w-[750px] text-left text-sm">
-
                 <thead className="bg-slate-50 text-xs text-slate-500">
                   <tr>
-                    {['ID', 'Event', 'Timestamp', 'User', 'Conversation', 'Hash', 'Details'].map((heading) => (
-                      <th
-                        key={heading}
-                        scope="col"
-                        className="px-4 py-3 font-semibold"
-                      >
-                        {heading}
-                      </th>
-                    ))}
+                    {['ID', 'Event', 'Timestamp', 'User', 'Conversation', 'Hash', 'Details'].map(
+                      (heading) => (
+                        <th key={heading} scope="col" className="px-4 py-3 font-semibold">
+                          {heading}
+                        </th>
+                      ),
+                    )}
                   </tr>
                 </thead>
 
                 <tbody className="divide-y divide-slate-100">
-
                   {events.map((event) => (
                     <tr key={event.id} className="align-top hover:bg-slate-50">
-                      <td className="px-4 py-4">
-                        #{event.id}
-                      </td>
+                      <td className="px-4 py-4">#{event.id}</td>
 
                       <td className="px-4 py-4">
-                        <span className={`rounded-lg px-2 py-1 text-xs font-semibold ${
-                          event.event.includes('blocked')
-                            ? 'bg-red-100 text-red-700'
-                            : 'bg-teal-50 text-teal-800'
-                        }`}>
+                        <span
+                          className={`rounded-lg px-2 py-1 text-xs font-semibold ${
+                            event.event.includes('blocked')
+                              ? 'bg-red-100 text-red-700'
+                              : 'bg-teal-50 text-teal-800'
+                          }`}
+                        >
                           {event.event}
                         </span>
                       </td>
@@ -226,17 +207,11 @@ export default function AuditPanel() {
                         {new Date(event.ts).toLocaleString()}
                       </td>
 
-                      <td className="px-4 py-4">
-                        {event.user_id ?? '—'}
-                      </td>
+                      <td className="px-4 py-4">{event.user_id ?? '—'}</td>
 
-                      <td className="px-4 py-4">
-                        {event.conversation_id ?? '—'}
-                      </td>
+                      <td className="px-4 py-4">{event.conversation_id ?? '—'}</td>
 
-                      <td className="px-4 py-4 font-mono text-xs">
-                        {event.hash}
-                      </td>
+                      <td className="px-4 py-4 font-mono text-xs">{event.hash}</td>
 
                       <td className="px-4 py-4">
                         <details>
@@ -251,27 +226,20 @@ export default function AuditPanel() {
                       </td>
                     </tr>
                   ))}
-
                 </tbody>
-
               </table>
 
               {events.length === 0 && (
-                <p className="p-12 text-center text-sm text-slate-500">
-                  No matching audit events.
-                </p>
+                <p className="p-12 text-center text-sm text-slate-500">No matching audit events.</p>
               )}
-
             </div>
 
             <div className="border-t border-slate-200 p-4 text-xs text-slate-500">
               Showing {events.length} of {data.events.length} retrieved events.
             </div>
-
           </div>
         </>
       )}
-
     </section>
   )
 }

@@ -61,11 +61,7 @@ export interface DoneEvent {
   trace: Record<string, unknown>
 }
 
-export type ChatEvent =
-  | StageEvent
-  | DeltaEvent
-  | ErrorEvent
-  | DoneEvent
+export type ChatEvent = StageEvent | DeltaEvent | ErrorEvent | DoneEvent
 
 export interface ChatMessage {
   id: string

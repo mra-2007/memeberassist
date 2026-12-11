@@ -1,23 +1,13 @@
 import { ApiError, apiGet } from './api'
-import type {
-  User,
-  LoginRequest,
-  LoginResponse,
-  DemoAccount,
-} from '../types/auth'
+import type { User, LoginRequest, LoginResponse, DemoAccount } from '../types/auth'
 
 export function getCsrfToken(): string {
-  const cookie = document.cookie
-    .split('; ')
-    .find((item) => item.startsWith('ma_csrf='))
+  const cookie = document.cookie.split('; ').find((item) => item.startsWith('ma_csrf='))
 
   return cookie ? decodeURIComponent(cookie.slice(8)) : ''
 }
 
-export async function apiPost<T>(
-  path: string,
-  body: unknown = {},
-): Promise<T> {
+export async function apiPost<T>(path: string, body: unknown = {}): Promise<T> {
   const response = await fetch(path, {
     method: 'POST',
     credentials: 'include',
@@ -33,22 +23,15 @@ export async function apiPost<T>(
 
     throw new ApiError(
       response.status,
-      typeof data?.detail === 'string'
-        ? data.detail
-        : 'Request failed. Please try again.',
+      typeof data?.detail === 'string' ? data.detail : 'Request failed. Please try again.',
     )
   }
 
   return (await response.json()) as T
 }
 
-export async function login(
-  credentials: LoginRequest,
-): Promise<LoginResponse> {
-  return apiPost<LoginResponse>(
-    '/api/auth/login',
-    credentials,
-  )
+export async function login(credentials: LoginRequest): Promise<LoginResponse> {
+  return apiPost<LoginResponse>('/api/auth/login', credentials)
 }
 
 export async function logout(): Promise<void> {
@@ -56,15 +39,11 @@ export async function logout(): Promise<void> {
 }
 
 export async function getCurrentUser(): Promise<User> {
-  const response = await apiGet<{ user: User }>(
-    '/api/auth/me',
-  )
+  const response = await apiGet<{ user: User }>('/api/auth/me')
   return response.user
 }
 
 export async function getDemoAccounts(): Promise<DemoAccount[]> {
-  const response = await apiGet<{ accounts: DemoAccount[] }>(
-    '/api/auth/demo-accounts',
-  )
+  const response = await apiGet<{ accounts: DemoAccount[] }>('/api/auth/demo-accounts')
   return response.accounts
 }

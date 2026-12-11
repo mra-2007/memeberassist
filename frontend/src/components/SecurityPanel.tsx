@@ -16,9 +16,7 @@ interface SecurityPanelProps {
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
-  return value !== null &&
-    typeof value === 'object' &&
-    !Array.isArray(value)
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {}
 }
@@ -39,13 +37,7 @@ function display(value: unknown): string {
   return String(value)
 }
 
-function DataRow({
-  label,
-  value,
-}: {
-  label: string
-  value: unknown
-}) {
+function DataRow({ label, value }: { label: string; value: unknown }) {
   return (
     <div className="flex items-start justify-between gap-3 py-2 text-xs">
       <span className="text-slate-500">{label}</span>
@@ -58,30 +50,22 @@ function DataRow({
 
 function GuardStatus({ value }: { value: unknown }) {
   if (typeof value !== 'boolean') {
-    return (
-      <span className="text-xs text-slate-500">
-        Not reported
-      </span>
-    )
+    return <span className="text-xs text-slate-500">Not reported</span>
   }
 
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold ${
-      value
-        ? 'bg-teal-100 text-teal-800'
-        : 'bg-red-100 text-red-800'
-    }`}>
-      {value
-        ? <ShieldCheck size={14} />
-        : <ShieldAlert size={14} />}
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold ${
+        value ? 'bg-teal-100 text-teal-800' : 'bg-red-100 text-red-800'
+      }`}
+    >
+      {value ? <ShieldCheck size={14} /> : <ShieldAlert size={14} />}
       {value ? 'Passed' : 'Blocked'}
     </span>
   )
 }
 
-export default function SecurityPanel({
-  response,
-}: SecurityPanelProps) {
+export default function SecurityPanel({ response }: SecurityPanelProps) {
   const [showOriginal, setShowOriginal] = useState(false)
 
   const trace = response?.trace ?? {}
@@ -98,13 +82,10 @@ export default function SecurityPanel({
 
   return (
     <aside className="w-full min-w-0 border-t border-slate-200 bg-white lg:border-l lg:border-t-0">
-
       <div className="border-b border-slate-200 p-4">
         <div className="flex items-center gap-2 text-teal-800">
           <ShieldCheck size={22} />
-          <h2 className="font-bold">
-            Security & Transparency
-          </h2>
+          <h2 className="font-bold">Security & Transparency</h2>
         </div>
 
         <p className="mt-2 text-xs leading-relaxed text-slate-500">
@@ -114,23 +95,16 @@ export default function SecurityPanel({
 
       {!hasTrace ? (
         <div className="p-6 text-center">
-          <Fingerprint
-            size={36}
-            className="mx-auto text-slate-300"
-          />
+          <Fingerprint size={36} className="mx-auto text-slate-300" />
 
-          <p className="mt-4 text-sm font-medium text-slate-700">
-            No security trace available
-          </p>
+          <p className="mt-4 text-sm font-medium text-slate-700">No security trace available</p>
 
           <p className="mt-2 text-xs text-slate-500">
-            Trace information appears when the backend returns
-            security processing details.
+            Trace information appears when the backend returns security processing details.
           </p>
         </div>
       ) : (
         <div className="space-y-4 p-4">
-
           <section className="rounded-xl border border-slate-200 p-3">
             <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-800">
               <ShieldCheck size={17} className="text-teal-700" />
@@ -149,9 +123,7 @@ export default function SecurityPanel({
               Privacy protection
             </h3>
 
-            <p className="mb-2 text-xs font-medium text-slate-500">
-              Masked input
-            </p>
+            <p className="mb-2 text-xs font-medium text-slate-500">Masked input</p>
 
             <div className="whitespace-pre-wrap break-words rounded-lg bg-teal-50 p-3 text-xs text-teal-900">
               {display(trace.masked)}
@@ -210,9 +182,7 @@ export default function SecurityPanel({
               </pre>
             </details>
 
-            <p className="mt-3 text-xs font-semibold text-slate-600">
-              Tools ({tools.length})
-            </p>
+            <p className="mt-3 text-xs font-semibold text-slate-600">Tools ({tools.length})</p>
 
             {tools.map((item: unknown, index: number) => {
               const tool = asRecord(item)
@@ -226,9 +196,7 @@ export default function SecurityPanel({
               )
             })}
 
-            <p className="mt-3 text-xs font-semibold text-slate-600">
-              AI models ({models.length})
-            </p>
+            <p className="mt-3 text-xs font-semibold text-slate-600">AI models ({models.length})</p>
 
             {models.map((item: unknown, index: number) => {
               const model = asRecord(item)
@@ -240,12 +208,8 @@ export default function SecurityPanel({
                   <DataRow label="Model" value={model.model} />
 
                   <details className="mt-2 text-xs">
-                    <summary className="cursor-pointer text-teal-700">
-                      Model details
-                    </summary>
-                    <pre className="mt-2 whitespace-pre-wrap break-all">
-                      {display(model)}
-                    </pre>
+                    <summary className="cursor-pointer text-teal-700">Model details</summary>
+                    <pre className="mt-2 whitespace-pre-wrap break-all">{display(model)}</pre>
                   </details>
                 </div>
               )
@@ -264,10 +228,7 @@ export default function SecurityPanel({
             <DataRow label="Citations" value={outputGuard.cited} />
 
             {trace.output_guard_first_attempt !== undefined && (
-              <DataRow
-                label="First attempt failures"
-                value={trace.output_guard_first_attempt}
-              />
+              <DataRow label="First attempt failures" value={trace.output_guard_first_attempt} />
             )}
           </section>
 
@@ -278,9 +239,7 @@ export default function SecurityPanel({
             </h3>
 
             <details className="text-xs">
-              <summary className="cursor-pointer text-teal-700">
-                View retrieval details
-              </summary>
+              <summary className="cursor-pointer text-teal-700">View retrieval details</summary>
               <pre className="mt-2 whitespace-pre-wrap break-all rounded-lg bg-slate-50 p-2">
                 {display(trace.sources)}
               </pre>
@@ -296,17 +255,11 @@ export default function SecurityPanel({
             <DataRow label="Total time (ms)" value={trace.total_ms} />
 
             {Object.entries(timings).map(([name, time]) => (
-              <DataRow
-                key={name}
-                label={`${name.replaceAll('_', ' ')} (ms)`}
-                value={time}
-              />
+              <DataRow key={name} label={`${name.replaceAll('_', ' ')} (ms)`} value={time} />
             ))}
           </section>
-
         </div>
       )}
-
     </aside>
   )
 }

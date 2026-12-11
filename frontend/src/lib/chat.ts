@@ -99,29 +99,17 @@ export async function streamChat(
       if (done) break
     }
 
-    throw new Error(
-      'The response was interrupted. Please try again.',
-    )
+    throw new Error('The response was interrupted. Please try again.')
   } finally {
     await reader.cancel().catch(() => undefined)
     reader.releaseLock()
   }
 }
 
-export async function submitFeedback(
-  request: FeedbackRequest,
-): Promise<FeedbackResponse> {
-  return apiPost<FeedbackResponse>(
-    '/api/feedback',
-    request,
-  )
+export async function submitFeedback(request: FeedbackRequest): Promise<FeedbackResponse> {
+  return apiPost<FeedbackResponse>('/api/feedback', request)
 }
 
-export async function requestHandoff(
-  conversationId: number,
-): Promise<HandoffResponse> {
-  return apiPost<HandoffResponse>(
-    '/api/handoff',
-    { conversation_id: conversationId },
-  )
+export async function requestHandoff(conversationId: number): Promise<HandoffResponse> {
+  return apiPost<HandoffResponse>('/api/handoff', { conversation_id: conversationId })
 }

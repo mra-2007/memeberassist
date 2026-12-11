@@ -1,9 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import {
-  login as apiLogin,
-  logout as apiLogout,
-  getCurrentUser,
-} from '../lib/auth'
+import { login as apiLogin, logout as apiLogout, getCurrentUser } from '../lib/auth'
 import { ApiError } from '../lib/api'
 import type { User, LoginRequest } from '../types/auth'
 
@@ -63,11 +59,7 @@ export function useAuth() {
       setUser(response.user)
       return response.user
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : 'Unable to sign in. Please try again.',
-      )
+      setError(err instanceof ApiError ? err.message : 'Unable to sign in. Please try again.')
       throw err
     }
   }
