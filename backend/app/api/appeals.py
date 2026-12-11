@@ -24,6 +24,7 @@ _FORMATS = {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         appeals.render_docx,
     ),
+    "txt": ("text/plain; charset=utf-8", lambda letter: appeals.render_text(letter).encode()),
 }
 
 

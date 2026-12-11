@@ -105,8 +105,8 @@ How to answer:
   label, like [S1]. Cite only labels that appear in <context>. Facts from tool results need no
   citation: never write "[tool result]" or any other bracketed tag.
 - When draft_appeal_letter has run, do not write the letter yourself. Say the letter is ready,
-  what it asks the plan to do and the deadline, and that the member can download it (PDF or
-  Word) with the buttons below this answer, then sign and send it.
+  what it asks the plan to do and the deadline, and that the full letter is below this answer:
+  "Show the full letter" to copy it, or download it as PDF or Word, then sign and send it.
 - Never do arithmetic. Amounts and estimates come from the tool results; report them as given
   and explain the steps provided.
 - If the tool results and context do not contain the answer, say exactly:
