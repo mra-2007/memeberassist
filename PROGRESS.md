@@ -766,6 +766,8 @@ the codes on it, so the reply passes every gateway layer and the output guard.
 - **Real seed (Ali's laptop, PostgreSQL), first run:** 236 passed, 1 failed: OCR on the photo-style
   JPEG read `80053Comprehensivemetabolicpanel`, so the lab code was missed. Fixed (number and
   following word split; a five-digit code ends only at a digit) with a regression test.
+- **Real seed, after the fix (Ali's laptop, PostgreSQL, 2026-12-11 18:54 IST):** `manage.py test` →
+  **238 passed, 0 failed**, 10 deselected, in 351 s.
 - Upload button in the member chat (paperclip beside the mic), checked in a browser.
 - OCR time on the 2-core box: ~1.3–2.1 s per image; minimum line confidence 0.93–0.96.
 
