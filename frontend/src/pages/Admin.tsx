@@ -3,6 +3,7 @@ import { HeartPulse, LogOut, LayoutDashboard, BrainCircuit, ShieldCheck } from '
 import type { User } from '../types/auth'
 import InsightsPanel from '../components/admin/InsightsPanel'
 import SentimentPanel from '../components/admin/SentimentPanel'
+import ClaimsAnalyticsPanel from '../components/admin/ClaimsAnalyticsPanel'
 import ModelsPanel from '../components/admin/ModelsPanel'
 import AuditPanel from '../components/admin/AuditPanel'
 
@@ -102,6 +103,7 @@ export default function Admin({ user, signOut, error }: AdminProps) {
         {tab === 'insights' && (
           <div className="space-y-6">
             <InsightsPanel />
+            <ClaimsAnalyticsPanel />
             <SentimentPanel />
           </div>
         )}

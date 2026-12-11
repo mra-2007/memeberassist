@@ -101,3 +101,79 @@ export interface SentimentOverview {
   by_day: SentimentDay[]
   synthetic_data: boolean
 }
+
+export interface ClaimsMonth {
+  month: string
+  claims: number
+  denied: number
+  allowed: number
+  plan_paid: number
+  member_paid: number
+  denial_rate: number
+}
+
+export interface DenialReason {
+  code: string
+  reason: string | null
+  denied: number
+  rate: number | null
+}
+
+export interface TopProcedure {
+  code: string
+  description: string | null
+  claims: number
+  allowed: number
+  plan_paid: number
+}
+
+export interface TopDiagnosis {
+  code: string
+  title: string | null
+  claims: number
+  allowed: number
+}
+
+export interface PaTurnaround {
+  total: number
+  by_status: CountMap
+  decided: number
+  open: number
+  avg_days: number | null
+  median_days: number | null
+  max_days: number | null
+  avg_days_by_outcome: Record<string, number>
+}
+
+export interface LatencyDay {
+  day: string
+  p50_ms: number | null
+  answers: number
+}
+
+export interface AnalyticsResponse {
+  claims: {
+    by_month: ClaimsMonth[]
+    denials_by_reason: DenialReason[]
+    top_procedures: TopProcedure[]
+    top_diagnoses: TopDiagnosis[]
+    total_allowed: number
+  }
+  prior_auth: PaTurnaround
+  chat: {
+    latency: {
+      answers: number
+      p50_ms: number | null
+      p95_ms: number | null
+      by_day: LatencyDay[]
+    }
+    model_fallbacks: {
+      primary: string | null
+      llm_messages: number
+      fallback_messages: number
+      fallback_rate: number | null
+      by_provider: CountMap
+    }
+  }
+  synthetic_data: boolean
+}

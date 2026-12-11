@@ -808,6 +808,25 @@ button in the frontend (teammate).
 
 **Still to do for done:** click through the demo flows in the browser with the real models.
 
+### Phase 17 — insights dashboard (2026-12-11) ✅ done
+
+- `backend/app/services/insights.py` + `GET /api/admin/analytics` (admin only), computed from live tables on every call:
+  claims and cost by month (plan paid, member paid, denial rate), denial rate by reason (share of all claims),
+  top 10 procedures and diagnoses by allowed cost (a claim counts once, on its primary ICD-10), PA turnaround
+  (average / median / longest days, by outcome), answer latency p50 / p95 and median by day, and model fallbacks
+  (messages where a backup in `MAIN_LLM_ORDER` answered instead of the primary, read from the audit log).
+- Existing `/api/admin/insights` (intents, containment, handoffs, blocked, feedback, models) and Phase 16
+  `/api/admin/sentiment` are unchanged; the Insights tab now shows Insights → Claims & utilization → Sentiment.
+- **Frontend:** `components/admin/ClaimsAnalyticsPanel.tsx` (Recharts). `tsc`, ESLint and `vite build` pass.
+- **Tests:** `tests/test_insights.py` — 7 arithmetic tests and the admin-only check pass in the cloud workspace;
+  2 SQL spot-check tests (claim totals, top procedure, denials, PA counts vs direct SQL) need the seeded DB.
+
+- **Real seed (Ali's laptop, PostgreSQL, 2026-12-11):** `tests/test_insights.py` passed, including both SQL spot checks
+  (claim totals, denials, top procedure and PA counts match direct SQL).
+- **Browser (2026-12-11):** Admin → Insights opened in Chrome against a throwaway synthetic SQLite fixture (120 claims,
+  14 PA requests, 40 timed answers): every chart and card renders with the fixture's numbers (for example 7 of 40 fallback
+  answers, as seeded). Denial-reason labels widened so long codes are not cut off.
+
 ## Phase 18 — Final, `v2-final` ⬜ not started
 
 - [ ] Full regression and redeploy; `docs/report_material.md`; demo rehearsal checklist
@@ -980,3 +999,12 @@ Pending:
 Pending acceptance:
 - Fresh-machine setup verification.
 - Full live AI demo with configured credentials.
+
+### Appeal letter quality (2026-12-11, branch claude/polish-appeal-letter)
+
+- A review of a generated letter (CLM-4521, PA_MISSING) found invented facts ("the ordering provider is prepared to submit…", "…is enclosed"), third-person voice, an Aetna policy and the app's own FAQ cited for a WellPoint plan, no contact details or signature line, and non-breaking hyphens that render as boxes.
+- Fix: the model now writes only three first-person paragraphs (purpose, grounds, request). The server builds the contact block, a "Re:" claim summary, the closing paragraph (180-day window only when certain, contact details), signature line, enclosure and references (only the passages the body cites).
+- Citations are limited to the member's own plan documents and CMS / HealthCare.gov guidance (`citable()`).
+- Rule-based letter review (`review_body()`, not AI) rejects third-person voice, claimed actions not on record, enclosure talk, medical-necessity/urgency claims and markdown; a rejected draft gets one rewrite with the problems named, then is refused.
+- Evidence (cloud workspace, no seeded DB): `tests/test_appeal_text.py` 23 passed. Laptop: `tests/test_appeals.py` 25 passed, 2 failed only for missing reportlab (docgen extra). Live letter (CLM-4521) was first-person with WellPoint/CMS cites only, but stated an uncited rule ("the plan's documents allow a retroactive review"); added the `uncited_plan_claim` review rule, ASCII quotes/dashes, a plain denial label and no repeated member ID in the body.
+- Follow-up (same day): the letter's opening (claim, service, provider, date, denial reason) and request paragraphs are now written by the server from the database, so they cannot drift. The model writes only the two grounds paragraphs (140-240 words, cited); the review also rejects a restated request, the member's name or ID, and raw denial codes in that text. Up to three drafts. Older stored letters (full bodies) still render as before. `tests/test_appeal_text.py` 27 passed; fast suite 0 failures here.

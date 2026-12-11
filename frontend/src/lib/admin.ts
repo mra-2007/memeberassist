@@ -1,5 +1,6 @@
 import { apiGet } from './api'
 import type {
+  AnalyticsResponse,
   AuditResponse,
   InsightsResponse,
   CountMap,
@@ -10,6 +11,10 @@ import type {
 
 export async function getInsights(signal?: AbortSignal): Promise<InsightsResponse> {
   return apiGet<InsightsResponse>('/api/admin/insights', signal)
+}
+
+export async function getAnalytics(signal?: AbortSignal): Promise<AnalyticsResponse> {
+  return apiGet<AnalyticsResponse>('/api/admin/analytics', signal)
 }
 
 export async function getSentiment(signal?: AbortSignal): Promise<SentimentOverview> {
@@ -46,4 +51,16 @@ export function formatLatency(value: number | null): string {
   if (value === null) return 'Not available'
 
   return value >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${value} ms`
+}
+
+export function formatMoney(value: number): string {
+  return value.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0,
+  })
+}
+
+export function formatDays(value: number | null): string {
+  return value === null ? 'Not available' : `${value.toFixed(1)} days`
 }

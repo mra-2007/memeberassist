@@ -67,6 +67,9 @@ PLANNER_MAX_TOKENS = 1200
 ANSWER_MAX_TOKENS = 1500
 
 _CLAIM_ID = re.compile(r"\bCLM-\d{3,6}(?:-\d{1,2})?\b", re.IGNORECASE)
+_CLAIM_PLACEHOLDER = re.compile(r"<CLAIM_\d+>")
+# Tool results the chat shows as cards, keyed by the done-event field.
+_CARD_FIELDS = {"providers": "find_provider", "refills": "get_my_refills"}
 #: A stray "[tool result]" tag some models add despite the prompt; removed, not shown.
 _TOOL_TAG = re.compile(r"\s?\[tool[ _]results?\]", re.IGNORECASE)
 
@@ -364,8 +367,26 @@ class _Run:
             "downloads": self._downloads(),
             "can_expand": path in ("answered",) and bool(self.executions),
             "suggestions": [c.as_event() for c in chips],
+            **self._cards(),
             "trace": self.trace,
         }
+
+    def _cards(self) -> dict[str, list[dict[str, Any]]]:
+        """Provider and refill results for the chat's cards.
+
+        Only the fields the cards show, and only from tools that ran for this
+        answer: the member's own refills, and public NPI provider records. A
+        field is left out when its tool did not run, so the UI shows no card.
+        """
+        cards: dict[str, list[dict[str, Any]]] = {}
+        for field_name, tool in _CARD_FIELDS.items():
+            for execution in self.executions:
+                if execution.name == tool and execution.ok:
+                    items = execution.raw.data.get(field_name)
+                    if isinstance(items, list):
+                        cards[field_name] = [dict(i) for i in items if isinstance(i, dict)]
+                    break
+        return cards
 
     def _downloads(self) -> list[dict[str, str]]:
         """Files a tool produced for the member, such as an appeal letter.
@@ -598,6 +619,9 @@ class _Run:
             "explain_codes": "Looking up the codes…",
             "explain_statement": "Reading your statement…",
             "request_human_agent": "Contacting the care team…",
+            "draft_appeal_letter": "Drafting your appeal letter…",
+            "find_provider": "Finding providers…",
+            "get_my_refills": "Checking your refills…",
         }
         ctx = ToolContext(
             db=self.db, user=self.user, member=self.member, vault=self.vault,
@@ -611,13 +635,39 @@ class _Run:
                 continue
             seen.add(name)
             yield {"type": "stage", "label": labels.get(name, "Working…")}
-            execution = execute(name, request.get("args"), ctx)
+            args = request.get("args")
+            if name == "draft_appeal_letter":
+                args = self._pin_appeal_claim(args)
+            execution = execute(name, args, ctx)
             self.executions.append(execution)
             self.audit("tool_call", tool=name, ok=execution.ok, ms=execution.ms,
                        error=execution.error[:120])  # fmt: skip
             if execution.error == "The tool could not complete the request.":
                 self.state.failed_tools += 1
         self.timed("tools", stage)
+
+    def _pin_appeal_claim(self, args: Any) -> Any:
+        """Appeal the claim the member named, not the one the model picked.
+
+        The "Draft an appeal letter?" chip sends the denied claim's id. With
+        other claims in the conversation history the planner sometimes passed
+        a different placeholder and the tool answered "not denied". When the
+        member's message names exactly one claim, that claim is used. This only
+        chooses among the member's own words; the tool still checks ownership.
+        """
+        named = set(_CLAIM_PLACEHOLDER.findall(self.masked))
+        if len(named) != 1:
+            return args
+        pinned = dict(args) if isinstance(args, dict) else {}
+        claim_ref = named.pop()
+        if pinned.get("claim_ref") != claim_ref:
+            self.trace["appeal_claim_pinned"] = {
+                "model": pinned.get("claim_ref"),
+                "used": claim_ref,
+            }
+        pinned["claim_ref"] = claim_ref
+        pinned.pop("which", None)
+        return pinned
 
     def _answer(self, question: str, *, detailed: bool, intent: str) -> tuple[str, Any]:
         results: dict[str, Any] = {}
