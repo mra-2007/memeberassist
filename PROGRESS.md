@@ -829,6 +829,30 @@ button in the frontend (teammate).
   start-up runs one warm search. New `manage.py latency` measures every stage on the real stack —
   to be run on the 20-core laptop for the real number.
 
+### 2026-12-11 — faster document search (branch `claude/speed-up-chat-replies`)
+
+Measured in the cloud workspace (4 cores) on a random-weight model with bge-reranker-base's
+shape (12 layers, 768 wide), 20 candidates of 150-480 tokens. The real numbers come from
+`manage.py latency` on the laptop.
+
+- **Index files read once.** Each document question re-opened the Chroma client twice and
+  unpickled the whole BM25 index. Now one shared client and a BM25 cache keyed on the file's
+  modification time (a rebuild is picked up without a restart). Same results.
+- **Repeated questions skip the search.** The last 256 searches are remembered, keyed on
+  question, plan id and index build. Another plan never gets a remembered result. Same results.
+- **Reranker batches of 4 instead of 16.** Each batch is padded to its longest pair; smaller
+  batches waste less. 3.8 s vs 4.6 s per 20 candidates here. Padding is masked: scores identical.
+- **Optional ONNX engine** (`RERANKER_BACKEND`, needs `--extra rerank-onnx`). `onnx` runs the
+  same weights (scores within 1e-7 of PyTorch; no speed gain on this box). `onnx-int8` is about
+  2x faster here (2.3 s vs 4.9 s) but moves scores slightly, so keep it only if
+  `manage.py eval-retrieval` still shows hit rate >= 20/21 and the threshold sweep >= 23/25.
+- `manage.py latency` now waits for the warm search, empties the search cache before each
+  question (so repeats don't flatter the numbers), and shows a separate Search column.
+- Unchanged: retrieval candidates (20), 512 tokens, prompts, guards, masking, LLM calls.
+- Tests: `tests/test_search_speed.py` (cache, plan isolation, BM25 reload, ONNX = PyTorch on
+  tiny BERT and XLM-R models). Fast suite here: 223 passed; the 28 errors and 1 failure are the
+  DB-seed tests that cannot run in this workspace (same on main).
+
 ## Next steps (exact)
 
 1. **Latency** — profile the ~25 s document questions (reranker on CPU, model warm-up, two LLM

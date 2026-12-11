@@ -20,6 +20,7 @@ import json
 import logging
 import pickle
 import re
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -103,6 +104,58 @@ def get_client() -> chromadb.ClientAPI:
         path=str(CHROMA_DIR),
         settings=ChromaSettings(anonymized_telemetry=False, allow_reset=True),
     )
+
+
+_cache_lock = threading.Lock()
+_client_cache: chromadb.ClientAPI | None = None
+_bm25_cache: dict[Path, tuple[float, Bm25Index]] = {}
+
+
+def shared_client() -> chromadb.ClientAPI:
+    """One Chroma client for the whole process, used by every search.
+
+    Opening a client per search re-reads the store's settings and SQLite
+    metadata on every question; the client is safe to share between threads.
+    Build scripts keep calling ``get_client`` for their own fresh client.
+    """
+    global _client_cache
+    with _cache_lock:
+        if _client_cache is None:
+            _client_cache = get_client()
+        return _client_cache
+
+
+def search_collection() -> chromadb.Collection:
+    """The collection, through the shared client (looked up each time, so a rebuild is seen)."""
+    return get_collection(shared_client())
+
+
+def cached_bm25(path: Path = BM25_PATH) -> Bm25Index:
+    """The BM25 index, unpickled once and reused until the file on disk changes.
+
+    Unpickling the whole index on every question cost time on every document
+    question. The file's modification time is the cache key, so
+    ``manage.py build-index`` is picked up by a running server without a restart.
+    """
+    if not path.exists():
+        raise FileNotFoundError(f"{path} is missing — run `manage.py build-index` first.")
+    stamp = path.stat().st_mtime
+    with _cache_lock:
+        cached = _bm25_cache.get(path)
+        if cached is not None and cached[0] == stamp:
+            return cached[1]
+    index = load_bm25(path)
+    with _cache_lock:
+        _bm25_cache[path] = (stamp, index)
+    return index
+
+
+def clear_search_caches() -> None:
+    """Drop the shared client and BM25 cache (tests, and after a forced rebuild)."""
+    global _client_cache
+    with _cache_lock:
+        _client_cache = None
+        _bm25_cache.clear()
 
 
 def get_collection(client: chromadb.ClientAPI | None = None) -> chromadb.Collection:

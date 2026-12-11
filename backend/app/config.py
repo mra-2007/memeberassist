@@ -95,6 +95,11 @@ class Settings(BaseSettings):
     #: Load the embedding and reranking models in the background at start-up,
     #: so the first question does not pay their ~20 s load time.
     warm_models: bool = True
+    #: Engine that runs the reranker: "torch" (default), "onnx" (same weights
+    #: in ONNX Runtime) or "onnx-int8" (8-bit weights, about 2x faster on CPU;
+    #: keep it only if `manage.py eval-retrieval` still meets the targets). The
+    #: one-time export is saved under data/cache/models/ (needs --extra rerank-onnx).
+    reranker_backend: str = "torch"
     #: Injection-classifier score at or above which a message is blocked when
     #: the planning model also flags it. Not yet calibrated on this corpus.
     injection_block_threshold: float = 0.98

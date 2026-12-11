@@ -25,6 +25,10 @@ _retrieval: dict[str, dict[str, Any]] = {
     "BAAI/bge-reranker-base": {"job": "Reranking retrieved passages", "state": "not_loaded"},
 }
 
+#: Set once the start-up warm search has finished (or been skipped), so the
+#: latency script measures a warm server rather than the first, cold search.
+search_warm = threading.Event()
+
 
 def _load_retrieval_models() -> None:
     """Load the embedding and reranking models, recording how long each took."""
@@ -68,6 +72,8 @@ def _warm_search_path() -> None:
         logger.info("search path warm in %d ms", int((time.perf_counter() - started) * 1000))
     except Exception as error:  # index not built yet, or the rag extra missing
         logger.warning("search warm-up skipped: %s", error)
+    finally:
+        search_warm.set()
 
 
 def warm_up_in_background() -> None:
@@ -78,6 +84,8 @@ def warm_up_in_background() -> None:
         if settings.warm_models:
             _load_retrieval_models()
             _warm_search_path()
+        else:
+            search_warm.set()
         ner_backend()
         signals.warm_up()
 
