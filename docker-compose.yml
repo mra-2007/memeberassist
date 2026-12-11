@@ -7,7 +7,10 @@ services:
       POSTGRES_DB: memberassist
       POSTGRES_USER: memberassist
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # Use C collation for consistent database ordering.
       POSTGRES_INITDB_ARGS: '--encoding=UTF8 --locale=C'
+    ports:
+      - '127.0.0.1:5432:5432'
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
