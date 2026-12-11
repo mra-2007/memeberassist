@@ -808,6 +808,25 @@ button in the frontend (teammate).
 
 **Still to do for done:** click through the demo flows in the browser with the real models.
 
+### Phase 17 — insights dashboard (2026-12-11) ✅ done
+
+- `backend/app/services/insights.py` + `GET /api/admin/analytics` (admin only), computed from live tables on every call:
+  claims and cost by month (plan paid, member paid, denial rate), denial rate by reason (share of all claims),
+  top 10 procedures and diagnoses by allowed cost (a claim counts once, on its primary ICD-10), PA turnaround
+  (average / median / longest days, by outcome), answer latency p50 / p95 and median by day, and model fallbacks
+  (messages where a backup in `MAIN_LLM_ORDER` answered instead of the primary, read from the audit log).
+- Existing `/api/admin/insights` (intents, containment, handoffs, blocked, feedback, models) and Phase 16
+  `/api/admin/sentiment` are unchanged; the Insights tab now shows Insights → Claims & utilization → Sentiment.
+- **Frontend:** `components/admin/ClaimsAnalyticsPanel.tsx` (Recharts). `tsc`, ESLint and `vite build` pass.
+- **Tests:** `tests/test_insights.py` — 7 arithmetic tests and the admin-only check pass in the cloud workspace;
+  2 SQL spot-check tests (claim totals, top procedure, denials, PA counts vs direct SQL) need the seeded DB.
+
+- **Real seed (Ali's laptop, PostgreSQL, 2026-12-11):** `tests/test_insights.py` passed, including both SQL spot checks
+  (claim totals, denials, top procedure and PA counts match direct SQL).
+- **Browser (2026-12-11):** Admin → Insights opened in Chrome against a throwaway synthetic SQLite fixture (120 claims,
+  14 PA requests, 40 timed answers): every chart and card renders with the fixture's numbers (for example 7 of 40 fallback
+  answers, as seeded). Denial-reason labels widened so long codes are not cut off.
+
 ## Phase 18 — Final, `v2-final` ⬜ not started
 
 - [ ] Full regression and redeploy; `docs/report_material.md`; demo rehearsal checklist

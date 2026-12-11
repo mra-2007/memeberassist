@@ -13,6 +13,7 @@ from app.auth.deps import require_role
 from app.db.models import AuditLog, Claim, Conversation, Feedback, Handoff, Message, User
 from app.db.session import get_db
 from app.gateway import audit
+from app.services import insights as insights_service
 from app.services import sentiment
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -158,3 +159,11 @@ def sentiment_overview(_: User = Depends(_admin), db: Session = Depends(get_db))
         ],
         "synthetic_data": True,
     }
+
+
+@router.get("/analytics")
+def analytics(_: User = Depends(_admin), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Insights dashboard (Phase 17): claims and cost by month, denial rate by
+    reason, top procedures and diagnoses by cost, PA turnaround, answer latency
+    percentiles and model fallbacks, computed from the live tables."""
+    return insights_service.overview(db)
