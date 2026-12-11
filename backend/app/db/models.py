@@ -514,6 +514,33 @@ class Handoff(Base):
     )
 
 
+class AppealLetter(Base):
+    """A drafted internal-appeal letter for one of the member's denied claims.
+
+    The body is stored **masked**: the language model wrote it with placeholders
+    such as ``<PERSON_1>`` and ``<CLAIM_1>``, and the real values are filled in
+    on the server only when the member downloads the letter.
+    """
+
+    __tablename__ = "appeal_letters"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    claim_id: Mapped[str] = mapped_column(
+        String(24), ForeignKey("claims.claim_id", ondelete="CASCADE"), index=True
+    )
+    conversation_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    denial_code: Mapped[str | None] = mapped_column(String(32))
+    body_masked: Mapped[str] = mapped_column(Text)
+    citations: Mapped[list] = mapped_column(JSON, default=list)
+    model_used: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
+
+
 class AuditLog(Base):
     """Append-only, hash-chained audit trail.
 
