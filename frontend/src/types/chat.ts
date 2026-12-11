@@ -71,14 +71,3 @@ export interface ChatMessage {
   rating?: 1 | -1
   failed?: boolean
 }
-
-export interface StatementUploadResponse {
-  upload_id: number
-  conversation_id: number
-  read_by: string
-  pages: number
-  codes_found: string[]
-  removed_instruction_lines: number
-  suggested_question: string
-  note: string
-}

@@ -58,8 +58,10 @@ _SIGNATURES: tuple[tuple[str, bytes], ...] = (
 #: ICD-10-CM with its dot (S83.511A, M17.11). Undotted forms are too easy to
 #: confuse with other identifiers on a statement.
 _ICD10 = re.compile(r"\b([A-TV-Z]\d[0-9A-Z]\.[0-9A-Z]{1,4})\b")
-#: Five-character procedure codes: CPT (73721) or HCPCS Level II (J1100).
-_PROCEDURE = re.compile(r"\b(\d{4}[0-9A-Z]|[A-V]\d{4})\b")
+#: Five-character procedure codes: CPT (73721, 0001U) or HCPCS Level II (J1100).
+#: A five-digit code may run straight into the next word when OCR drops the
+#: space ("80053Comprehensive"), so only another digit ends it.
+_PROCEDURE = re.compile(r"(?<![\w$.,])\d{5}(?!\d)|\b\d{4}[A-Z]\b|\b[A-V]\d{4}\b")
 
 
 class StatementError(Exception):
@@ -191,11 +193,13 @@ def extract(data: bytes) -> Extraction:
 def tidy_ocr_text(text: str) -> str:
     """Restore spaces OCR commonly drops after a label, so the masker's patterns match.
 
-    "Dateofbirth:03/14/1988" becomes "Dateofbirth: 03/14/1988" and
+    "Dateofbirth:03/14/1988" becomes "Dateofbirth: 03/14/1988",
+    "80053Comprehensive" becomes "80053 Comprehensive" and
     "at1-800-555-0100" becomes "at 1-800-555-0100". Identifiers written in
     capitals (M10234, TX77002) are left alone.
     """
     text = re.sub(r"(?<=[A-Za-z]):(?=[^\s/])", ": ", text)
+    text = re.sub(r"(?<=\d)(?=[A-Z][a-z])", " ", text)  # "80053Comprehensive"
     return re.sub(r"(?<=[a-z])(?=\d)", " ", text)
 
 

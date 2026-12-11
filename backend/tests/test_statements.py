@@ -177,10 +177,22 @@ def test_find_codes_ignores_zip_codes_amounts_and_unknown_numbers() -> None:
     assert statements.find_codes(text) == ["M17.11", "73721", "J1100"]
 
 
+def test_a_lab_code_on_a_photo_is_found_when_ocr_drops_the_space() -> None:
+    # Found on the real seed: the photo-style JPEG read "80053Comprehensivemetabolicpanel".
+    spec = _spec("lab.jpg", "jpeg", False, "PAID", "")
+    spec.diagnoses = [("E11.22", "Type 2 diabetes mellitus with diabetic chronic kidney disease")]
+    spec.procedure_code, spec.procedure_name = "80053", "Comprehensive metabolic panel"
+    text = statements.extract(render(spec)).text
+    masked = statements.mask_statement(text, Vault(), _deny_list())
+    assert statements.find_codes(masked) == ["E11.22", "80053"]
+    assert statements.find_codes("Service: 80053Comprehensive panel") == ["80053"]
+
+
 def test_the_ocr_tidy_restores_label_spaces_only() -> None:
     assert statements.tidy_ocr_text("Dateofbirth:03/14/1988") == "Dateofbirth: 03/14/1988"
     assert statements.tidy_ocr_text("Call at1-800-555-0100") == "Call at 1-800-555-0100"
     assert statements.tidy_ocr_text("MemberID: M10234 TX77002") == "MemberID: M10234 TX77002"
+    assert statements.tidy_ocr_text("80053Comprehensive") == "80053 Comprehensive"
 
 
 def test_too_many_pages_are_refused() -> None:

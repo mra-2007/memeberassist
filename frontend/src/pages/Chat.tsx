@@ -22,10 +22,9 @@ import {
 } from 'lucide-react'
 import { useChat } from '../hooks/useChat'
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition'
-import SecurityPanel from '../components/SecurityPanel'
 import StatementUpload from '../components/StatementUpload'
+import SecurityPanel from '../components/SecurityPanel'
 import type { User } from '../types/auth'
-import type { StatementUploadResponse } from '../types/chat'
 
 interface ChatProps {
   user: User
@@ -44,8 +43,6 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
   const chat = useChat()
   const [input, setInput] = useState('')
   const [showSecurity, setShowSecurity] = useState(false)
-  const [uploadError, setUploadError] = useState<string | null>(null)
-  const [uploadNote, setUploadNote] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
 
   const busy = chat.loading || chat.actionPending
@@ -66,18 +63,6 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
     speech.cancel()
     setInput('')
     void chat.sendMessage(text)
-  }
-
-  function explainStatement(result: StatementUploadResponse) {
-    setUploadError(null)
-    const removed = result.removed_instruction_lines
-    setUploadNote(
-      `Statement read on our server (${result.read_by.replace(' on our server', '')}) and deleted.` +
-        (removed > 0
-          ? ` ${removed} line${removed === 1 ? '' : 's'} that looked like instructions to an AI ${removed === 1 ? 'was' : 'were'} removed.`
-          : ''),
-    )
-    void chat.sendMessage(result.suggested_question, false, result.conversation_id)
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -138,8 +123,6 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
               speech.cancel()
               chat.newChat()
               setInput('')
-              setUploadNote(null)
-              setUploadError(null)
             }}
             className="flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
           >
@@ -378,22 +361,6 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                 </div>
               )}
 
-              {uploadError && (
-                <div
-                  role="alert"
-                  className="mb-3 flex items-start gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-700"
-                >
-                  <AlertCircle size={18} className="shrink-0" />
-                  {uploadError}
-                </div>
-              )}
-
-              {uploadNote && !uploadError && (
-                <div role="status" className="mb-3 rounded-lg bg-teal-50 p-3 text-xs text-teal-800">
-                  {uploadNote}
-                </div>
-              )}
-
               {speech.listening && (
                 <div
                   role="status"
@@ -436,11 +403,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                   <StatementUpload
                     conversationId={chat.conversationId}
                     disabled={busy}
-                    onUploaded={explainStatement}
-                    onError={(message) => {
-                      setUploadNote(null)
-                      setUploadError(message)
-                    }}
+                    onAsk={(question, id) => void chat.sendMessage(question, false, id)}
                   />
                 )}
 

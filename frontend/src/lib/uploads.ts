@@ -1,6 +1,16 @@
 import { ApiError } from './api'
 import { getCsrfToken } from './auth'
-import type { StatementUploadResponse } from '../types/chat'
+/** What the server reports about an upload. It never includes document text. */
+export interface StatementUploadResponse {
+  upload_id: number
+  conversation_id: number
+  read_by: string
+  pages: number
+  codes_found: string[]
+  removed_instruction_lines: number
+  suggested_question: string
+  note: string
+}
 
 /** Same limit as the server; checked here only to fail fast. */
 export const MAX_STATEMENT_BYTES = 5 * 1024 * 1024
