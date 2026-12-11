@@ -750,7 +750,7 @@ the codes on it, so the reply passes every gateway layer and the output guard.
 `scripts/make_statements.py` (`manage.py make-statements`), `tests/test_statements.py`.
 
 **Evidence (fast suite, cloud box without CMS network access):**
-- 22 database-free tests pass: all 5 statements (3 PDF, 2 images) read locally with codes and all
+- 23 database-free tests pass: all 5 statements (3 PDF, 2 images) read locally with codes and all
   four amounts; a scanned PDF page read by OCR; the hidden injection removed (1 line, rules
   `override_instructions` + `prompt_extraction`) and **0 lines removed from the 4 clean
   statements**; no name, member id, date of birth, address, claim id or phone left after masking,
@@ -763,6 +763,10 @@ the codes on it, so the reply passes every gateway layer and the output guard.
 - Answer-model input for the injected statement: `statement_text` contains
   `[removed: text that looked like instructions to an AI system]` and no raw identifier;
   `instruction_lines_removed: 1`.
+- **Real seed (Ali's laptop, PostgreSQL), first run:** 236 passed, 1 failed: OCR on the photo-style
+  JPEG read `80053Comprehensivemetabolicpanel`, so the lab code was missed. Fixed (number and
+  following word split; a five-digit code ends only at a digit) with a regression test.
+- Upload button in the member chat (paperclip beside the mic), checked in a browser.
 - OCR time on the 2-core box: ~1.3–2.1 s per image; minimum line confidence 0.93–0.96.
 
 **Still to do for done:** live check with the real models on the 5 statements (explanation
