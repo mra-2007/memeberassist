@@ -101,6 +101,11 @@ class Settings(BaseSettings):
     #: Mean anger+disgust probability over the last two member messages at
     #: which the conversation is handed to a person. Not yet calibrated.
     frustration_threshold: float = 0.6
+    #: Rolling frustration score at which the conversation counts as tense:
+    #: answers soften their tone, and the handoff bar drops (Phase 16).
+    frustration_tense_threshold: float = 0.35
+    #: How far the handoff bar drops once the conversation is already tense.
+    frustration_early_margin: float = 0.15
 
     @field_validator("plan_year", mode="before")
     @classmethod

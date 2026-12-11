@@ -39,7 +39,6 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.ai import signals
-from app.config import get_settings
 from app.db.models import Claim, Conversation, Member, Message, User
 from app.gateway import audit, llm_router
 from app.gateway.input_guard import POLITE_REFUSAL, check_input
@@ -48,7 +47,7 @@ from app.gateway.output_guard import SAFE_FALLBACK, check_output
 from app.gateway.system_prompt import CANARY, INTENTS, answer_prompt, planner_prompt
 from app.gateway.tool_registry import Execution, Source, ToolContext, execute, tools_for_role
 from app.gateway.vault import Vault, vault_store
-from app.services import handoffs
+from app.services import handoffs, sentiment
 from app.services.pa import linked_member_ids
 from app.services.safety_routes import MEDICAL_ADVICE_REPLY, OUT_OF_SCOPE_REPLY, screen
 
@@ -403,6 +402,7 @@ class _Run:
             self.conversation.max_frustration = max(
                 float(self.conversation.max_frustration or 0), emotion[1]
             )
+        self.trace["signals"].update(sentiment.snapshot(self.state.frustration).as_dict())
 
         # [3] masking (also for a blocked message: only masked text is stored)
         stage = time.perf_counter()
@@ -630,10 +630,11 @@ class _Run:
         context = _context_block(self.sources, passages)
         if context:
             parts.append(context)
-        base = [
-            llm_router.Message(role="system", content=answer_prompt(detailed=detailed)),
-            *self.history_messages(),
-        ]
+        system = answer_prompt(detailed=detailed)
+        tone = sentiment.tone_instruction(self.trace.get("signals", {}).get("mood", ""))
+        if tone:
+            system = f"{system}\n- {tone}"
+        base = [llm_router.Message(role="system", content=system), *self.history_messages()]
         user_message = llm_router.Message(role="user", content="\n\n".join(parts))
         labels = [s.label for s in self.sources]
         urls = [s.url for s in self.sources] + [
@@ -689,15 +690,13 @@ class _Run:
 
     def _maybe_handoff(self) -> Any | None:
         """Create a handoff when one of the automatic triggers has been reached."""
-        settings = get_settings()
         if handoffs.open_handoff(self.db, self.conversation.id) is not None:
             return None
         if self.state.low_confidence >= handoffs.LOW_CONFIDENCE_LIMIT:
             return self._handoff("low_confidence_twice")
         if self.state.failed_tools >= handoffs.FAILED_TOOL_LIMIT:
             return self._handoff("tool_failures")
-        recent = self.state.frustration[-2:]
-        if len(recent) == 2 and sum(recent) / 2 >= settings.frustration_threshold:
+        if sentiment.should_escalate(self.state.frustration):
             return self._handoff("frustration")
         return None
 

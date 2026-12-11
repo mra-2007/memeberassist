@@ -775,6 +775,15 @@ the codes on it, so the reply passes every gateway layer and the output guard.
 correct, injection ignored) — `manage.py make-statements`, then upload each in the app; upload
 button in the frontend (teammate).
 
+### Phase 16 — sentiment tracking (2026-12-11) 🟡 built, laptop DB run pending
+
+- `backend/app/services/sentiment.py`: rolling frustration score (exponentially weighted, newest message weight 0.5), mood `calm` / `tense` (≥ 0.35) / `frustrated` (≥ 0.6).
+- **Tone:** when the mood is tense or frustrated, the answering model gets one extra system line (acknowledge / apologise briefly, no cheerful filler; offer a person when frustrated).
+- **Escalates sooner:** the core rule (mean of last two messages ≥ 0.6) still applies; once the conversation was already tense before the latest message, the bar drops to 0.45. One outburst in a calm conversation does not escalate. Settings: `FRUSTRATION_TENSE_THRESHOLD`, `FRUSTRATION_EARLY_MARGIN`.
+- **Agent console:** mood badge, rolling score, peak and a per-message frustration bar chart (`components/agent/FrustrationTrend.tsx`).
+- **Dashboard:** `GET /api/admin/sentiment` + `components/admin/SentimentPanel.tsx` on the Insights tab (mood counts, average by day, frustration handoffs).
+- **Tests:** `tests/test_sentiment.py` — 8 arithmetic tests pass in the cloud workspace; the 3 scripted-conversation tests (angry escalates, calm doesn't, tone softens) need the seeded DB.
+
 ## Phase 18 — Final, `v2-final` ⬜ not started
 
 - [ ] Full regression and redeploy; `docs/report_material.md`; demo rehearsal checklist

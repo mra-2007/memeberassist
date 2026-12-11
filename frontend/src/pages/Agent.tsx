@@ -14,6 +14,7 @@ import {
   MessageSquare,
 } from 'lucide-react'
 import { getHandoffs, resolveHandoff } from '../lib/agent'
+import FrustrationTrend from '../components/agent/FrustrationTrend'
 import type { Handoff } from '../types/agent'
 import type { User } from '../types/auth'
 
@@ -396,9 +397,10 @@ export default function Agent({ user, signOut, error: authError }: AgentProps) {
                     {selected.summary || 'No summary available.'}
                   </p>
 
-                  <p className="mt-3 text-xs text-slate-500">
-                    Maximum frustration score: {selected.max_frustration}
-                  </p>
+                  <FrustrationTrend
+                    sentiment={selected.sentiment}
+                    maxFrustration={selected.max_frustration}
+                  />
 
                   {selected.resolved_at && (
                     <p className="mt-2 text-xs text-slate-500">

@@ -5,10 +5,15 @@ import type {
   CountMap,
   ChartData,
   ModelStatusResponse,
+  SentimentOverview,
 } from '../types/admin'
 
 export async function getInsights(signal?: AbortSignal): Promise<InsightsResponse> {
   return apiGet<InsightsResponse>('/api/admin/insights', signal)
+}
+
+export async function getSentiment(signal?: AbortSignal): Promise<SentimentOverview> {
+  return apiGet<SentimentOverview>('/api/admin/sentiment', signal)
 }
 
 export async function getAuditLogs(limit = 50, signal?: AbortSignal): Promise<AuditResponse> {

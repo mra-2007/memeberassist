@@ -8,6 +8,16 @@ export interface TranscriptMessage {
   text: string
   path: string | null
   at: string
+  frustration?: number | null
+}
+
+export type Mood = 'calm' | 'tense' | 'frustrated'
+
+export interface HandoffSentiment {
+  rolling_frustration: number
+  mood: Mood
+  escalation_threshold: number
+  trend: number[]
 }
 
 export interface Handoff {
@@ -20,6 +30,7 @@ export interface Handoff {
   unmasked: boolean
   member: HandoffMember
   max_frustration: number
+  sentiment?: HandoffSentiment
   transcript: TranscriptMessage[]
 }
 
