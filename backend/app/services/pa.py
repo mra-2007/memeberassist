@@ -441,7 +441,7 @@ def prefill(
         provider_user_id=provider.id,
         member_id=member.member_id,
         hcpcs_code=hcpcs_code,
-        icd10_codes=[d["code"] for d in diagnoses],
+        icd10_codes=codes,
         notes_masked=masked,
         missing=missing,
     )

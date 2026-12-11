@@ -586,6 +586,7 @@ class _Run:
             "estimate_cost": "Calculating your estimate…",
             "get_benefits_balance": "Checking your deductible…",
             "explain_codes": "Looking up the codes…",
+            "explain_statement": "Reading your statement…",
             "request_human_agent": "Contacting the care team…",
         }
         ctx = ToolContext(
