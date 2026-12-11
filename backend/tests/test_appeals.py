@@ -242,6 +242,13 @@ def test_chat_offers_downloads_and_only_the_owner_can_fetch_them(stubs: LetterMo
     assert got.status_code == 200 and got.content.startswith(b"%PDF")
     assert got.headers["cache-control"] == "no-store"
 
+    # The copy-and-paste text: complete, real details, no placeholder or stray tag.
+    text = owner.get(pdf_url.replace("/pdf", "/txt"))
+    assert text.status_code == 200 and text.headers["content-type"].startswith("text/plain")
+    assert HERO in text.text and "To the Appeals Department," in text.text
+    assert not re.search(r"<[A-Z][A-Z_]*(?:_\d+)?>", text.text), "placeholder left in letter"
+    assert "[tool result]" not in text.text.lower()
+
     stranger = TestClient(create_app())
     assert (
         stranger.post(
@@ -250,4 +257,5 @@ def test_chat_offers_downloads_and_only_the_owner_can_fetch_them(stubs: LetterMo
         == 200
     )
     assert stranger.get(pdf_url).status_code == 404
+    assert stranger.get(pdf_url.replace("/pdf", "/txt")).status_code == 404
     assert TestClient(create_app()).get(pdf_url).status_code == 401

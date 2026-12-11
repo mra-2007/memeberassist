@@ -26,6 +26,7 @@ import { useChat } from '../hooks/useChat'
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition'
 import StatementUpload from '../components/StatementUpload'
 import SuggestionChips from '../components/SuggestionChips'
+import DownloadLinks from '../components/DownloadLinks'
 import SecurityPanel from '../components/SecurityPanel'
 import type { User } from '../types/auth'
 
@@ -354,6 +355,8 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                           Talk to a person
                         </button>
                       )}
+
+                      <DownloadLinks response={message.response} />
 
                       {message.response && message.response === chat.latestResponse && (
                         <SuggestionChips

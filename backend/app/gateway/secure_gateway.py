@@ -68,6 +68,8 @@ PLANNER_MAX_TOKENS = 1200
 ANSWER_MAX_TOKENS = 1500
 
 _CLAIM_ID = re.compile(r"\bCLM-\d{3,6}(?:-\d{1,2})?\b", re.IGNORECASE)
+#: A stray "[tool result]" tag some models add despite the prompt; removed, not shown.
+_TOOL_TAG = re.compile(r"\s?\[tool[ _]results?\]", re.IGNORECASE)
 
 Event = dict[str, Any]
 
@@ -685,7 +687,7 @@ class _Run:
                 max_tokens=ANSWER_MAX_TOKENS,
             )
             verdict = check(reply)
-        return reply.strip(), verdict
+        return _TOOL_TAG.sub("", reply).strip(), verdict
 
     def _handoff(self, trigger: str) -> Any:
         turns = [*self.state.history, ("user", self.masked)]
