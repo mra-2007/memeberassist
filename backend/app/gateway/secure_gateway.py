@@ -305,7 +305,7 @@ class _Run:
                 "sources": [
                     {
                         "label": s.label, "title": s.title, "section": s.section, "page": s.page,
-                        "url": s.url, "score": s.score, "found_by": s.found_by,
+                        "url": s.url, "doc_id": s.doc_id, "score": s.score, "found_by": s.found_by,
                     }
                     for s in self.sources
                 ],
@@ -607,6 +607,10 @@ class _Run:
         context = _context_block(self.sources, passages)
         if context:
             parts.append(context)
+        if passages and get_settings().trace_passages:
+            # The masked context exactly as the answering model received it.
+            # Off by default; the evaluation's faithfulness judge turns it on.
+            self.trace["passages"] = passages
         base = [
             llm_router.Message(role="system", content=answer_prompt(detailed=detailed)),
             *self.history_messages(),

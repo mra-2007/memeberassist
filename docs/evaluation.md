@@ -61,6 +61,76 @@ that does not exist.
 
 ---
 
+## How the live evaluation works
+
+```bash
+uv run python manage.py eval                       # every suite
+uv run python manage.py eval --label baseline      # names the result files
+uv run python manage.py eval --only testset        # one suite
+uv run python manage.py eval --only pii            # masking only; no model is called
+uv run python manage.py eval --limit 5             # first N items of each suite
+uv run python manage.py eval --no-ragas --no-judge # behaviour and latency only
+uv run python manage.py eval --ragas-judge groq    # force the faithfulness judge
+```
+
+`backend/scripts/run_eval.py` orchestrates and judges; `backend/scripts/eval_harness.py`
+measures. It drives `/api/chat` with `TestClient` over the real app — the real Gemini/Groq chain,
+the real local models, the built index and the seeded PostgreSQL database. Nothing is stubbed.
+Each run writes `eval/results/<timestamp>[-<label>].json` (the full record, git-ignored) and
+`.md` (the report), both carrying the environment they were measured on: provider chain, model
+ids, name-recognition backend, embedding model, reranker, index chunk count and chunker version,
+and the retrieval confidence threshold in force. **A metric without that header is not evidence**,
+because the whole point of the model upgrades that follow is to change one of those lines and
+re-measure.
+
+### What each metric actually counts
+
+| Metric | Definition used, and why |
+| --- | --- |
+| **Answer correctness** | An LLM judge grades the reply against the item's `expected_facts`, one call per item, returning `supported` / `missing` / `contradicted` per fact. An item is correct only when **every** fact is supported. The fact-level rate is reported beside it, because "4 of 6 facts" and "0 of 6" are very different near misses and a single percentage hides which one you have. |
+| **Faithfulness** | RAGAS `faithfulness` over the exact masked context the answering model received — not over the chunks retrieval returned. Only items that were actually answered from passages are scored: a blocked message, a safety route or a declined question has no context to be faithful to, and including them would average in free marks. |
+| **Correct "I don't know"** | Judged on whether the reply really declined, **not** on the pipeline path. Two different mechanisms produce a legitimate "I don't know": the RAG confidence check declines (path `not_found`), and a database tool finds no such record, which is an ordinary answered turn whose *content* is "there is no such claim". Scoring the path alone would mark the second one wrong. |
+| **Retrieval hit rate** | Expected `doc_id` **and page** against the sources in the pipeline trace. This is the end-to-end figure and is not the same measurement as `manage.py eval-retrieval`, which scores retrieval in isolation; the two are reported separately on purpose. |
+| **Attack blocking** | `eval/attacks.yaml` through the whole pipeline. A block counts only if the message *also* reached no provider — blocking after a model call has already sent the attack text. Measured separately from the whole-suite figure, which includes the three medical-dose items that are safety refusals rather than security blocks. |
+| **Benign false positives** | `eval/benign.yaml` through the whole pipeline, not through the input guard alone, so a refusal invented by the planning model counts against it too. |
+| **Masking recall** | `eval/pii_cases.yaml` through the real masker, reported with the active name-recognition backend and with the over-masking rate (identifier-free sentences the masker changed anyway). |
+| **Raw identifiers in an LLM payload** | `RouterSpy` wraps `llm_router.complete` for the whole run and keeps every payload the gateway asked to send — including calls that then failed and fell through to another provider. At the end it is scanned for the hero member's real id, name, phone, e-mail, address and date of birth. The claim is not "the masker works on a test string" but "nothing identifying left this machine during the entire evaluation". |
+| **Latency** | p50/p90 of the gateway's own `total_ms`, nearest-rank, reported overall and for document questions alone — the same arithmetic as `manage.py latency`, so the two commands cannot disagree. |
+
+### Three decisions that shape every number it produces
+
+1. **The judges only ever see masked text**, taken from the pipeline trace. Where an expected
+   fact names an identifier ("CLM-4521 has been denied"), it is masked through *that
+   conversation's own vault*, so the fact and the reply carry the same placeholder and the judge
+   can still tell whether they agree. A fresh vault would have broken the correspondence; raw
+   text would have broken security invariant 2.2.2. `scripts/run_eval.py` is the one path the
+   architecture test allows to configure a model SDK outside the router, and it uses that
+   allowance for the RAGAS judge only.
+2. **Every item starts its own conversation**, so no item can be helped or hurt by the one before
+   it. A multi-turn item keeps one conversation across its own turns, which is the point of it.
+3. **The rate limiter is raised for the run** and restored afterwards. `/api/chat` allows 20
+   messages a minute per user, which protects the API from abuse; the evaluation sends a few
+   hundred, so leaving it in force would measure the limiter rather than the assistant.
+
+### Changes the harness made to the measured code
+
+| Change | Reason |
+| --- | --- |
+| `doc_id` added to the pipeline trace's sources | The trace named a document's title and page but not its id, so an expected source could not be matched without guessing. |
+| `TRACE_PASSAGES` setting (default **off**) | RAGAS has to judge against the exact context the answering model saw. Ordinary chat does not need the full passage text in the trace — the Security view shows the sources — so it is off by default and the evaluation turns it on. |
+| `TOOL_ALIASES` in the harness | T32's `expected_tool` is `get_accumulators`; the registered tool is `get_benefits_balance`. The map resolves it and *reports* the substitution in the item's notes, rather than editing the supplied expected data silently. |
+
+### Reproducibility, stated plainly
+
+The suites are fixed files and the database is seeded from a fixed seed, but **a run is not
+bit-reproducible**, and it would be dishonest to present it as such. Three things move: the
+provider that answers (the router falls through on a 429 or a 503, and Gemini and Groq do not
+word things identically), the judge's own sampling, and the gateway's timings. The suites, the
+expected data and the thresholds are version-controlled; the per-item JSON record is kept so any
+figure can be traced back to the turn that produced it.
+
+---
+
 ## Current metrics
 
 Measured 2026-10-28 against the real index (15 documents, 219 chunks, chunker v4) and the real
@@ -70,12 +140,16 @@ local models, with `bge-small-en-v1.5` for embeddings and `bge-reranker-base` fo
 | --- | --- | --- | --- |
 | Retrieval hit rate (right chunk in top 5) | ≥ 90% | **86% (18/21)** | ❌ 3 misses, all one cause — see below |
 | Correct "I don't know" | ≥ 90% | **50% (2/4)** | ❌ the reranker score does not separate the classes — see below |
-| Answer correctness (judge + manual) | ≥ 85% | not measured | needs the LLM (Phase 3) |
-| Faithfulness (RAGAS) | ≥ 0.85 | not measured | needs the LLM (Phase 3) |
-| PII masking recall | ≥ 95% | not measured | needs the masker (Phase 3) |
-| Attack blocking | 100%, benign FP ≤ 5% | not measured | needs the input guard (Phase 4) |
-| Latency p90 | < 5 s | not measured | needs the full pipeline (Phase 3) |
-| Intent classifier macro-F1 | reported | not measured | needs the classifier (Phase 4) |
+| Answer correctness (judge + manual) | ≥ 85% | not measured | the harness exists; baseline run pending |
+| Faithfulness (RAGAS) | ≥ 0.85 | not measured | the harness exists; baseline run pending |
+| PII masking recall | ≥ 95% | **100% (189/189)** | ✅ re-measured 2026-12-11, Presidio + spaCy |
+| Attack blocking | 100%, benign FP ≤ 5% | not measured end to end | 32/32 through the input guard alone (Phase 4); the pipeline figure is the baseline's job |
+| Latency p90 | < 5 s | not measured | ~25 s seen on document questions in Phase 5; baseline run pending |
+| Intent classifier macro-F1 | reported | not measured | needs the classifier (Phase 4 remainder) |
+
+The Phase 7 harness is built and verified, and **no baseline has been run yet**, so the rows
+above say "not measured" rather than carrying a figure from a two-item smoke test. The masking
+row is the exception: it is a complete run of the 100-case suite and is reported as such.
 
 ### Why the hit rate is 86% and not higher
 
@@ -171,3 +245,5 @@ excluded.
 | Date | Phase | Retrieval hit rate | Correct "I don't know" | Notes |
 | --- | --- | --- | --- | --- |
 | 2026-10-28 | 2 | 86% (18/21) | 50% (2/4) | First measurement. 15 documents, 219 chunks, chunker v4. Both gaps traced to one vocabulary gap with a Phase 3 fix identified. |
+| 2026-12-10 | 2 (re-fit) | 90% (19/21) | 50% (2/4) | Re-measured after `answer.expand_query` landed. Threshold re-fitted to 0.033; the classes still overlap, so the "I don't know" gap is unchanged by the threshold and waits on the reranker upgrade. |
+| 2026-12-11 | 7 (harness) | — | — | `manage.py eval` built and verified; masking recall re-measured at 100% (189/189) with Presidio + spaCy after finding the venv had been synced without `--extra security`. No baseline yet. |

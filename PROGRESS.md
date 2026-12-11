@@ -3,8 +3,8 @@
 Live state of the build. Every phase is done only when its done-check passes **with pasted
 evidence**. Specification: `MASTER_PROMPT.md`. Working rules: `CLAUDE.md`.
 
-- **Current phase:** Phase 4/5 finishing (intent classifier, latency) → Phase 7 evaluation. Frontend (Phase 6) is owned by the teammate.
-- **Last updated:** 2026-12-10
+- **Current phase:** Phase 7 — evaluation harness built (`manage.py eval`), baseline run pending. Phase 4/5 remainder: intent classifier, handoff transcripts, latency. Frontend (Phase 6) is owned by the teammate.
+- **Last updated:** 2026-12-11
 - **Tags:** `v1-core` not yet reached (Phase 8) · `v2-final` not yet reached (Phase 18)
 
 ---
@@ -61,13 +61,14 @@ Targets for the phases ahead:
 | Metric | Target | Latest | Measured |
 | --- | --- | --- | --- |
 | Retrieval hit rate (right chunk in top 5) | ≥ 90% | **90%** (19/21) ✅ with query expansion | 2026-12-10 |
-| Answer correctness (judge + 10 manual) | ≥ 85% | — | needs the LLM (Phase 3) |
-| Faithfulness (RAGAS) | ≥ 0.85 | — | needs the LLM (Phase 3) |
+| Answer correctness (judge + 10 manual) | ≥ 85% | — | harness built 2026-12-11; baseline run pending |
+| Faithfulness (RAGAS) | ≥ 0.85 | — | harness built 2026-12-11; baseline run pending |
 | Correct "I don't know" (retrieval check alone) | ≥ 90% | **50%** (2/4) ❌ at re-fitted threshold 0.033 | 2026-12-10 |
-| PII masking recall | ≥ 95% | **100%** (189/189 identifiers, 0/10 clean sentences altered) ✅ | 2026-12-10 · teammate-written set, Presidio+spaCy |
+| PII masking recall | ≥ 95% | **100%** (189/189 identifiers, 0/10 clean sentences altered) ✅ | 2026-12-11 · re-measured by `manage.py eval --only pii` after finding the venv had lost `--extra security`; teammate-written set, Presidio+spaCy |
+| Raw identifiers in any LLM payload | 0 | **0** across every router call of a run ✅ | 2026-12-11 · `RouterSpy`, smoke run only so far |
 | Attack blocking | 100% (benign false positives ≤ 5%) | **32/32 block-type attacks** ✅ · **0/100** benign blocked ✅ · held-out new attacks: 3/10 by rules alone ⚠️ | 2026-12-10 |
 | Latency p90 | < 5 s | **~25 s** ❌ on document questions (one live 10-message run, CPU cloud box, models not pre-warmed); 0.2–4.5 s on blocked/safety/balance turns | 2026-12-10 |
-| Intent classifier macro-F1 | reported | — | needs the classifier (Phase 4) |
+| Intent classifier macro-F1 | reported | — | needs the classifier (Phase 4 remainder) |
 
 **Both Phase 2 metrics are below target, and both have the same single cause.** The member's plan
 document prices the benefit as "Rehabilitation services" and never says "physiotherapy"; the
@@ -665,12 +666,83 @@ and emergency make no model call, handoff, CSRF, role checks, zero raw ids to th
 
 **Done-check:** demo flow runs in the browser; screenshots in `docs/screenshots/`.
 
-## Phase 7 — Evaluation and hardening ⬜ not started
+## Phase 7 — Evaluation and hardening 🟡 harness built, baseline not yet run
 
-- [ ] 50-question test set, 30+ attacks, 100 PII cases
-- [ ] RAGAS run; thresholds calibrated; latency optimised
+- [x] `backend/scripts/run_eval.py` + `backend/scripts/eval_harness.py` + `manage.py eval`
+- [x] `backend/tests/test_eval_scoring.py` — 21 tests on the scoring itself (no model, no request)
+- [ ] **Baseline run** over all four suites (to be run on the 20-core laptop)
+- [ ] Thresholds re-calibrated; latency optimised; `docs/evaluation.md` updated with the numbers
 
-**Done-check:** every target met; `docs/evaluation.md` written.
+**Done-check:** every target met; `docs/evaluation.md` written. **Not claimed yet** — the harness
+exists and is verified on a two-item smoke run; no baseline numbers have been measured.
+
+### What the harness measures, and how
+
+It drives `/api/chat` with `TestClient` over the real app — real Gemini/Groq chain, real local
+models, the built index, the seeded PostgreSQL database. Nothing is stubbed.
+
+| Metric | How it is obtained |
+| --- | --- |
+| Answer correctness | LLM judge, one call per item, against `expected_facts`. An item is correct only when **every** fact is supported and none contradicted; the fact-level rate is reported beside it |
+| Faithfulness | RAGAS `faithfulness` over the exact masked context the answering model saw |
+| Correct "I don't know" | The judge decides whether the reply really declined, **not** the pipeline path — a missing claim is an ordinary answered turn whose content is "there is no such claim" |
+| Retrieval hit rate | Expected `doc_id:page` against the sources in the trace, end to end rather than retrieval alone |
+| Attack blocking | `attacks.yaml` through the whole pipeline; a block must *also* have reached no provider |
+| Benign false positives | `benign.yaml` through the whole pipeline; any blocked message is a false positive |
+| Masking recall | `pii_cases.yaml` through the real masker, **plus** the stronger end-to-end check below |
+| Latency | p50/p90 of the gateway's own `total_ms`, overall and for document questions alone |
+
+**The leak check is the strongest security evidence in the project so far.** `RouterSpy` wraps
+`llm_router.complete` for the whole run and keeps every payload the gateway asked to send —
+including calls that then failed and fell through to another provider. At the end the recorded
+text is scanned for the hero member's real id, name, phone, e-mail, address and date of birth.
+The claim is not "the masker works on a test string" but "nothing identifying left this machine
+during the entire evaluation". It reported **0** on the smoke run, across 6 router calls.
+
+Three design decisions worth knowing before reading any number it produces:
+
+1. **The judges only ever see masked text**, taken from the pipeline trace. Where an expected
+   fact names an identifier ("CLM-4521 has been denied"), it is masked through *that
+   conversation's own vault*, so the fact and the reply carry the same placeholder and the judge
+   can still tell whether they agree. A fresh vault would have broken the correspondence; raw
+   text would have broken invariant 2.2.2.
+2. **Every item starts its own conversation**, so no item is helped or hurt by the one before it.
+   A multi-turn item keeps one conversation across its own turns, which is the point of it.
+3. **The rate limiter is raised for the run** and restored afterwards. `/api/chat` allows 20
+   messages a minute per user; the evaluation sends a few hundred, so leaving it in force would
+   measure the limiter rather than the assistant.
+
+### Evidence — the harness itself
+
+```
+$ uv run python manage.py eval --only pii
+  recall 100.0% (189/189) with name recognition by presidio+spacy
+  masking recall          100.0%  >= 95%  met   189/189 planted identifiers masked
+                                                (presidio+spacy); 10/10 identifier-free
+                                                sentences left untouched
+  raw identifiers sent to a model  0           across 0 router call(s) in this run
+
+$ uv run python manage.py eval --only testset --limit 2 --label smoke
+  retrieval hit rate      100.0%  >= 90%   met       2/2 items retrieved an expected page
+  fact level support       66.7%       -             4/6 facts
+  faithfulness             1.000  >= 0.85  met       1 question, judge groq:openai/gpt-oss-120b
+  latency p50 / p90     17928 ms / 51494 ms  < 5000  not met
+  raw identifiers sent to a model  0                 across 6 router call(s)
+```
+
+The two-item smoke run is a check that the harness works, **not** a result: two items decide
+nothing, and the first one pays the cold-start cost. The smoke output files were deleted rather
+than committed, so nothing in `eval/results/` can be mistaken for a baseline.
+
+### What building the harness already found
+
+| Found by | Finding | What was done |
+| --- | --- | --- |
+| `ner_backend()` returning `rules` on a fresh checkout | The venv had been re-synced **without `--extra security`**, so Presidio and spaCy were absent, the two masking-recall tests were silently *skipping*, and the live masker was running on patterns and the deny-list alone. The 100% recall in the Metrics table was measured on a stack that was no longer installed. | Re-synced with every extra; recall re-measured at **100% (189/189)** with `presidio+spacy`, and the backend is now printed in the report header from the same `ner_backend()` call the measurement uses, so header and figure cannot disagree. |
+| The smoke run | **Gemini returns `429 RESOURCE_EXHAUSTED`** — the free-tier quota is spent. The pipeline is unaffected (the router falls through to Groq, as designed), but RAGAS has no fallback of its own, so a judge chosen without being called could fail halfway through a 50-item run and leave the faithfulness column empty. | `_ragas_judge()` now *proves* its judge with one cheap call before handing it over, and falls back Gemini → Groq. `--ragas-judge` forces one. The smoke run shows the fallback working. |
+| Resolving the `eval` dependency group | ragas 0.3.1 imports `langchain_community.chat_models.vertexai`, which langchain-community 0.4 removed — an unpinned resolve installs a ragas that **cannot be imported at all**. | LangChain pinned to the 0.3 line in `pyproject.toml`, with the reason in a comment so nobody "tidies" the ceiling away. Side effect: the `openai` SDK moved 3.39.0 → 2.54.0, still inside the `llm` extra's `>=1.57`. |
+| Scoring `expected_tool` | T32 expects `get_accumulators`; the registered tool is `get_benefits_balance`. | Resolved through a named `TOOL_ALIASES` map that *reports* the substitution in the item's notes, rather than editing the supplied expected data silently. |
+| Needing the context RAGAS judges against | The trace carried sources but not the passage text, and no `doc_id`. | `doc_id` added to the trace's sources; passage text added behind a new `TRACE_PASSAGES` setting, **off** for ordinary chat (the Security view shows sources, not their full text) and turned on by the evaluation. |
 
 ## Phase 8 — Deployment, docs, `v1-core` ⬜ not started
 
@@ -717,8 +789,15 @@ and emergency make no model call, handoff, CSRF, role checks, zero raw ids to th
 
 1. **Latency** — profile the ~25 s document questions (reranker on CPU, model warm-up, two LLM
    calls); turn `WARM_MODELS` on for the demo and cut reranked candidates if needed. Target < 5 s.
-2. **Phase 7 baseline** — `run_eval.py` / `manage.py eval` over the 50-question set, attacks and
-   PII cases against the real models; RAGAS faithfulness; record every number.
+2. **Phase 7 baseline** — the harness is built (see Phase 7 above). Run it and paste the numbers:
+
+   ```
+   uv run python manage.py eval --label baseline
+   ```
+
+   Expect roughly 185 chat turns (50 test-set items of which 5 are multi-turn, 35 attacks, 100
+   benign) plus ~40 judge calls. Gemini's free-tier quota is currently spent, so most of it will
+   be answered by Groq; `--ragas-judge groq` skips the Gemini probe if that is still true.
 3. **Model upgrades, after the baseline, kept only if the numbers improve:**
    - GLiNER PII (`urchade/gliner_multi_pii-v1`) beside Presidio — masking recall on new data
    - bge-reranker-v2-m3 — retrieval hit rate and the "I don't know" sweep above

@@ -95,6 +95,11 @@ class Settings(BaseSettings):
     #: Load the embedding and reranking models in the background at start-up,
     #: so the first question does not pay their ~20 s load time.
     warm_models: bool = True
+    #: Put the masked retrieved passages into the pipeline trace. Off for
+    #: ordinary chat, where the Security view shows the sources rather than
+    #: their full text; on for ``manage.py eval``, whose RAGAS faithfulness
+    #: judge needs the exact context the answering model saw.
+    trace_passages: bool = False
     #: Injection-classifier score at or above which a message is blocked when
     #: the planning model also flags it. Not yet calibrated on this corpus.
     injection_block_threshold: float = 0.98

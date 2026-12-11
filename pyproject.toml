@@ -34,6 +34,18 @@ eval = [
     "ragas>=0.2",
     "pandas>=2.2",
     "datasets>=3.1",
+    # RAGAS judges through a LangChain model wrapper. Gemini is the project's
+    # main provider, so the judge uses the same family as the pipeline; the
+    # OpenAI-compatible wrapper is the fallback, pointed at Groq.
+    #
+    # The LangChain ceilings are not caution, they are a measured requirement:
+    # ragas 0.3.1 imports `langchain_community.chat_models.vertexai`, which
+    # langchain-community 0.4 removed, so an unpinned resolve installs a ragas
+    # that cannot be imported at all.
+    "langchain-core>=0.3,<0.4",
+    "langchain-community>=0.3,<0.4",
+    "langchain-google-genai>=2.0,<3",
+    "langchain-openai>=0.2,<0.4",
 ]
 
 [tool.uv.workspace]
