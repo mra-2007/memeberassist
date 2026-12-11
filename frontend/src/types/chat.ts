@@ -1,3 +1,5 @@
+import type { ProviderResult } from '../components/ProviderCards'
+
 export interface ChatRequest {
   message: string
   conversation_id: number | null
@@ -48,6 +50,7 @@ export interface ChatSource {
 }
 
 export interface DoneEvent {
+  providers?: ProviderResult[]
   type: 'done'
   message_id: number | null
   conversation_id: number

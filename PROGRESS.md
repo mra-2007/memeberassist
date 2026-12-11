@@ -835,6 +835,24 @@ button in the frontend (teammate).
 6. **CMS key** — run `manage.py verify-plans` with the saved key (B3).
 7. **Ollama privacy mode** — install Ollama, try a 3B tool-calling model (B4).
 
+### Phase 12 — Find a Doctor (2026-12-11)
+
+Implemented:
+- Registered member-only find_provider tool.
+- Specialty aliases and case-insensitive search.
+- City and simulated network filtering.
+- Maximum five matching providers.
+- Provider result cards with network disclaimer.
+
+Verification:
+- All 13 provider-search tests passed.
+- Real seeded database returned two matching Dallas cardiologists.
+- Frontend lint, typecheck and production build passed.
+
+Pending:
+- Gateway integration for the structured providers response.
+- Live conversational and browser verification.
+- Gateway changes require coordination with Ali.
 ### Phase 8 — Docker deployment and offline model packaging (2026-12-11)
 
 - Implemented Docker deployment for backend, frontend, PostgreSQL and Caddy.
