@@ -725,7 +725,7 @@ has verified LLM provider connectivity.
 | --- | --- |
 | 9 | Explain-my-claim upload |
 | 10 | Appeal letter drafting — 🟡 backend built 2026-12-11 (`draft_appeal_letter` tool, masked drafts, PDF/DOCX download); chat download buttons pending in the frontend; live-model check pending |
-| 11 | PA status + provider mode + PA pre-fill |
+| 11 | PA status + provider mode + PA pre-fill — 🟡 backend built 2026-12-11 (provider portal API, eligibility, masked-notes extraction, Python readiness check, submit; linked patients only); provider pages pending in the frontend; live-model check pending |
 | 12 | Find a doctor |
 | 13 | Proactive suggestions |
 | 14 | Voice input |

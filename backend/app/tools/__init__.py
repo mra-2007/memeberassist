@@ -7,7 +7,17 @@ from app.tools import (
     codes,
     cost_estimator,
     handoff,
+    pa,
     plan_documents,
 )
 
-__all__ = ["appeals", "benefits", "claims", "codes", "cost_estimator", "handoff", "plan_documents"]
+__all__ = [
+    "appeals",
+    "benefits",
+    "claims",
+    "codes",
+    "cost_estimator",
+    "handoff",
+    "pa",
+    "plan_documents",
+]
