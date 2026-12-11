@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 
 from app import __version__, logging_filter
 from app.ai import registry
-from app.api import admin, auth, chat, feedback, handoff, health
+from app.api import admin, appeals, auth, chat, feedback, handoff, health
 from app.config import get_settings
 
 logger = logging.getLogger("memberassist")
@@ -108,7 +108,7 @@ def create_app() -> FastAPI:
             response.headers.setdefault(name, value)
         return response
 
-    for module in (health, auth, chat, feedback, handoff, admin):
+    for module in (health, auth, chat, feedback, handoff, admin, appeals):
         app.include_router(module.router)
 
     @app.get("/api", tags=["meta"])
