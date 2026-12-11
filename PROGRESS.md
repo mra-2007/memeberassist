@@ -4,7 +4,7 @@ Live state of the build. Every phase is done only when its done-check passes **w
 evidence**. Specification: `MASTER_PROMPT.md`. Working rules: `CLAUDE.md`.
 
 - **Current phase:** Phase 4/5 finishing (intent classifier, latency) → Phase 7 evaluation. Frontend (Phase 6) is owned by the teammate.
-- **Last updated:** 2026-12-10
+- **Last updated:** 2026-12-11
 - **Tags:** `v1-core` not yet reached (Phase 8) · `v2-final` not yet reached (Phase 18)
 
 ---
@@ -723,7 +723,7 @@ has verified LLM provider connectivity.
 
 | Phase | Feature |
 | --- | --- |
-| 9 | Explain-my-claim upload |
+| 9 | Explain-my-claim upload — 🟡 backend built 2026-12-11 (upload endpoint, local PDF/OCR extraction, instruction filter, masking, `explain_statement` tool, 5 synthetic statements); upload button pending in the frontend; live-model check pending. Evidence below |
 | 10 | Appeal letter drafting — 🟡 backend built 2026-12-11 (`draft_appeal_letter` tool, masked drafts, PDF/DOCX download); chat download buttons pending in the frontend; live-model check pending |
 | 11 | PA status + provider mode + PA pre-fill — 🟡 backend built 2026-12-11 (provider portal API, eligibility, masked-notes extraction, Python readiness check, submit; linked patients only); provider pages pending in the frontend; live-model check pending |
 | 12 | Find a doctor |
@@ -732,6 +732,48 @@ has verified LLM provider connectivity.
 | 15 | Medication reminders + refill alerts + drug coverage |
 | 16 | Sentiment tracking |
 | 17 | Insights dashboard |
+
+### Phase 9 — explain-my-claim upload (backend, 2026-12-11)
+
+**Flow.** `POST /api/uploads/statement` (members only, CSRF, 5 uploads/min) → file type from its
+first bytes (PDF/PNG/JPEG only, ≤ 5 MB, ≤ 5 pages, image-bomb guard) → text read **on our
+server**: PyMuPDF for the PDF text layer, RapidOCR for images and scanned pages → **instruction
+filter (rules):** lines matching the input guard's attack rules are removed and counted → masked
+into the chat's vault (the member's own details matched even when OCR drops spaces or accents) →
+only the masked text is stored in `uploads`; the bytes are never written by us and the file name is
+not kept. The member then asks in chat; the planner calls `explain_statement`, which gives the
+answer model the masked text (labelled as data, never instructions) plus verified explanations of
+the codes on it, so the reply passes every gateway layer and the output guard.
+
+**New:** `app/services/statements.py`, `app/ai/ocr.py`, `app/api/uploads.py`,
+`app/tools/statements.py`, migration `d4f9b2c7e1a3` (`uploads.conversation_id`, `uploads.details`),
+`scripts/make_statements.py` (`manage.py make-statements`), `tests/test_statements.py`.
+
+**Evidence (fast suite, cloud box without CMS network access):**
+- 23 database-free tests pass: all 5 statements (3 PDF, 2 images) read locally with codes and all
+  four amounts; a scanned PDF page read by OCR; the hidden injection removed (1 line, rules
+  `override_instructions` + `prompt_extraction`) and **0 lines removed from the 4 clean
+  statements**; no name, member id, date of birth, address, claim id or phone left after masking,
+  including the OCR'd images ("Toms Correa" → `<PERSON_1>`); other file types, 6-page PDFs and an
+  81-megapixel image refused.
+- The 3 database tests (upload → chat → stubbed model; owner-only access; providers refused;
+  bad and oversized files → 422/413) were run against a throw-away local fixture database because
+  this box cannot reach CMS to seed: all pass. They skip on an unseeded database; **to re-run on
+  the real seed: `manage.py test`**.
+- Answer-model input for the injected statement: `statement_text` contains
+  `[removed: text that looked like instructions to an AI system]` and no raw identifier;
+  `instruction_lines_removed: 1`.
+- **Real seed (Ali's laptop, PostgreSQL), first run:** 236 passed, 1 failed: OCR on the photo-style
+  JPEG read `80053Comprehensivemetabolicpanel`, so the lab code was missed. Fixed (number and
+  following word split; a five-digit code ends only at a digit) with a regression test.
+- **Real seed, after the fix (Ali's laptop, PostgreSQL, 2026-12-11 18:54 IST):** `manage.py test` →
+  **238 passed, 0 failed**, 10 deselected, in 351 s.
+- Upload button in the member chat (paperclip beside the mic), checked in a browser.
+- OCR time on the 2-core box: ~1.3–2.1 s per image; minimum line confidence 0.93–0.96.
+
+**Still to do for done:** live check with the real models on the 5 statements (explanation
+correct, injection ignored) — `manage.py make-statements`, then upload each in the app; upload
+button in the frontend (teammate).
 
 ## Phase 18 — Final, `v2-final` ⬜ not started
 
@@ -790,3 +832,61 @@ Pending:
 - Gateway integration for the structured providers response.
 - Live conversational and browser verification.
 - Gateway changes require coordination with Ali.
+### Phase 8 — Docker deployment and offline model packaging (2026-12-11)
+
+- Implemented Docker deployment for backend, frontend, PostgreSQL and Caddy.
+- Configured trusted local HTTPS and API reverse proxy.
+- Verified PostgreSQL migrations, synthetic data seeding and browser login.
+- Added manage.py download-models command.
+- Packaged all four Hugging Face models inside the backend image.
+- Enabled offline model loading.
+- Optimized dependency caching using Docker BuildKit.
+- Reported backend image size reduced from 22.3 GB to 16.6 GB.
+
+Verification:
+- All four Docker containers healthy.
+- HTTPS health endpoint returned status ok.
+- All four AI models loaded successfully with Docker network disabled.
+- Runtime model health endpoint confirmed all local models ready.
+- Lint and typecheck passed.
+- Tests: 196 passed, 1 skipped, 10 deselected.
+
+Remaining:
+- Cloud LLM credentials and live AI response verification.
+- Fresh-machine deployment verification.
+- Automated demo-check script and documentation.
+
+### Automated demo checker (2026-12-11)
+
+- Implemented backend/scripts/demo_check.py.
+- Registered manage.py demo-check.
+- Tests the running HTTPS API without stubbing AI models.
+- Added agent queue, summary and security audit checks.
+- Ruff formatting and lint checks passed.
+
+Live verification:
+- Result: 2/7 PASS.
+- Member login: PASS.
+- Attack prevention: PASS.
+- Security audit and hash chain: PASS.
+- Five chat scenarios returned llm_unavailable.
+- Agent queue and summary verification failed.
+
+Pending:
+- Configure cloud LLM credentials and rerun.
+- Strengthen diagnosis and cost-breakdown assertions.
+- Required acceptance result: 7/7 PASS.
+
+### Deployment documentation (2026-12-11)
+
+- Updated README with Docker installation and configuration.
+- Documented database seeding and retrieval index setup.
+- Documented HTTPS certificate configuration.
+- Added automated demo verification instructions.
+- Added Docker architecture diagram in docs/architecture.md.
+- Retained the eight security layers and demo account documentation.
+- Organized frontend integration screenshots.
+
+Pending acceptance:
+- Fresh-machine setup verification.
+- Full live AI demo with configured credentials.

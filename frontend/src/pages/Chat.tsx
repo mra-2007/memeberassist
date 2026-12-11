@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { useChat } from '../hooks/useChat'
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition'
+import StatementUpload from '../components/StatementUpload'
 import SecurityPanel from '../components/SecurityPanel'
 import type { User } from '../types/auth'
 
@@ -402,6 +403,14 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                   maxLength={8000}
                   className="min-w-0 flex-1 resize-none bg-transparent p-2 text-sm outline-none"
                 />
+
+                {user.role === 'member' && (
+                  <StatementUpload
+                    conversationId={chat.conversationId}
+                    disabled={busy}
+                    onAsk={(question, id) => void chat.sendMessage(question, false, id)}
+                  />
+                )}
 
                 <button
                   type="button"

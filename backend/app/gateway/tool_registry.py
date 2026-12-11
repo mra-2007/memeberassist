@@ -151,7 +151,11 @@ def tools_for_role(role: str) -> list[Tool]:
 
 def _ensure_loaded() -> None:
     """Import the tool modules so their ``register`` calls have run."""
-    import app.tools  # noqa: F401  (import for its side effect)
+    import app.tools
+
+    # Registered here rather than in app/tools/__init__.py, which teammates'
+    # tool branches also edit, so their merges stay conflict-free.
+    import app.tools.statements  # noqa: F401
 
 
 def _resolve_placeholders(value: Any, vault: Vault) -> Any:
