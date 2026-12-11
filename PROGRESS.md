@@ -771,3 +771,27 @@ has verified LLM provider connectivity.
 5. **Phase 8** — Docker Compose for backend + frontend, README, `demo_check.py`, tag `v1-core`.
 6. **CMS key** — run `manage.py verify-plans` with the saved key (B3).
 7. **Ollama privacy mode** — install Ollama, try a 3B tool-calling model (B4).
+
+### Phase 8 — Docker deployment and offline model packaging (2026-12-11)
+
+- Implemented Docker deployment for backend, frontend, PostgreSQL and Caddy.
+- Configured trusted local HTTPS and API reverse proxy.
+- Verified PostgreSQL migrations, synthetic data seeding and browser login.
+- Added manage.py download-models command.
+- Packaged all four Hugging Face models inside the backend image.
+- Enabled offline model loading.
+- Optimized dependency caching using Docker BuildKit.
+- Reported backend image size reduced from 22.3 GB to 16.6 GB.
+
+Verification:
+- All four Docker containers healthy.
+- HTTPS health endpoint returned status ok.
+- All four AI models loaded successfully with Docker network disabled.
+- Runtime model health endpoint confirmed all local models ready.
+- Lint and typecheck passed.
+- Tests: 196 passed, 1 skipped, 10 deselected.
+
+Remaining:
+- Cloud LLM credentials and live AI response verification.
+- Fresh-machine deployment verification.
+- Automated demo-check script and documentation.

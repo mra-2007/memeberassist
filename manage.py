@@ -210,6 +210,12 @@ def check_models(
 
 
 @app.command()
+def download_models() -> None:
+    """Download and verify all required local AI models."""
+    _script("download_models")
+
+
+@app.command()
 def db_up() -> None:
     """Start the PostgreSQL container used for development."""
     _exit(_run(["docker", "compose", "up", "-d", "db"]))
