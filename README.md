@@ -19,79 +19,152 @@ prior-authorization automation, and claims & utilization analytics.
 
 ## Status
 
-Phase 0 (environment and scaffold) is complete. See **[PROGRESS.md](PROGRESS.md)** for what is
-built, the evidence for it, the current metrics and anything blocked.
-The full specification is **[MASTER_PROMPT.md](MASTER_PROMPT.md)**; the working rules are in
-**[CLAUDE.md](CLAUDE.md)**.
+- Core frontend implemented and merged into main.
+- Docker deployment with local HTTPS implemented.
+- PostgreSQL migrations and synthetic data seeding verified.
+- All four local AI models packaged and verified offline.
+- Automated demo checker implemented.
+- Fast test suite: 196 passed, 1 skipped, 10 deselected.
+- Live demo acceptance pending cloud LLM credentials.
+
+See [PROGRESS.md](PROGRESS.md) for evidence and blockers,
+[MASTER_PROMPT.md](MASTER_PROMPT.md) for the specification,
+and [CLAUDE.md](CLAUDE.md) for development rules.
 
 ---
 
-## Quick start
+## Quick start — Docker deployment
 
 ### Prerequisites
 
-| Tool | Version | Notes |
-| --- | --- | --- |
-| [uv](https://docs.astral.sh/uv/) | latest | Manages Python 3.11 and the virtual environment |
-| Python | 3.11 | `uv` will fetch it if missing |
-| [Node.js](https://nodejs.org/) | ≥ 20 LTS | For the React app |
-| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | latest | PostgreSQL 16 for development |
+- Git
+- Docker Desktop with Docker Compose
+- Internet for initial image builds and data downloads
+- At least 8 GB RAM; 16 GB recommended
+- Recommended 50 GB or more free disk space
 
-Minimum machine: 8 GB RAM and 15 GB free disk. 16 GB RAM is needed for the optional local
-privacy mode (Ollama).
-
-### Install uv
+### 1. Clone the repository
 
 ```bash
-# Windows (PowerShell) — installs to %USERPROFILE%\.local\bin, no administrator rights needed
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-
-# macOS / Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh
+git clone https://github.com/mra-2007/memeberassist.git
+cd memeberassist
+git checkout deploy
 ```
 
-### Set up the project
+The deploy branch is used until deployment changes are merged.
+
+### 2. Configure the environment
 
 ```bash
-git clone <this-repo> memberassist
-cd memberassist
-
-# 1. Python environment (one shared .venv for the root task runner and the backend)
-uv sync
-
-# 2. Secrets
-cp .env.example .env          # Windows: copy .env.example .env
-#    then fill in GEMINI_API_KEY and GROQ_API_KEY, and generate a JWT secret:
-uv run python -c "import secrets; print(secrets.token_urlsafe(48))"
-
-# 3. Frontend packages
-cd frontend && npm install && cd ..
-
-# 4. Database (development)
-uv run python manage.py db-up
-uv run python manage.py db-wait
-
-# 5. Git hooks (ruff + secret scan + architecture invariant)
-uv run pre-commit install
+cp .env.example .env
 ```
 
-### Run it
+Configure these values privately:
+
+- GEMINI_API_KEY and corresponding model IDs
+- GROQ_API_KEY and corresponding model IDs
+- JWT_SECRET: strong random secret
+- POSTGRES_PASSWORD: strong URL-safe password
+- DEMO_PASSWORD: strong demo-account password
+
+Obtain working provider configuration from the maintainer.
+Never commit or publicly share .env.
+
+### 3. Build and start
+
+Start Docker Desktop, then run:
 
 ```bash
-uv run python manage.py api     # FastAPI  -> http://127.0.0.1:8000  (docs at /api/docs)
-uv run python manage.py web     # Vite     -> http://localhost:5173
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps
 ```
 
-The Vite dev server proxies `/api` to the backend, so the browser stays on one origin and the
-authentication cookie remains first-party.
+The first build downloads dependencies and local AI models.
+Subsequent starts reuse the built images.
 
-### Platform notes
+### 4. Prepare demo data
 
-- **Windows:** use PowerShell. `manage.py` resolves `npm`/`npx` shims itself, so the commands
-  above work unchanged. Install CPU-only torch (the default here — there is no NVIDIA GPU
-  requirement).
-- **macOS:** Apple Silicon uses the MPS backend for the local models automatically.
-- **Linux:** no special steps.
+For a new, empty database only:
+
+```bash
+docker compose exec backend python manage.py seed
+docker compose exec backend python manage.py fetch-kb
+docker compose exec backend python manage.py build-index
+docker compose exec backend python manage.py db-stats
+```
+
+Initial data downloads require internet access.
+Do not reseed an existing database without checking the consequences.
+
+### 5. Trust the local HTTPS certificate
+
+On macOS:
+
+```bash
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt /tmp/memberassist-root.crt
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain /tmp/memberassist-root.crt
+```
+
+On Windows and Linux, export the same local CA certificate
+and import it into the appropriate trusted certificate store.
+
+Trust only the certificate generated by your own deployment.
+Never distribute Caddy private keys.
+
+### 6. Open MemberAssist
+
+Open https://localhost in your browser.
+
+```bash
+curl https://localhost/api/health
+curl https://localhost/api/health/models
+```
+
+Sign in as M10234 using DEMO_PASSWORD from .env.
+
+### 7. Automated demo verification
+
+Install uv, Python 3.11 and Node.js 20 or newer for host-side
+development and testing.
+
+```bash
+uv sync --locked --extra rag --extra security --extra ai --extra llm
+cd frontend
+npm ci
+cd ..
+```
+
+Run the checker on macOS:
+
+```bash
+uv run python manage.py demo-check --ca-file /tmp/memberassist-root.crt
+```
+
+Required acceptance: 7/7 PASS with successful agent and audit checks.
+
+Current recorded result: 2/7 PASS without cloud LLM credentials.
+Login, attack prevention and audit integrity passed.
+Full live AI acceptance and fresh-machine verification remain pending.
+
+### 8. Stop and restart
+
+```bash
+docker compose stop
+docker compose start
+```
+
+The database persists between restarts.
+Do not use docker compose down -v unless data deletion is intended.
+
+### Offline model verification
+
+```bash
+docker run --rm --network none memeberassist-backend:latest python manage.py download-models
+```
+
+All four packaged models passed offline loading.
+Cloud LLM responses still require internet and valid credentials.
 
 ---
 
@@ -113,8 +186,15 @@ uv run python manage.py --help
 | `typecheck` | mypy on `app/gateway` and `app/tools` |
 | `db-up` / `db-wait` | Start and wait for PostgreSQL |
 
-Further commands (`check-models`, `download-models`, `seed`, `build-index`, `ask-index`, `eval`,
-`demo-check`) appear as the phases that make them real are completed.
+| `check-models` | Verify configured language models |
+| `download-models` | Download and verify local AI models |
+| `seed` | Prepare demo data |
+| `migrate` | Apply database migrations |
+| `fetch-kb` | Download knowledge-base documents |
+| `build-index` | Build the retrieval index |
+| `demo-check` | Verify the live demo |
+| `latency` | Measure chat latency |
+| `db-stats` | Inspect database row counts |
 
 ---
 
@@ -159,7 +239,7 @@ Tools: RAG (Chroma + BM25 + reranker) · claims & benefits (PostgreSQL)
 documents with a citation. "What is my claim status?" is answered by a tool that queries
 PostgreSQL behind the gateway. Member data never enters the vector index.
 
-Diagrams live in `docs/architecture.md` (Phase 8).
+See [Deployment architecture](docs/architecture.md).
 
 ---
 
@@ -187,7 +267,7 @@ lists what each provider actually offers our keys and writes the IDs to `.env`.
 | RapidOCR | Local | Text from uploaded claim images (Phase 9) |
 | RAGAS (Gemini or Groq as judge) | Eval only | Faithfulness, answer relevancy, context precision |
 
-Details, sizes, licences and measured latencies: `docs/ai_stack.md` (Phase 8).
+See [evaluation.md](docs/evaluation.md) and PROGRESS.md for verified results.
 
 ---
 
@@ -215,8 +295,7 @@ Eight layers, applied to **every** message:
 payloads contain zero raw identifiers, and `backend/tests/test_architecture.py` enforces that only
 the LLM router may import an LLM SDK.
 
-Threat model, data-use note and the HIPAA-style safeguards statement: `docs/security.md`
-(Phase 8).
+See MASTER_PROMPT.md for the full security requirements.
 
 ---
 
@@ -251,3 +330,14 @@ Every source is recorded with its URL, licence and retrieval date in `docs/data_
 - **openFDA**, **RxNav** (NLM) — drug labels and name normalisation (Phase 15).
 
 MemberAssist uses its own brand and colours. No Evernorth or Cigna logos or branding are used.
+
+
+---
+
+## Demo screenshots
+
+Frontend integration testing screenshots are available in
+[docs/screenshots](docs/screenshots/).
+
+These screenshots document the synthetic-data interface and
+integration testing before cloud LLM configuration.

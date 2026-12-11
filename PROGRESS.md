@@ -816,3 +816,17 @@ Pending:
 - Configure cloud LLM credentials and rerun.
 - Strengthen diagnosis and cost-breakdown assertions.
 - Required acceptance result: 7/7 PASS.
+
+### Deployment documentation (2026-12-11)
+
+- Updated README with Docker installation and configuration.
+- Documented database seeding and retrieval index setup.
+- Documented HTTPS certificate configuration.
+- Added automated demo verification instructions.
+- Added Docker architecture diagram in docs/architecture.md.
+- Retained the eight security layers and demo account documentation.
+- Organized frontend integration screenshots.
+
+Pending acceptance:
+- Fresh-machine setup verification.
+- Full live AI demo with configured credentials.
