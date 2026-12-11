@@ -1,0 +1,18 @@
+hcpcs_code,item_key,requirement,threshold,waived_by_red_flags
+ALL,diagnosis,A diagnosis that supports the requested service (ICD-10 code or clear description),,false
+ALL,recent_visit,Notes from a visit within the last 60 days,60,false
+73721,conservative_care,At least 6 weeks of documented conservative treatment (for example physical therapy or medication),6,true
+72148,conservative_care,At least 6 weeks of documented conservative treatment (for example physical therapy or medication),6,true
+64483,conservative_care,At least 4 weeks of documented conservative treatment,4,false
+64483,prior_imaging,Prior imaging of the spine documented,,false
+29881,conservative_care,At least 6 weeks of documented conservative treatment,6,false
+29881,prior_imaging,Prior imaging of the knee documented,,false
+27447,conservative_care,At least 12 weeks of documented conservative treatment,12,false
+27447,prior_imaging,Prior imaging of the knee documented,,false
+27447,functional_impairment,Documented limitation of daily activities,,false
+70551,neuro_findings,Documented neurological symptoms or examination findings,,false
+74177,indication,A documented clinical indication for the scan,,false
+93306,indication,A documented clinical indication for the echocardiogram,,false
+66984,functional_impairment,Documented effect of the cataract on vision or daily activities,,false
+43644,bmi,"BMI of 40 or more, or 35 or more with a related condition",40,false
+43644,supervised_program,A documented supervised weight-loss program,,false
