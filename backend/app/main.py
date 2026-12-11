@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 
 from app import __version__, logging_filter
 from app.ai import registry
-from app.api import admin, appeals, auth, chat, feedback, handoff, health, provider
+from app.api import admin, appeals, auth, chat, feedback, handoff, health, provider, uploads
 from app.config import get_settings
 
 logger = logging.getLogger("memberassist")
@@ -35,6 +35,8 @@ SECURITY_HEADERS = {
 }
 
 MAX_BODY_BYTES = 2 * 1024 * 1024
+#: Upload routes: the 5 MB file limit plus room for the multipart envelope.
+UPLOAD_BODY_BYTES = 5 * 1024 * 1024 + 64 * 1024
 
 
 def _apply_telemetry_opt_out() -> None:
@@ -98,7 +100,8 @@ def create_app() -> FastAPI:
     ) -> Response:
         """Reject oversized bodies and stamp security headers on every response."""
         declared = request.headers.get("content-length")
-        if declared and declared.isdigit() and int(declared) > MAX_BODY_BYTES:
+        cap = UPLOAD_BODY_BYTES if request.url.path.startswith("/api/uploads/") else MAX_BODY_BYTES
+        if declared and declared.isdigit() and int(declared) > cap:
             return JSONResponse(
                 {"detail": "Request body too large."},
                 status_code=status.HTTP_413_CONTENT_TOO_LARGE,
@@ -108,7 +111,7 @@ def create_app() -> FastAPI:
             response.headers.setdefault(name, value)
         return response
 
-    for module in (health, auth, chat, feedback, handoff, admin, appeals, provider):
+    for module in (health, auth, chat, feedback, handoff, admin, appeals, provider, uploads):
         app.include_router(module.router)
 
     @app.get("/api", tags=["meta"])

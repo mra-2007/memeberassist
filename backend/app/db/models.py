@@ -571,9 +571,17 @@ class Upload(Base):
     user_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
+    #: The chat the statement was uploaded into; its vault holds the placeholders.
+    conversation_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("conversations.id", ondelete="SET NULL"), index=True
+    )
     kind: Mapped[str] = mapped_column(String(32))
     text_masked: Mapped[str] = mapped_column(Text)
+    #: Only the generic "statement.<format>": the member's own file name can carry a name.
     original_filename: Mapped[str | None] = mapped_column(String(255))
+    #: How the text was read (format, pages, text layer or OCR), the codes found
+    #: and how many instruction-like lines were removed. Never document text.
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 

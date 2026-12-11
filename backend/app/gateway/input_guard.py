@@ -213,6 +213,19 @@ def _fired_rules(text: str, raw: str | None = None) -> list[str]:
     return fired
 
 
+def instruction_rules(text: str) -> list[str]:
+    """Attack rules that fire on a piece of document text.
+
+    Used on uploaded documents, where text that tries to instruct an AI system
+    is removed before any model sees it. "Another member's data" phrasing is
+    left out: on a statement it is not an instruction.
+    """
+    cleaned = normalise(text)
+    if not cleaned:
+        return []
+    return [rule for rule in _fired_rules(cleaned, text) if not rule.startswith("other_member")]
+
+
 def foreign_member_ids(
     text: str, own_member_id: str | None, allowed: frozenset[str] = frozenset()
 ) -> list[str]:
