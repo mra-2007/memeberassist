@@ -975,3 +975,12 @@ Pending:
 Pending acceptance:
 - Fresh-machine setup verification.
 - Full live AI demo with configured credentials.
+
+### Appeal letter quality (2026-12-11, branch claude/polish-appeal-letter)
+
+- A review of a generated letter (CLM-4521, PA_MISSING) found invented facts ("the ordering provider is prepared to submit…", "…is enclosed"), third-person voice, an Aetna policy and the app's own FAQ cited for a WellPoint plan, no contact details or signature line, and non-breaking hyphens that render as boxes.
+- Fix: the model now writes only three first-person paragraphs (purpose, grounds, request). The server builds the contact block, a "Re:" claim summary, the closing paragraph (180-day window only when certain, contact details), signature line, enclosure and references (only the passages the body cites).
+- Citations are limited to the member's own plan documents and CMS / HealthCare.gov guidance (`citable()`).
+- Rule-based letter review (`review_body()`, not AI) rejects third-person voice, claimed actions not on record, enclosure talk, medical-necessity/urgency claims and markdown; a rejected draft gets one rewrite with the problems named, then is refused.
+- Evidence (cloud workspace, no seeded DB): `tests/test_appeal_text.py` 23 passed. Laptop: `tests/test_appeals.py` 25 passed, 2 failed only for missing reportlab (docgen extra). Live letter (CLM-4521) was first-person with WellPoint/CMS cites only, but stated an uncited rule ("the plan's documents allow a retroactive review"); added the `uncited_plan_claim` review rule, ASCII quotes/dashes, a plain denial label and no repeated member ID in the body.
+- Follow-up (same day): the letter's opening (claim, service, provider, date, denial reason) and request paragraphs are now written by the server from the database, so they cannot drift. The model writes only the two grounds paragraphs (140-240 words, cited); the review also rejects a restated request, the member's name or ID, and raw denial codes in that text. Up to three drafts. Older stored letters (full bodies) still render as before. `tests/test_appeal_text.py` 27 passed; fast suite 0 failures here.

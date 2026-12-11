@@ -84,13 +84,21 @@ def draft_appeal_letter(ctx: ToolContext, args: DraftAppealArgs) -> ToolResult:
                 "letter_id": letter.id,
                 "claim_id": claim.claim_id,
                 "denial_code": claim.denial_code,
-                "asks_the_plan_to": parts.facts["member_asks_the_plan_to"],
-                "deadline": parts.facts["appeal_deadline"],
+                "asks_the_plan_to": parts.facts["I_ask_the_plan_to"],
+                "deadline": (
+                    f"Internal appeals must generally be filed within "
+                    f"{appeals.APPEAL_WINDOW_DAYS} days of the denial notice."
+                ),
                 "downloads": {
                     "pdf": f"/api/appeals/{letter.id}/pdf",
                     "docx": f"/api/appeals/{letter.id}/docx",
                 },
-                "note": "The member can download, edit and sign the letter, then send it to the plan.",
+                "before_sending": (
+                    "Download the letter, check the details, sign it, and send it to the "
+                    "appeals address on the denial notice with a copy of that notice. A "
+                    "supporting letter from the provider, if the member can get one, makes "
+                    "the appeal stronger and can be added to the Word version."
+                ),
             }
         },
         sources=sources,
