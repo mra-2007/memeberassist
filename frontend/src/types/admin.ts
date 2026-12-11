@@ -85,3 +85,19 @@ export interface ModelStatusResponse {
   providers: ModelProvider[]
   local_models: LocalModel[]
 }
+
+export interface SentimentDay {
+  day: string
+  avg_frustration: number
+  messages: number
+}
+
+export interface SentimentOverview {
+  scored_messages: number
+  conversations: number
+  avg_frustration: number | null
+  conversations_by_mood: { calm: number; tense: number; frustrated: number }
+  frustration_handoffs: number
+  by_day: SentimentDay[]
+  synthetic_data: boolean
+}

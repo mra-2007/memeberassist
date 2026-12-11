@@ -15,7 +15,7 @@ from app.db.session import get_db
 from app.gateway import audit
 from app.gateway.secure_gateway import conversation_state
 from app.gateway.vault import vault_store
-from app.services import handoffs
+from app.services import handoffs, sentiment
 
 router = APIRouter(prefix="/api", tags=["handoff"])
 
@@ -61,6 +61,9 @@ def _view(db: Session, handoff: Handoff) -> dict[str, Any]:
         .where(Message.conversation_id == handoff.conversation_id)
         .order_by(Message.id)
     ).all()
+    scores = [
+        float(m.frustration) for m in messages if m.role == "user" and m.frustration is not None
+    ]
     return {
         "id": handoff.id,
         "status": handoff.status,
@@ -74,8 +77,15 @@ def _view(db: Session, handoff: Handoff) -> dict[str, Any]:
             "member_id": owner.member_id if owner else None,
         },
         "max_frustration": float(conversation.max_frustration or 0) if conversation else 0.0,
+        "sentiment": {**sentiment.snapshot(scores).as_dict(), "trend": scores},
         "transcript": [
-            {"role": m.role, "text": show(m.text_masked), "path": m.path, "at": m.created_at}
+            {
+                "role": m.role,
+                "text": show(m.text_masked),
+                "path": m.path,
+                "at": m.created_at,
+                "frustration": float(m.frustration) if m.frustration is not None else None,
+            }
             for m in messages
         ],
     }

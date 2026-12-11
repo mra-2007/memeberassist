@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { HeartPulse, LogOut, LayoutDashboard, BrainCircuit, ShieldCheck } from 'lucide-react'
 import type { User } from '../types/auth'
 import InsightsPanel from '../components/admin/InsightsPanel'
+import SentimentPanel from '../components/admin/SentimentPanel'
 import ModelsPanel from '../components/admin/ModelsPanel'
 import AuditPanel from '../components/admin/AuditPanel'
 
@@ -98,7 +99,12 @@ export default function Admin({ user, signOut, error }: AdminProps) {
           </div>
         )}
 
-        {tab === 'insights' && <InsightsPanel />}
+        {tab === 'insights' && (
+          <div className="space-y-6">
+            <InsightsPanel />
+            <SentimentPanel />
+          </div>
+        )}
         {tab === 'models' && <ModelsPanel />}
         {tab === 'audit' && <AuditPanel />}
       </div>

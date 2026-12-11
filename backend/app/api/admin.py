@@ -13,6 +13,7 @@ from app.auth.deps import require_role
 from app.db.models import AuditLog, Claim, Conversation, Feedback, Handoff, Message, User
 from app.db.session import get_db
 from app.gateway import audit
+from app.services import sentiment
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 _admin = require_role("admin")
@@ -112,5 +113,48 @@ def insights(_: User = Depends(_admin), db: Session = Depends(get_db)) -> dict[s
             "by_status": _counts(db, Claim.status),
             "denials_by_reason": _counts(db, Claim.denial_code, Claim.status == "DENIED"),
         },
+        "synthetic_data": True,
+    }
+
+
+@router.get("/sentiment")
+def sentiment_overview(_: User = Depends(_admin), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Sentiment tracking (Phase 16): how frustrated members get, from live tables.
+
+    Each conversation's mood is taken from its rolling frustration score over
+    the member messages the emotion model scored.
+    """
+    rows = db.execute(
+        select(Message.conversation_id, Message.frustration)
+        .where(Message.role == "user", Message.frustration.is_not(None))
+        .order_by(Message.conversation_id, Message.id)
+    ).all()
+    per_conversation: dict[int, list[float]] = {}
+    for conversation_id, score in rows:
+        per_conversation.setdefault(conversation_id, []).append(float(score or 0))
+    moods = {sentiment.CALM: 0, sentiment.TENSE: 0, sentiment.FRUSTRATED: 0}
+    for scores in per_conversation.values():
+        moods[sentiment.mood(sentiment.rolling_score(scores))] += 1
+    all_scores = [float(score or 0) for _, score in rows]
+    by_day = db.execute(
+        select(func.date(Message.created_at), func.avg(Message.frustration), func.count())
+        .where(Message.role == "user", Message.frustration.is_not(None))
+        .group_by(func.date(Message.created_at))
+        .order_by(func.date(Message.created_at))
+    ).all()
+    frustration_handoffs = (
+        db.scalar(select(func.count()).select_from(Handoff).where(Handoff.trigger == "frustration"))
+        or 0
+    )
+    return {
+        "scored_messages": len(all_scores),
+        "conversations": len(per_conversation),
+        "avg_frustration": round(sum(all_scores) / len(all_scores), 3) if all_scores else None,
+        "conversations_by_mood": moods,
+        "frustration_handoffs": frustration_handoffs,
+        "by_day": [
+            {"day": str(day), "avg_frustration": round(float(avg), 3), "messages": count}
+            for day, avg, count in by_day
+        ],
         "synthetic_data": True,
     }
