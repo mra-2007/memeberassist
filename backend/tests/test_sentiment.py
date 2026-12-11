@@ -74,7 +74,7 @@ ANGRY = [
     ("This claim mess is ridiculous, nobody ever helps", 0.55),
 ]
 CALM = [
-    ("Can you check my latest claim?", 0.03),
+    ("Hi, could you look at my latest claim?", 0.03),
     ("Thanks. What about my other claim?", 0.02),
     ("Great, and one more claim question please", 0.05),
 ]
@@ -88,6 +88,7 @@ def scripted(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) ->
     chat_api = request.getfixturevalue("api")
 
     table = dict(ANGRY + CALM)
+    assert len(table) == len(ANGRY) + len(CALM), "script texts must be unique"
     monkeypatch.setattr(signals, "score_emotion", lambda text: ("anger", table.get(text, 0.0)))
     return chat_api
 
