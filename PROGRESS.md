@@ -808,6 +808,32 @@ button in the frontend (teammate).
 
 **Still to do for done:** click through the demo flows in the browser with the real models.
 
+### Phase 14 — voice input (2026-12-11) 🟡 built and tested; real-model check pending
+
+- **Replaces the browser speech API.** The old mic used the browser's `SpeechRecognition`, which in
+  Chrome sends audio to Google. Now the browser only records (MediaRecorder, max 60 s) and
+  `POST /api/voice/transcribe` transcribes it on our server with **faster-whisper `base.en` int8**
+  (`app/ai/stt.py`, CPU, VAD on, English). The audio stays in memory and is dropped after the request.
+- **No side door.** The endpoint only returns text. It goes into the message box for the member to
+  check and edit (the spec's "transcript shown for confirmation"); sending it uses `/api/chat`, so it
+  meets the input guard, masking, safety routes and output guard like typed text. Nothing goes to an LLM.
+- **Limits:** members and providers only, CSRF, 10 per minute, ≤ ~1.9 MB, ≤ 60 s, transcript capped at
+  `MAX_MESSAGE_CHARS`. Audit logs `voice_transcribed` with seconds, ms and length only (no words).
+- **Status page:** the Whisper model shows on the AI-stack list (`registry.py`). `download-models`
+  now loads it too (skips cleanly without `--extra voice`). Settings: `WHISPER_MODEL`,
+  `WHISPER_COMPUTE_TYPE`, `VOICE_MAX_SECONDS`, `VOICE_MAX_BYTES`.
+- **Done-check tool:** `manage.py voice-check --make-audio` speaks the 5 questions in
+  `eval/voice/questions.yaml` with the OS text-to-speech (Windows SAPI / macOS `say` / espeak), transcribes
+  each locally, scores word error rate (pass ≤ 0.2), then signs in as the demo member and asks each
+  transcript through `/api/chat` with the real models.
+- **Tests:** `tests/test_voice.py` — 8 fast tests pass in the cloud workspace (fake Whisper, plumbing only);
+  4 API tests passed here on a throwaway SQLite fixture (member gets transcript, audit has no words;
+  CSRF/size/role limits; 503 when the model is missing; a spoken "chest pain" goes to the emergency
+  safety route through `/api/chat`). 1 slow test runs the real model on the 5 clips.
+  Cloud workspace cannot download Whisper weights (Hugging Face blocked), so the real model was not run here.
+
+**Still to do for done:** on the laptop, `voice-check` 5/5 and one spoken question in the browser.
+
 ## Phase 18 — Final, `v2-final` ⬜ not started
 
 - [ ] Full regression and redeploy; `docs/report_material.md`; demo rehearsal checklist

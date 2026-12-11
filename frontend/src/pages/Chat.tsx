@@ -23,7 +23,7 @@ import {
   MicOff,
 } from 'lucide-react'
 import { useChat } from '../hooks/useChat'
-import { useSpeechRecognition } from '../hooks/useSpeechRecognition'
+import { useVoiceInput } from '../hooks/useVoiceInput'
 import StatementUpload from '../components/StatementUpload'
 import SuggestionChips from '../components/SuggestionChips'
 import DownloadLinks from '../components/DownloadLinks'
@@ -51,7 +51,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
 
   const busy = chat.loading || chat.actionPending
 
-  const speech = useSpeechRecognition((transcript) => {
+  const speech = useVoiceInput((transcript) => {
     setInput((previous) => `${previous.trim()} ${transcript}`.trim().slice(0, 8000))
   })
 
@@ -411,7 +411,17 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                   className="mb-3 flex items-center gap-2 rounded-lg bg-teal-50 p-3 text-xs font-medium text-teal-800"
                 >
                   <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
-                  Listening… Speak your synthetic demo question.
+                  Listening… Speak your synthetic demo question, then press the mic again.
+                </div>
+              )}
+
+              {speech.transcribing && (
+                <div
+                  role="status"
+                  className="mb-3 flex items-center gap-2 rounded-lg bg-teal-50 p-3 text-xs font-medium text-teal-800"
+                >
+                  <LoaderCircle size={14} className="animate-spin" />
+                  Transcribing on our server… Check the text before you send it.
                 </div>
               )}
 
@@ -455,20 +465,16 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                   type="button"
                   aria-label={speech.listening ? 'Stop voice input' : 'Start voice input'}
                   aria-pressed={speech.listening}
-                  disabled={busy || !speech.supported}
+                  disabled={busy || speech.transcribing || !speech.supported}
                   title={
                     speech.supported
-                      ? 'Voice input — synthetic information only'
+                      ? 'Voice input — transcribed on our server, recording deleted'
                       : 'Voice input unavailable in this browser'
                   }
                   onClick={() => {
                     if (speech.listening) {
                       speech.stop()
-                    } else if (
-                      window.confirm(
-                        'Voice recognition may use your browser provider’s external services. Speak synthetic demo information only. Continue?',
-                      )
-                    ) {
+                    } else {
                       speech.start()
                     }
                   }}

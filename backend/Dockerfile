@@ -20,14 +20,14 @@ COPY backend/pyproject.toml backend/pyproject.toml
 
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-install-workspace \
-    --extra rag --extra security --extra ai --extra llm --extra ocr --extra docgen
+    --extra rag --extra security --extra ai --extra llm --extra ocr --extra docgen --extra voice
 
 COPY backend/ backend/
 COPY manage.py ./
 
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev \
-    --extra rag --extra security --extra ai --extra llm --extra ocr --extra docgen
+    --extra rag --extra security --extra ai --extra llm --extra ocr --extra docgen --extra voice
 
 RUN LOCAL_GUARD_MODELS=true python manage.py download-models
 

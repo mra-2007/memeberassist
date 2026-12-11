@@ -77,3 +77,6 @@ logs/
 # the same test data drifting apart. docs/evaluation.md records every change
 # made to a supplied file, so the originals are not needed in git.
 team_inputs/
+
+# ---- voice check (Phase 14): recordings made by manage.py voice-check --make-audio ----
+eval/voice/audio/

@@ -398,6 +398,16 @@ def make_statements(
 
 
 @app.command()
+def voice_check(
+    make_audio: bool = typer.Option(False, "--make-audio", help="Speak missing clips with OS TTS."),
+    no_answer: bool = typer.Option(False, "--no-answer", help="Only transcribe."),
+) -> None:
+    """Phase 14: transcribe the 5 spoken test questions locally and answer them."""
+    extra = (["--make-audio"] if make_audio else []) + (["--no-answer"] if no_answer else [])
+    _script("voice_check", extra)
+
+
+@app.command()
 def demo_facts() -> None:
     """Print the demo scenario's real numbers (plan, accumulators, claims)."""
     _script("demo_facts")
