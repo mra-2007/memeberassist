@@ -784,6 +784,27 @@ button in the frontend (teammate).
 - **Dashboard:** `GET /api/admin/sentiment` + `components/admin/SentimentPanel.tsx` on the Insights tab (mood counts, average by day, frustration handoffs).
 - **Tests:** `tests/test_sentiment.py` — 8 arithmetic tests pass in the cloud workspace; the 3 scripted-conversation tests (angry escalates, calm doesn't, tone softens) need the seeded DB.
 
+### Phase 13 — proactive suggestions (2026-12-11)
+
+- **How:** rule-based suggestion triggers (Python, `app/services/suggestions.py`) — not AI. They
+  read only the results of the tools that ran for the answer, never the reply text, so a chip can
+  only point at something really on the member's record. Fixed wording; no extra model call, so no
+  added latency. Max 2 chips, members only, only on `answered` replies.
+- **Rules:** denied claim → "Draft an appeal letter?" (+ "Check whether your doctor submitted the
+  prior approval?" when denied `PA_MISSING`); claim list with a denial → "Why was my claim
+  denied?"; estimate for a PA-flagged service → the PA check; estimate → "Find an in-network
+  provider?" only once the `find_provider` tool (Phase 12) is registered. No chip for a step the
+  answer already did.
+- **Gateway:** `done` event gains `suggestions: [{kind, label, prompt}]`; the trace records the
+  kinds. Clicking a chip sends `prompt` as a normal member message (full gateway).
+- **Frontend:** `components/SuggestionChips.tsx`, shown under the latest answer only.
+- **Tests:** `tests/test_suggestions.py` — 16 rule tests pass here; 3 end-to-end tests (denied
+  claim gets the appeal chip; coverage answer and blocked message get none) skip without a seeded
+  DB. **Real seed (Ali's laptop, PostgreSQL, 2026-12-11):** fast suite **257 passed** (238 + 19 new),
+  0 failed, 10 deselected, 8 min 43 s.
+
+**Still to do for done:** click through the demo flows in the browser with the real models.
+
 ## Phase 18 — Final, `v2-final` ⬜ not started
 
 - [ ] Full regression and redeploy; `docs/report_material.md`; demo rehearsal checklist

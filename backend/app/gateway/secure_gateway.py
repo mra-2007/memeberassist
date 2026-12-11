@@ -47,7 +47,7 @@ from app.gateway.output_guard import SAFE_FALLBACK, check_output
 from app.gateway.system_prompt import CANARY, INTENTS, answer_prompt, planner_prompt
 from app.gateway.tool_registry import Execution, Source, ToolContext, execute, tools_for_role
 from app.gateway.vault import Vault, vault_store
-from app.services import handoffs, sentiment
+from app.services import handoffs, sentiment, suggestions
 from app.services.pa import linked_member_ids
 from app.services.safety_routes import MEDICAL_ADVICE_REPLY, OUT_OF_SCOPE_REPLY, screen
 
@@ -292,6 +292,12 @@ class _Run:
             self.state.history = self.state.history[-2 * HISTORY_TURNS :]
 
         shown_sources = [s for s in self.sources if s.label in cited]
+        chips = suggestions.suggest(
+            self.executions,
+            path=path,
+            role=self.user.role,
+            available_tools={t.name for t in tools_for_role(self.user.role)},
+        )
         self.trace.update(
             {
                 "path": path,
@@ -314,6 +320,7 @@ class _Run:
                 "timings": self.timings,
                 "total_ms": total_ms,
                 "vault_size": len(self.vault),
+                "suggestions": [c.kind for c in chips],
             }
         )  # fmt: skip
         self.audit(
@@ -354,6 +361,7 @@ class _Run:
             "offer_human": offer_human,
             "downloads": self._downloads(),
             "can_expand": path in ("answered",) and bool(self.executions),
+            "suggestions": [c.as_event() for c in chips],
             "trace": self.trace,
         }
 
@@ -740,5 +748,6 @@ def handle_message(
         yield {
             "type": "done", "message_id": None, "conversation_id": conversation.id,
             "reply": SAFE_FALLBACK, "path": "error", "intent": None, "sources": [],
-            "handoff_id": None, "offer_human": True, "can_expand": False, "trace": {},
+            "handoff_id": None, "offer_human": True, "can_expand": False, "suggestions": [],
+            "trace": {},
         }  # fmt: skip
