@@ -791,10 +791,10 @@ button in the frontend (teammate).
 - **Frontend:** `components/SuggestionChips.tsx`, shown under the latest answer only.
 - **Tests:** `tests/test_suggestions.py` — 16 rule tests pass here; 3 end-to-end tests (denied
   claim gets the appeal chip; coverage answer and blocked message get none) skip without a seeded
-  DB. **To run on the real seed:** `uv run python manage.py test`.
+  DB. **Real seed (Ali's laptop, PostgreSQL, 2026-12-11):** fast suite **257 passed** (238 + 19 new),
+  0 failed, 10 deselected, 8 min 43 s.
 
-**Still to do for done:** run the 3 DB tests on the real seed; click through the demo flows in
-the browser with the real models.
+**Still to do for done:** click through the demo flows in the browser with the real models.
 
 ## Phase 18 — Final, `v2-final` ⬜ not started
 
