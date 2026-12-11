@@ -21,3 +21,7 @@ __all__ = [
     "pa",
     "plan_documents",
 ]
+
+from app.tools import providers as providers
+
+__all__.append("providers")
