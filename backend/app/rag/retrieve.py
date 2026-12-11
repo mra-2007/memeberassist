@@ -44,6 +44,18 @@ VECTOR_TOP_K = 20
 BM25_TOP_K = 20
 FINAL_TOP_K = 5
 
+#: How many fused candidates the cross-encoder reads. Reranking every fused
+#: candidate was the slowest stage of a document question. Measured 2026-12-11
+#: on eval/testset.yaml (2-core cloud box, so times are relative):
+#:   all candidates, 512 tokens: hit 19/21, 16.9 s/query, threshold sweep 23/25
+#:   20 candidates,  512 tokens: hit 20/21, 13.3 s/query, sweep 23/25  <- chosen
+#:   12 candidates,  512 tokens: hit 17/21,  6.5 s/query
+#:   20 candidates,  256 tokens: hit 18/21,  4.2 s/query, sweep 24/25
+#:   12 candidates,  256 tokens: hit 17/21,  2.6 s/query
+#: 20 candidates is the only setting that keeps the hit rate at or above the
+#: 90% target; the shorter settings are faster but miss it.
+RERANK_CANDIDATES = 20
+
 #: Extra weight on the member's own plan documents during fusion.
 #:
 #: "Does my plan cover a knee MRI" is answered by the member's own Summary of
@@ -357,7 +369,7 @@ def retrieve(
     """
     vector_hits = vector_search(query, plan_id=plan_id, limit=vector_k)
     bm25_hits = bm25_search(query, plan_id=plan_id, index=bm25_index, limit=bm25_k)
-    fused = reciprocal_rank_fusion(vector_hits, bm25_hits, plan_id=plan_id)
+    fused = reciprocal_rank_fusion(vector_hits, bm25_hits, plan_id=plan_id)[:RERANK_CANDIDATES]
     if not fused:
         logger.info("no candidates for %r under plan %s", query[:80], plan_id)
         return []
