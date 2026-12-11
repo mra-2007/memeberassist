@@ -23,6 +23,7 @@ import {
 import { useChat } from '../hooks/useChat'
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition'
 import StatementUpload from '../components/StatementUpload'
+import SuggestionChips from '../components/SuggestionChips'
 import SecurityPanel from '../components/SecurityPanel'
 import type { User } from '../types/auth'
 
@@ -320,6 +321,14 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                           <Headphones size={16} />
                           Talk to a person
                         </button>
+                      )}
+
+                      {message.response && message.response === chat.latestResponse && (
+                        <SuggestionChips
+                          response={message.response}
+                          disabled={busy}
+                          onPick={send}
+                        />
                       )}
                     </div>
                   </article>
