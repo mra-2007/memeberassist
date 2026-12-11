@@ -956,3 +956,11 @@ Pending:
 Pending acceptance:
 - Fresh-machine setup verification.
 - Full live AI demo with configured credentials.
+
+### Appeal letter quality (2026-12-11, branch claude/polish-appeal-letter)
+
+- A review of a generated letter (CLM-4521, PA_MISSING) found invented facts ("the ordering provider is prepared to submit…", "…is enclosed"), third-person voice, an Aetna policy and the app's own FAQ cited for a WellPoint plan, no contact details or signature line, and non-breaking hyphens that render as boxes.
+- Fix: the model now writes only three first-person paragraphs (purpose, grounds, request). The server builds the contact block, a "Re:" claim summary, the closing paragraph (180-day window only when certain, contact details), signature line, enclosure and references (only the passages the body cites).
+- Citations are limited to the member's own plan documents and CMS / HealthCare.gov guidance (`citable()`).
+- Rule-based letter review (`review_body()`, not AI) rejects third-person voice, claimed actions not on record, enclosure talk, medical-necessity/urgency claims and markdown; a rejected draft gets one rewrite with the problems named, then is refused.
+- Evidence (cloud workspace, no seeded DB): `tests/test_appeal_text.py` 21 passed; fast suite 0 failures (DB-backed tests skip/error here as on main). Pending: laptop run of `tests/test_appeals.py` and a live-model letter.

@@ -56,13 +56,19 @@ class LetterModel:
         self.prompts.append(text)
         if "appeal letters" in messages[0].content:
             placeholders = dict.fromkeys(re.findall(r"<[A-Z_]+_\d+>", messages[-1].content))
-            person, member_id, claim, provider = [*placeholders, "", "", "", ""][:4]
+            _person, member_id, claim, provider = [*placeholders, "", "", "", ""][:4]
             label = (re.findall(r"\[(S\d+)\]", messages[-1].content) or ["S1"])[0]
             body = (
-                f"I, {person} (member ID {member_id}), request an internal appeal of claim "
-                f"{claim} for services from {provider}.\n\n"
-                f"The plan's own documents describe this process [{label}].\n\n"
-                "I ask the plan to reconsider the denial."
+                f"I am writing to request an internal appeal of the denial of claim {claim} "
+                f"(member ID {member_id}) for a service I received from {provider}. The claim "
+                "was denied for the reason stated in the denial notice.\n\n"
+                "The denial concerns how the claim was processed rather than a finding that "
+                "the service falls outside my plan's coverage, and my plan documents describe "
+                f"the review process that applies to it [{label}]. I believe a fresh review "
+                "would allow the plan to assess the claim on its merits.\n\n"
+                "I therefore ask the plan to reconsider the denial and reprocess the claim under "
+                "my plan's benefits. If the denial is upheld, I ask for a written explanation "
+                "that identifies the specific plan provision relied on."
             )
         elif "planning step" in messages[0].content:
             body = json.dumps(
@@ -245,7 +251,7 @@ def test_chat_offers_downloads_and_only_the_owner_can_fetch_them(stubs: LetterMo
     # The copy-and-paste text: complete, real details, no placeholder or stray tag.
     text = owner.get(pdf_url.replace("/pdf", "/txt"))
     assert text.status_code == 200 and text.headers["content-type"].startswith("text/plain")
-    assert HERO in text.text and "To the Appeals Department," in text.text
+    assert HERO in text.text and "Dear Appeals Department," in text.text
     assert not re.search(r"<[A-Z][A-Z_]*(?:_\d+)?>", text.text), "placeholder left in letter"
     assert "[tool result]" not in text.text.lower()
 
