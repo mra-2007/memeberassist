@@ -99,6 +99,11 @@ def allowed_domains(source_urls: list[str]) -> frozenset[str]:
     return BASE_ALLOWED_DOMAINS | frozenset(h for h in hosts if h)
 
 
+#: A placeholder-looking token with no number, such as ``<PLAN_NAME>``: the
+#: vault never creates these, so the model made it up.
+_INVENTED_PLACEHOLDER = re.compile(r"<[A-Z][A-Z]*(?:_[A-Z]+)+>|<[A-Z]{3,}>")
+
+
 def check_output(
     reply: str,
     *,
@@ -129,7 +134,7 @@ def check_output(
     for name, pattern in _RAW_IDENTIFIERS:
         if pattern.search(reply):
             failures.append(f"raw_{name}")
-    if vault.unknown_placeholders(reply):
+    if vault.unknown_placeholders(reply) or _INVENTED_PLACEHOLDER.search(reply):
         failures.append("unknown_placeholder")
     lowered = reply.lower()
     if canary and canary.lower() in lowered:
