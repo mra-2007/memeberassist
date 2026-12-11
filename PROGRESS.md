@@ -659,11 +659,52 @@ and emergency make no model call, handoff, CSRF, role checks, zero raw ids to th
       (asked for a person, two "not found", two thumbs-down, frustration), summaries
 - [ ] Scripted transcript for each handoff trigger; "Tell me more"; latency (see Metrics)
 
-## Phase 6 — Frontend ⬜ not started — owned by the teammate (`MemberAssist_Frontend_Work_Plan.pdf`)
+## Phase 6 — Frontend 🟡 implemented, integration verification pending
 
-- [ ] Login, member chat, Security view, agent console, AI stack status
+Updated: 2026-12-11
 
-**Done-check:** demo flow runs in the browser; screenshots in `docs/screenshots/`.
+### Completed implementation
+
+- [x] Authentication and role-based routing
+- [x] Member chat with streaming responses
+- [x] Security transparency panel and privacy trace
+- [x] Feedback and human handoff controls
+- [x] Agent dashboard with automatic queue refresh and resolution
+- [x] Admin insights dashboard with Recharts
+- [x] AI model monitoring and provider status
+- [x] Audit logs and chain integrity display
+- [x] Clickable source citations
+- [x] Provider-specific chat interface
+- [x] Browser-based voice input
+- [x] Responsive layouts and accessibility controls
+- [x] Route-based lazy loading
+
+### Verification evidence
+
+- ESLint: passed
+- TypeScript type checking: passed
+- Production build: passed
+- Local backend: FastAPI with SQLite started successfully
+- Demo dataset: 200 members, 755 claims, 64 providers, 5 login accounts
+- Browser authentication and role-based navigation verified
+- Agent handoff resolution verified
+- Admin analytics and audit logs verified
+- Latest frontend commit: e67df7d
+
+### Pending verification
+
+- [ ] Successful live AI responses and streaming integration
+- [ ] Complete security trace and citation verification
+- [ ] Mobile browser testing
+- [ ] Save screenshots in docs/screenshots/
+- [ ] Frontend pull request and team review
+
+Local AI response testing remains limited by missing LLM API keys
+and the retrieval index. The backend team's separate environment
+has verified LLM provider connectivity.
+
+**Done-check:** Complete browser demo flow and screenshots in
+`docs/screenshots/`. Not yet fully satisfied.
 
 ## Phase 7 — Evaluation and hardening ⬜ not started
 
