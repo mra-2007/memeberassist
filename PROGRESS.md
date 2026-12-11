@@ -795,3 +795,24 @@ Remaining:
 - Cloud LLM credentials and live AI response verification.
 - Fresh-machine deployment verification.
 - Automated demo-check script and documentation.
+
+### Automated demo checker (2026-12-11)
+
+- Implemented backend/scripts/demo_check.py.
+- Registered manage.py demo-check.
+- Tests the running HTTPS API without stubbing AI models.
+- Added agent queue, summary and security audit checks.
+- Ruff formatting and lint checks passed.
+
+Live verification:
+- Result: 2/7 PASS.
+- Member login: PASS.
+- Attack prevention: PASS.
+- Security audit and hash chain: PASS.
+- Five chat scenarios returned llm_unavailable.
+- Agent queue and summary verification failed.
+
+Pending:
+- Configure cloud LLM credentials and rerun.
+- Strengthen diagnosis and cost-breakdown assertions.
+- Required acceptance result: 7/7 PASS.
