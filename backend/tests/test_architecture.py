@@ -130,3 +130,14 @@ def test_the_detector_recognises_a_violation() -> None:
 def test_backend_tree_is_scanned() -> None:
     """Fails if the scan silently covers nothing, e.g. after a layout change."""
     assert len(_python_files()) >= 1
+
+
+def test_a_spontaneous_tool_call_rejection_falls_through_to_the_next_provider() -> None:
+    """Seen live: Groq gpt-oss returned 400 "Tool choice is none, but model called a tool"."""
+    from app.gateway.llm_router import _is_retryable
+
+    assert _is_retryable(
+        RuntimeError("Error code: 400 - Tool choice is none, but model called a tool")
+    )
+    assert not _is_retryable(RuntimeError("Error code: 400 - invalid request"))
+    assert not _is_retryable(RuntimeError("401 invalid_api_key"))
