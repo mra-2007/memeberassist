@@ -832,7 +832,13 @@ button in the frontend (teammate).
   safety route through `/api/chat`). 1 slow test runs the real model on the 5 clips.
   Cloud workspace cannot download Whisper weights (Hugging Face blocked), so the real model was not run here.
 
-**Still to do for done:** on the laptop, `voice-check` 5/5 and one spoken question in the browser.
+- **Laptop (Sanju, MacBook Air, Safari, 2026-12-12):** `test_voice.py` 12 passed, 1 skipped; `voice-check`
+  5/5 transcribed, average WER 3 %, average transcription 857 ms; fast suite 386 passed, 0 failed. In the
+  browser: recording, transcript in the message box before sending, and a chat reply all worked. Gemini 429s
+  were handled by provider fallback. His BM25 index was missing, so plan-document questions could not be checked.
+- After that review `voice-check` counts only `answered` (it had also accepted `not_found`).
+
+**Still to do for done:** re-run `voice-check` with the search index built and see 5/5 answered.
 
 ### Phase 17 — insights dashboard (2026-12-11) ✅ done
 

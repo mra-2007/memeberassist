@@ -130,8 +130,11 @@ def main() -> None:
                 time.sleep(4)  # stay under free-tier LLM rate limits
             done = _answer(client, result.text)
             path = done.get("path", "?")
-            ok = ok and path in {"answered", "not_found"} and bool(done.get("reply"))
+            # Only a real answer counts; "not_found" means the bot could not answer.
+            ok = ok and path == "answered" and bool(done.get("reply"))
             line += f"\n     path {path}  reply: {str(done.get('reply', ''))[:140]!r}"
+            if path == "not_found":
+                line += "\n     (no answer found: is the search index built? manage.py build-index)"
         print(("PASS " if ok else "FAIL ") + line, flush=True)
         failures += not ok
 
