@@ -997,3 +997,27 @@ Pending acceptance:
 - Rule-based letter review (`review_body()`, not AI) rejects third-person voice, claimed actions not on record, enclosure talk, medical-necessity/urgency claims and markdown; a rejected draft gets one rewrite with the problems named, then is refused.
 - Evidence (cloud workspace, no seeded DB): `tests/test_appeal_text.py` 23 passed. Laptop: `tests/test_appeals.py` 25 passed, 2 failed only for missing reportlab (docgen extra). Live letter (CLM-4521) was first-person with WellPoint/CMS cites only, but stated an uncited rule ("the plan's documents allow a retroactive review"); added the `uncited_plan_claim` review rule, ASCII quotes/dashes, a plain denial label and no repeated member ID in the body.
 - Follow-up (same day): the letter's opening (claim, service, provider, date, denial reason) and request paragraphs are now written by the server from the database, so they cannot drift. The model writes only the two grounds paragraphs (140-240 words, cited); the review also rejects a restated request, the member's name or ID, and raw denial codes in that text. Up to three drafts. Older stored letters (full bodies) still render as before. `tests/test_appeal_text.py` 27 passed; fast suite 0 failures here.
+
+### Frontend visual redesign (2026-12-12, branch claude/frontend-redesign)
+
+Visual and UX only: no API, done-event, security or guard behaviour changed; every page keeps its
+existing hooks, requests and state logic.
+
+- New "Obsidian Jade" identity (`frontend/src/index.css`): warm obsidian-black surfaces, jade
+  signature, champagne gold for attention, vermilion for danger. No blue, navy, purple or pink.
+  Self-hosted fonts (Space Grotesk, Manrope, JetBrains Mono via `@fontsource-variable/*`), no CDN.
+- Motion via `motion` (Framer Motion): page and tab transitions, staggered cards, count-up KPIs,
+  pointer spotlight, typing caret while an answer streams, live stage indicator, animated
+  security-trace timeline, animated charts. `MotionConfig reducedMotion="user"` plus a CSS
+  `prefers-reduced-motion` block turn decoration off.
+- Charts use three categorical colours checked for contrast and colour-blind separation on the dark
+  surface (`src/lib/theme.ts`); extra categories fold into "Other", every chart keeps its
+  exact-values list. The claims-by-month chart no longer uses two y-axes (cost and claim count are
+  now two stacked plots).
+- Evidence: `npm run typecheck`, `npm run lint`, `npm run build` pass; 19 screens checked in
+  headless Chrome against a mocked API (login, member/provider chat, streaming, refills, providers,
+  appeal letter, Security view, handoff, agent console, admin insights/models/audit, mobile with
+  reduced motion). Laptop needs `npm install` in `frontend/` for the new packages.
+- Follow-up polish (Ali's picks): new "Guardian" logo (jade shield, lowercase m, gold dot) in the
+  header, login and favicon; calmer premium styling: sentence-case labels instead of monospace caps,
+  one jade accent, far fewer glows, softer backdrop and subtler motion.

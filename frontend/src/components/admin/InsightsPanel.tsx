@@ -5,40 +5,13 @@ import {
   ShieldAlert,
   Timer,
   RefreshCw,
-  LoaderCircle,
-  AlertCircle,
   FileText,
   Headphones,
 } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
 import { getInsights, toChartData, formatPercentage, formatLatency } from '../../lib/admin'
 import type { InsightsResponse } from '../../types/admin'
 import AnalyticsChart from './AnalyticsChart'
-
-interface MetricCardProps {
-  label: string
-  value: number | string
-  icon: LucideIcon
-  description?: string
-}
-
-function MetricCard({ label, value, icon: Icon, description }: MetricCardProps) {
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold text-slate-500">{label}</p>
-
-        <div className="rounded-xl bg-teal-50 p-2 text-teal-700">
-          <Icon size={19} />
-        </div>
-      </div>
-
-      <p className="mt-3 text-2xl font-bold text-slate-900">{value}</p>
-
-      {description && <p className="mt-2 text-xs text-slate-500">{description}</p>}
-    </div>
-  )
-}
+import { ErrorBox, LoadingTiles, MetricTile, SectionHeading } from './ui'
 
 export default function InsightsPanel() {
   const [data, setData] = useState<InsightsResponse | null>(null)
@@ -80,75 +53,62 @@ export default function InsightsPanel() {
 
   return (
     <section className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-900">System insights</h2>
-
-          <p className="mt-1 text-sm text-slate-500">Live usage, security and claims analytics.</p>
-
-          {updatedAt && <p className="mt-1 text-xs text-slate-400">Last updated: {updatedAt}</p>}
+      <SectionHeading
+        eyebrow="Overview"
+        title="System insights"
+        description="Live usage, security and claims analytics."
+      >
+        <div className="flex items-center gap-3">
+          {updatedAt && <p className="text-xs text-ink-500">Last updated: {updatedAt}</p>}
+          <button
+            type="button"
+            disabled={loading}
+            onClick={refresh}
+            className="btn-ghost px-4 py-2.5 text-sm"
+          >
+            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+            Refresh analytics
+          </button>
         </div>
+      </SectionHeading>
 
-        <button
-          type="button"
-          disabled={loading}
-          onClick={refresh}
-          className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
-        >
-          <RefreshCw size={17} className={loading ? 'animate-spin' : ''} />
-          Refresh analytics
-        </button>
-      </div>
+      {error && <ErrorBox>{error}</ErrorBox>}
 
-      {error && (
-        <div
-          role="alert"
-          className="flex items-center gap-2 rounded-xl bg-red-50 p-4 text-sm text-red-700"
-        >
-          <AlertCircle size={18} />
-          {error}
-        </div>
-      )}
-
-      {loading && !data && (
-        <div
-          role="status"
-          className="flex items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-16 text-slate-500"
-        >
-          <LoaderCircle className="animate-spin text-teal-700" />
-          Loading system analytics...
-        </div>
-      )}
+      {loading && !data && <LoadingTiles label="Loading system analytics..." />}
 
       {data && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricCard
+            <MetricTile
+              index={0}
               label="Total conversations"
               value={data.chat.conversations}
               icon={MessageSquare}
-              description="Recorded member conversations"
+              note="Recorded member conversations"
             />
 
-            <MetricCard
+            <MetricTile
+              index={1}
               label="Containment rate"
               value={formatPercentage(data.chat.containment_rate)}
               icon={ShieldCheck}
-              description="Conversations without human handoff"
+              note="Conversations without human handoff"
             />
 
-            <MetricCard
+            <MetricTile
+              index={2}
               label="Blocked attempts"
               value={data.chat.blocked_attempts}
               icon={ShieldAlert}
-              description="Inputs blocked by security controls"
+              note="Inputs blocked by security controls"
             />
 
-            <MetricCard
+            <MetricTile
+              index={3}
               label="Average answer latency"
               value={formatLatency(data.chat.avg_answer_ms)}
               icon={Timer}
-              description="Average latency of answered messages"
+              note="Average latency of answered messages"
             />
           </div>
 
@@ -167,28 +127,6 @@ export default function InsightsPanel() {
             />
 
             <AnalyticsChart
-              title="Handoff reasons"
-              description="Triggers for escalation to human support"
-              data={toChartData(data.chat.handoffs_by_trigger)}
-            />
-
-            <AnalyticsChart
-              title="User feedback"
-              description="Positive and negative response ratings"
-              data={[
-                {
-                  name: 'Positive',
-                  value: data.chat.feedback.up,
-                },
-                {
-                  name: 'Negative',
-                  value: data.chat.feedback.down,
-                },
-              ]}
-              variant="donut"
-            />
-
-            <AnalyticsChart
               title="AI models used"
               description="Recorded model usage for assistant messages"
               data={toChartData(data.chat.models_used)}
@@ -202,20 +140,31 @@ export default function InsightsPanel() {
             />
           </div>
 
-          <h2 className="text-xl font-bold text-slate-900">Claims and escalation overview</h2>
+          <SectionHeading level={3} eyebrow="Claims" title="Claims and escalation overview" />
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricCard label="Total claims" value={data.claims.total} icon={FileText} />
+            <MetricTile index={0} label="Total claims" value={data.claims.total} icon={FileText} />
 
-            <MetricCard label="Denied claims" value={data.claims.denied} icon={ShieldAlert} />
+            <MetricTile
+              index={1}
+              label="Denied claims"
+              value={data.claims.denied}
+              icon={ShieldAlert}
+            />
 
-            <MetricCard
+            <MetricTile
+              index={2}
               label="Claim denial rate"
               value={formatPercentage(data.claims.denial_rate)}
               icon={FileText}
             />
 
-            <MetricCard label="Human handoffs" value={data.chat.handed_off} icon={Headphones} />
+            <MetricTile
+              index={3}
+              label="Human handoffs"
+              value={data.chat.handed_off}
+              icon={Headphones}
+            />
           </div>
 
           <AnalyticsChart
