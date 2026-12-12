@@ -723,7 +723,7 @@ class _Run:
             if execution.name == "search_plan_documents":
                 passages = payload.pop("passages", [])
                 payload.pop("searched_for", None)
-                if execution.ok:
+                if execution.ok and not payload:
                     continue
             results[execution.name] = payload
         parts = [f"Member's question: {question}"]

@@ -7,7 +7,9 @@ supplies only the question; it has no argument that could name another plan.
 from __future__ import annotations
 
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
+from app.db.models import PlanBenefit
 from app.gateway.tool_registry import Source, Tool, ToolContext, ToolResult, register
 from app.rag import answer
 
@@ -70,9 +72,38 @@ def search_plan_documents(ctx: ToolContext, args: SearchArgs) -> ToolResult:
             answerable=False,
             data={"searched_for": found.expanded_query},
         )
+    benefit_rules = []
+
+    if plan_id and found.matched_benefits:
+        rows = ctx.db.scalars(
+            select(PlanBenefit).where(
+                PlanBenefit.plan_id == plan_id,
+                PlanBenefit.benefit_name.in_(found.matched_benefits),
+            )
+        ).all()
+
+        benefit_rules = [
+            {
+                "benefit": row.benefit_name,
+                "network": row.network_tier,
+                "rule": row.display_text,
+                "after_deductible": row.after_deductible,
+                "coinsurance_fraction": (
+                    str(row.coinsurance)
+                    if row.coinsurance is not None else None
+                ),
+                "covered_in_filing": row.is_covered,
+            }
+            for row in rows
+        ]
+
     return ToolResult(
         ok=True,
-        data={"passages": passages, "searched_for": found.expanded_query},
+        data={
+            "passages": passages,
+            "searched_for": found.expanded_query,
+            "verified_benefit_rules": benefit_rules,
+        },
         sources=sources,
         confidence=found.top_score,
         answerable=True,
