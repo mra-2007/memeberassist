@@ -58,6 +58,20 @@ NOT_FOUND_REPLY = (
     "I couldn't find this in your plan documents. "
     "Would you like me to connect you with a person who can help?"
 )
+#: The answer prompt tells the model to use these exact sentences, so the
+#: server can recognise "not found" and "only partly answered" without guessing.
+NOT_FOUND_MARK = "couldn't find this in your plan documents"
+PARTIAL_MARK = "don't fully settle this"
+OFFER_PERSON_LINE = "Would you like me to connect you with a person who can confirm this?"
+
+
+def _with_person_offer(reply: str) -> str:
+    """Make sure a not-found or partial answer offers a person, whatever the model wrote."""
+    if re.search(r"\b(person|agent|representative|someone from)\b", reply, re.IGNORECASE):
+        return reply
+    return f"{reply.rstrip()}\n\n{OFFER_PERSON_LINE}"
+
+
 LLM_UNAVAILABLE_REPLY = (
     "I'm having trouble reaching my language service right now. "
     "Please try again in a moment, or I can connect you with a person."
@@ -537,10 +551,17 @@ class _Run:
             self.trace["input_guard"]["allowed"] = False
             yield from self.finish(POLITE_REFUSAL, path="blocked", intent="blocked")
             return
-        if plan.intent in ("medical_advice", "out_of_scope"):
-            reply = MEDICAL_ADVICE_REPLY if plan.intent == "medical_advice" else OUT_OF_SCOPE_REPLY
+        if plan.intent == "medical_advice":
             self.audit("safety_route", kind=plan.intent)
-            yield from self.finish(reply, path="safety_route", intent=plan.intent)
+            yield from self.finish(MEDICAL_ADVICE_REPLY, path="safety_route",
+                                   intent=plan.intent, offer_human=True)  # fmt: skip
+            return
+        if plan.intent == "out_of_scope":
+            # Not a safety matter: nothing in the plan documents answers it, so it is
+            # reported as "not found" and a person is offered, like any other gap.
+            self.audit("out_of_scope")
+            yield from self.finish(OUT_OF_SCOPE_REPLY, path="not_found",
+                                   intent=plan.intent, offer_human=True)  # fmt: skip
             return
 
         # [5] safe tool execution
@@ -590,9 +611,13 @@ class _Run:
                                    retrieval_conf=retrieval_conf, offer_human=True)  # fmt: skip
             return
 
-        not_found = "couldn't find this in your plan documents" in reply_masked.lower()
+        lowered = reply_masked.lower().replace("\u2019", "'")
+        not_found = NOT_FOUND_MARK in lowered
+        partial = not not_found and PARTIAL_MARK in lowered
         if not_found:
             self.state.low_confidence += 1
+        if not_found or partial:
+            reply_masked = _with_person_offer(reply_masked)
         self.state.last_question = question
         self.state.last_executions = list(self.executions)
         self.state.last_intent = plan.intent
@@ -607,7 +632,7 @@ class _Run:
             cited=verdict.cited,
             retrieval_conf=retrieval_conf,
             handoff_id=handoff.id if handoff else None,
-            offer_human=not_found and handoff is None,
+            offer_human=(not_found or partial) and handoff is None,
         )
 
     def _run_tools(self, plan: Plan) -> Iterator[Event]:
