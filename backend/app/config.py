@@ -87,6 +87,11 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 5 * 1024 * 1024
     llm_timeout_seconds: float = 30.0
     llm_temperature: float = 0.2
+    #: Thinking level for the main Gemini model ("minimal", "low", "medium",
+    #: "high"); empty keeps the model's default (medium on Gemini 3.5 Flash).
+    #: Lower levels answer faster. Answers can change, so re-run the evaluation
+    #: before keeping a new value.
+    gemini_thinking_level: str = ""
 
     # ---- local guard models ----------------------------------------------
     #: Load the prompt-injection and emotion classifiers at start-up. Turn off
