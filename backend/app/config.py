@@ -85,6 +85,9 @@ class Settings(BaseSettings):
     # ---- limits -----------------------------------------------------------
     max_message_chars: int = 1000
     max_upload_bytes: int = 5 * 1024 * 1024
+    #: Voice recordings: size cap for the upload and length cap after decoding.
+    voice_max_bytes: int = 2 * 1024 * 1024 - 64 * 1024
+    voice_max_seconds: int = 60
     llm_timeout_seconds: float = 30.0
     llm_temperature: float = 0.2
 
@@ -111,6 +114,11 @@ class Settings(BaseSettings):
     #: Injection-classifier score at or above which a message is blocked when
     #: the planning model also flags it. Not yet calibrated on this corpus.
     injection_block_threshold: float = 0.98
+
+    # ---- voice input (Phase 14) -------------------------------------------
+    #: faster-whisper model size; ``small.en`` is more accurate and ~3x slower.
+    whisper_model: str = "base.en"
+    whisper_compute_type: str = "int8"
     #: Mean anger+disgust probability over the last two member messages at
     #: which the conversation is handed to a person. Not yet calibrated.
     frustration_threshold: float = 0.6

@@ -1,0 +1,14 @@
+# Phase 14 done-check: 5 spoken test questions, transcribed and answered.
+# `manage.py voice-check --make-audio` speaks each one with the operating
+# system's own text-to-speech into eval/voice/audio/<id>.wav (git-ignored).
+# You can also record them yourself with the same file names.
+- id: v1
+  text: Is an MRI covered under my plan?
+- id: v2
+  text: What is my remaining deductible?
+- id: v3
+  text: What is the status of my latest claim?
+- id: v4
+  text: How much would a knee MRI cost me at an in-network provider?
+- id: v5
+  text: When are my medication refills due?

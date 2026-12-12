@@ -14,6 +14,7 @@ import {
   Headphones,
   ShieldCheck,
   AlertCircle,
+  LoaderCircle,
   Mic,
   MicOff,
   Stethoscope,
@@ -27,7 +28,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useChat } from '../hooks/useChat'
-import { useSpeechRecognition } from '../hooks/useSpeechRecognition'
+import { useVoiceInput } from '../hooks/useVoiceInput'
 import StatementUpload from '../components/StatementUpload'
 import SuggestionChips from '../components/SuggestionChips'
 import DownloadLinks from '../components/DownloadLinks'
@@ -68,7 +69,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
 
   const busy = chat.loading || chat.actionPending
 
-  const speech = useSpeechRecognition((transcript) => {
+  const speech = useVoiceInput((transcript) => {
     setInput((previous) => `${previous.trim()} ${transcript}`.trim().slice(0, 8000))
   })
 
@@ -570,7 +571,17 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                       />
                     ))}
                   </span>
-                  Listening… Speak your synthetic demo question.
+                  Listening… Speak your synthetic demo question, then press the mic again.
+                </div>
+              )}
+
+              {speech.transcribing && (
+                <div
+                  role="status"
+                  className="mb-3 flex items-center gap-3 rounded-xl border border-tide-300/25 bg-tide-400/10 p-3 text-xs font-medium text-tide-200"
+                >
+                  <LoaderCircle size={14} className="animate-spin" />
+                  Transcribing on our server… Check the text before you send it.
                 </div>
               )}
 
@@ -614,20 +625,16 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                   type="button"
                   aria-label={speech.listening ? 'Stop voice input' : 'Start voice input'}
                   aria-pressed={speech.listening}
-                  disabled={busy || !speech.supported}
+                  disabled={busy || speech.transcribing || !speech.supported}
                   title={
                     speech.supported
-                      ? 'Voice input — synthetic information only'
+                      ? 'Voice input — transcribed on our server, recording deleted'
                       : 'Voice input unavailable in this browser'
                   }
                   onClick={() => {
                     if (speech.listening) {
                       speech.stop()
-                    } else if (
-                      window.confirm(
-                        'Voice recognition may use your browser provider’s external services. Speak synthetic demo information only. Continue?',
-                      )
-                    ) {
+                    } else {
                       speech.start()
                     }
                   }}
@@ -677,7 +684,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
               <p className="mt-2 text-center text-[0.7rem] text-ink-500">
                 Synthetic demo only. Not a substitute for medical advice.
                 {speech.supported
-                  ? ' Voice recognition may use external browser services.'
+                  ? ' Voice is transcribed on our server and the recording is deleted.'
                   : ' Voice input is unavailable in this browser.'}
               </p>
             </div>
