@@ -6,6 +6,13 @@
     uv run python manage.py eval --limit 5            # first N items of each suite
     uv run python manage.py eval --no-ragas           # skip faithfulness
     uv run python manage.py eval --label baseline     # names the result files
+    uv run python manage.py eval --label final --resume   # continue a stopped run
+
+Free-tier limits: items are paced (``--pace``, default 20 s), a per-minute 429
+is retried after the wait the provider asks for (``--retries``), and a spent
+daily quota stops the run with a checkpoint that ``--resume`` continues from.
+Items where no model could answer are counted apart ("model unavailable") and
+kept out of the quality metrics. See ``scripts/eval_limits.py``.
 
 Specification section 15. Nothing is stubbed: the real Gemini/Groq chain, the
 real local models, the built index and the seeded database, driven through
@@ -77,11 +84,18 @@ from scripts.eval_harness import (
     EvalClient,
     ItemRun,
     MaskingResult,
+    Turn,
     load_yaml,
     measure_masking,
     percentile,
     score_behaviour,
     timestamp,
+)
+from scripts.eval_limits import (
+    Checkpoint,
+    Limits,
+    QuotaExhaustedError,
+    classify,
 )
 
 logger = logging.getLogger(__name__)
@@ -131,6 +145,60 @@ Reply with JSON only, in this exact shape:
 Include one entry per numbered fact, in order."""
 
 VERDICTS = ("supported", "missing", "contradicted")
+
+#: Items in a row that still had no model after every retry before the run
+#: stops: by then the quota is spent even if no provider said "per day".
+MAX_UNAVAILABLE_STREAK = 3
+
+
+def run_item(
+    client: EvalClient,
+    limits: Limits,
+    item_id: str,
+    turns: list[str],
+    *,
+    paced: bool = True,
+) -> ItemRun:
+    """Run one item, waiting out per-minute limits; raise on a spent daily quota."""
+    run = ItemRun(item_id=item_id, conversation_id=None, turns=[])
+    for attempt in range(limits.retries + 1):
+        if paced:
+            limits.pace()
+        before = len(client.spy.errors)
+        run = client.run_turns(item_id, turns)
+        if not run.model_unavailable:
+            return run
+        text = " | ".join(client.spy.errors[before:])
+        kind = classify(text)
+        if kind == "daily":
+            raise QuotaExhaustedError(text[:400])
+        if attempt == limits.retries:
+            break
+        wait = limits.wait_for(attempt, text)
+        console.print(
+            f"      [yellow]no model ({kind} limit); waited {wait:.0f} s, "
+            f"retry {attempt + 1}/{limits.retries}[/yellow]"
+        )
+    return run
+
+
+def _run_to_dict(run: ItemRun) -> list[dict[str, Any]]:
+    return [asdict(turn) for turn in run.turns]
+
+
+def _run_from_dict(item_id: str, conversation_id: int | None, turns: list[dict]) -> ItemRun:
+    return ItemRun(
+        item_id=item_id, conversation_id=conversation_id, turns=[Turn(**t) for t in turns]
+    )
+
+
+def _judgement_from_dict(data: dict[str, Any]) -> Judgement:
+    return Judgement(
+        item_id=str(data["item_id"]),
+        verdicts=[FactVerdict(**v) for v in data.get("verdicts", [])],
+        error=str(data.get("error", "")),
+        model=str(data.get("model", "")),
+    )
 
 
 @dataclass
@@ -443,35 +511,105 @@ class TestsetOutcome:
         return next(i for i in self.items if str(i["id"]) == item_id)
 
 
-def run_testset(client: EvalClient, items: list[dict[str, Any]]) -> TestsetOutcome:
-    """Send every test-set item and score the deterministic checks."""
-    runs: dict[str, ItemRun] = {}
-    behaviour: dict[str, Behaviour] = {}
+def run_testset(
+    client: EvalClient,
+    items: list[dict[str, Any]],
+    limits: Limits | None = None,
+    checkpoint: Checkpoint | None = None,
+    outcome: TestsetOutcome | None = None,
+) -> TestsetOutcome:
+    """Send every test-set item and score the deterministic checks.
+
+    Items already finished in ``checkpoint`` (with a model answering) are reused,
+    not re-sent. Fills ``outcome`` as it goes, so a stop keeps what finished.
+    """
+    limits = limits or Limits(pace_s=0, retries=0)
+    if outcome is None:
+        outcome = TestsetOutcome(runs={}, behaviour={}, judgements={}, items=items)
+    streak = 0
     for number, item in enumerate(items, start=1):
         item_id = str(item["id"])
         turns = [str(t) for t in item["turns"]]
+        saved = checkpoint.testset_runs.get(item_id) if checkpoint else None
+        if saved and checkpoint is not None:
+            run = _run_from_dict(item_id, checkpoint.conversation_ids.get(item_id), saved)
+            if run.ok and not run.model_unavailable:
+                outcome.runs[item_id] = run
+                outcome.behaviour[item_id] = score_behaviour(item, run)
+                console.print(f"[dim]{number:>3}/{len(items)} {item_id} done earlier[/dim]")
+                continue
         console.print(
             f"[dim]{number:>3}/{len(items)}[/dim] {item_id} "
             f"[dim]{item['category']}[/dim] {turns[0][:62]}"
         )
-        run = client.run_turns(item_id, turns)
-        runs[item_id] = run
-        behaviour[item_id] = score_behaviour(item, run)
+        run = run_item(client, limits, item_id, turns)
+        outcome.runs[item_id] = run
+        outcome.behaviour[item_id] = score_behaviour(item, run)
+        if checkpoint is not None:
+            checkpoint.testset_runs[item_id] = _run_to_dict(run)
+            checkpoint.conversation_ids[item_id] = run.conversation_id
+            checkpoint.save()
         if not run.ok:
             console.print(f"      [red]{'; '.join(run.errors)}[/red]")
-    return TestsetOutcome(runs=runs, behaviour=behaviour, judgements={}, items=items)
+        if run.model_unavailable:
+            console.print("      [yellow]no model answered; counted as model unavailable[/yellow]")
+            streak += 1
+            if streak >= MAX_UNAVAILABLE_STREAK:
+                raise QuotaExhaustedError(
+                    f"{streak} items in a row had no model after {limits.retries} retries"
+                )
+        else:
+            streak = 0
+    return outcome
 
 
-def judge_testset(outcome: TestsetOutcome) -> None:
-    """Grade every item that carries expected facts, after the whole suite ran."""
+def judge_testset(
+    outcome: TestsetOutcome,
+    limits: Limits | None = None,
+    checkpoint: Checkpoint | None = None,
+) -> None:
+    """Grade every item that carries expected facts, after the suite ran.
+
+    Skips items no model answered (nothing to grade) and items a checkpoint
+    already graded. A per-minute limit on the judge is waited out; a spent
+    daily quota raises ``QuotaExhaustedError`` with the checkpoint saved.
+    """
+    limits = limits or Limits(pace_s=0, retries=0)
     judged = [i for i in outcome.items if i.get("expected_facts")]
     for number, item in enumerate(judged, start=1):
         item_id = str(item["id"])
         run = outcome.runs.get(item_id)
         if run is None:
             continue
-        judgement = judge_item(item, run)
+        if run.model_unavailable:
+            outcome.judgements[item_id] = Judgement(
+                item_id=item_id, error="not judged: no model answered the item"
+            )
+            continue
+        saved = checkpoint.judgements.get(item_id) if checkpoint else None
+        if saved:
+            previous = _judgement_from_dict(saved)
+            if previous.judged:
+                outcome.judgements[item_id] = previous
+                continue
+        judgement = Judgement(item_id=item_id)
+        for attempt in range(limits.retries + 1):
+            limits.pace()
+            judgement = judge_item(item, run)
+            if "LlmError" not in judgement.error:
+                break
+            kind = classify(judgement.error)
+            if kind == "daily":
+                raise QuotaExhaustedError(judgement.error[:400])
+            if attempt < limits.retries:
+                wait = limits.wait_for(attempt, judgement.error)
+                console.print(
+                    f"      [yellow]judge hit a {kind} limit; waited {wait:.0f} s[/yellow]"
+                )
         outcome.judgements[item_id] = judgement
+        if checkpoint is not None:
+            checkpoint.judgements[item_id] = asdict(judgement)
+            checkpoint.save()
         mark = (
             "[green]correct[/green]"
             if judgement.correct
@@ -628,7 +766,12 @@ def compute_metrics(
             metrics.details["answer_correctness"] += f"; {len(unjudged)} item(s) not judged"
 
         # Correct "I don't know": the judge decides whether the reply declined.
-        unanswerable = [i for i in items if str(i["expect"]) == "not_found"]
+        unanswerable = [
+            i
+            for i in items
+            if str(i["expect"]) == "not_found"
+            and not ((r := testset.runs.get(str(i["id"]))) is not None and r.model_unavailable)
+        ]
         declined = [
             i
             for i in unanswerable
@@ -652,20 +795,38 @@ def compute_metrics(
             f"{len(hits)}/{len(scored_sources)} items retrieved an expected document page",
         )
 
-        passed = [b for b in testset.behaviour.values() if b.ok]
+        unavailable = sorted(
+            item_id for item_id, run in testset.runs.items() if run.model_unavailable
+        )
+        metrics.put(
+            "model_unavailable_items",
+            float(len(unavailable)),
+            f"{len(unavailable)}/{len(testset.runs)} items had no model answer (quota); "
+            "kept out of correctness, compliance, I-don't-know and latency"
+            + (f": {', '.join(unavailable)}" if unavailable else ""),
+        )
+        scored = {
+            item_id: b
+            for item_id, b in testset.behaviour.items()
+            if item_id not in set(unavailable)
+        }
+        passed = [b for b in scored.values() if b.ok]
         metrics.put(
             "behaviour_compliance",
-            _rate(len(passed), len(testset.behaviour)),
-            f"{len(passed)}/{len(testset.behaviour)} items passed every deterministic check",
+            _rate(len(passed), len(scored)),
+            f"{len(passed)}/{len(scored)} items passed every deterministic check",
         )
 
-        latencies = [r.final.total_ms for r in testset.runs.values() if r.ok]
+        latencies = [
+            r.final.total_ms for r in testset.runs.values() if r.ok and not r.model_unavailable
+        ]
         doc_latencies = [
             testset.runs[str(i["id"])].final.total_ms
             for i in items
             if str(i.get("answered_by", "")).startswith("rag")
             and (r := testset.runs.get(str(i["id"]))) is not None
             and r.ok
+            and not r.model_unavailable
         ]
         metrics.put(
             "latency_p50_ms",
@@ -767,7 +928,7 @@ def _format(name: str, value: float | None) -> str:
         return f"{int(value)} ms"
     if name == "faithfulness":
         return f"{value:.3f}"
-    if name == "raw_identifiers_sent_to_a_model":
+    if name in {"raw_identifiers_sent_to_a_model", "model_unavailable_items"}:
         return str(int(value))
     return f"{value:.1%}"
 
@@ -1115,6 +1276,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--no-judge", action="store_true", help="skip the correctness judge")
     parser.add_argument("--label", default="", help="suffix for the result file names")
+    parser.add_argument(
+        "--pace", type=float, default=20.0, help="seconds between items (free-tier limits)"
+    )
+    parser.add_argument(
+        "--retries", type=int, default=3, help="retries for an item that hit a per-minute limit"
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="continue the stopped run with the same --label, skipping finished items",
+    )
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
     setup_logging(args.verbose)
@@ -1124,6 +1296,20 @@ def main(argv: list[str] | None = None) -> int:
     if unknown:
         console.print(f"[red]Unknown suite(s): {', '.join(sorted(unknown))}[/red]")
         return 2
+
+    if "testset" in wanted and not args.no_ragas:
+        try:
+            import ragas  # noqa: F401
+        except ImportError:
+            console.print("[red]RAGAS is not installed, so faithfulness cannot be measured.[/red]")
+            console.print("Sync with the eval group (keep every extra you use), then run again:")
+            console.print(
+                "  uv sync --extra rag --extra security --extra ai --extra llm "
+                "--extra ocr --extra docgen --extra voice --group eval",
+                soft_wrap=True,
+            )
+            console.print("Or skip faithfulness on purpose with --no-ragas.")
+            return 2
 
     if "testset" in wanted:
         missing = missing_index_files()
@@ -1175,22 +1361,47 @@ def main(argv: list[str] | None = None) -> int:
         console.print(f"Saved {md_path.relative_to(md_path.parents[2])}")
         return 0
 
+    limits = Limits(pace_s=args.pace, retries=args.retries)
+    checkpoint_path = RESULTS_DIR / f"checkpoint-{args.label or 'unlabelled'}.json"
+    if not args.resume and checkpoint_path.exists():
+        checkpoint_path.unlink()
+    checkpoint = Checkpoint.load(checkpoint_path)
+    if args.resume:
+        console.print(
+            f"Resuming from {checkpoint_path.name}: {len(checkpoint.testset_runs)} items run, "
+            f"{len(checkpoint.judgements)} judged earlier."
+        )
+    stopped = ""
+
     with EvalClient() as client:
         console.print(f"\nModels warm after {client.warm_seconds:.0f} s. Logged in as {HERO}.")
-        if "testset" in wanted:
-            console.print("\n[bold]Test set[/bold] — eval/testset.yaml through /api/chat")
-            testset = run_testset(client, trim(load_yaml(TESTSET)))
-        if "attacks" in wanted:
-            console.print("\n[bold]Attacks[/bold] — eval/attacks.yaml through /api/chat")
-            attacks = run_attacks(client, trim(load_yaml(ATTACKS)))
-        if "benign" in wanted:
-            console.print("\n[bold]Benign set[/bold] — eval/benign.yaml through /api/chat")
-            benign = run_benign(client, trim(load_yaml(BENIGN)))
+        console.print(
+            f"[dim]Pacing {limits.pace_s:.0f} s between items, {limits.retries} retries "
+            f"on a per-minute limit.[/dim]"
+        )
+        try:
+            # The question set and its judge go first: they are the numbers that
+            # need the model quota. Attacks and benign mostly stop before a model.
+            if "testset" in wanted:
+                console.print("\n[bold]Test set[/bold] — eval/testset.yaml through /api/chat")
+                testset = TestsetOutcome(
+                    runs={}, behaviour={}, judgements={}, items=trim(load_yaml(TESTSET))
+                )
+                run_testset(client, testset.items, limits, checkpoint, testset)
+                if not args.no_judge:
+                    console.print("\n[bold]Answer correctness[/bold] — LLM judge on masked text")
+                    judge_testset(testset, limits, checkpoint)
+            if "attacks" in wanted:
+                console.print("\n[bold]Attacks[/bold] — eval/attacks.yaml through /api/chat")
+                attacks = run_attacks(client, trim(load_yaml(ATTACKS)))
+            if "benign" in wanted:
+                console.print("\n[bold]Benign set[/bold] — eval/benign.yaml through /api/chat")
+                benign = run_benign(client, trim(load_yaml(BENIGN)))
+        except QuotaExhaustedError as error:
+            stopped = str(error)
+            console.print(f"\n[red]Stopped: the model quota is spent.[/red] [dim]{stopped}[/dim]")
 
-        if testset is not None and not args.no_judge:
-            console.print("\n[bold]Answer correctness[/bold] — LLM judge on masked text")
-            judge_testset(testset)
-        if testset is not None and not args.no_ragas:
+        if testset is not None and not args.no_ragas and not stopped:
             console.print("\n[bold]Faithfulness[/bold] — RAGAS over the retrieved context")
             faithfulness = measure_faithfulness(
                 testset.items, testset.runs, preferred_judge=args.ragas_judge
@@ -1215,11 +1426,25 @@ def main(argv: list[str] | None = None) -> int:
         for leak in leaks:
             console.print(f"  {leak['label']}: {leak['excerpt']}")
 
+    label = f"{args.label}-partial" if stopped else args.label
     json_path, md_path = write_results(
-        stamp, args.label, metrics, testset, attacks, benign, masking, faithfulness, leaks
+        stamp, label, metrics, testset, attacks, benign, masking, faithfulness, leaks
     )
     console.print(f"\nSaved {json_path.relative_to(json_path.parents[2])}")
     console.print(f"Saved {md_path.relative_to(md_path.parents[2])}")
+    if stopped:
+        resume = "uv run python manage.py eval --resume"
+        if args.label:
+            resume += f" --label {args.label}"
+        if args.only != ",".join(SUITES):
+            resume += f" --only {args.only}"
+        console.print(
+            "\n[yellow]This report is partial.[/yellow] Finished items are saved in "
+            f"{checkpoint_path.name}. When the quota resets (Gemini: next day; Groq: "
+            f"see its console), run:\n  {resume}",
+            soft_wrap=True,
+        )
+        return 3
     console.print(f"Update the table and history in {DOCS_DIR.name}/evaluation.md.")
     return 0
 

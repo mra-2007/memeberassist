@@ -61,8 +61,21 @@ uv run python manage.py eval --label final
 
 `manage.py eval` runs the question set, attacks, benign set and PII cases through the real app
 and writes `eval/results/<timestamp>-final.md`. Copy its numbers into the table above.
-If Gemini or Groq returns 429 (free-tier quota), wait for the quota to reset and re-run only the
-question set: `uv run python manage.py eval --only testset --label final`.
+**Free-tier limits.** Run it in two parts so the model quota goes where it counts:
+
+```
+uv run python manage.py eval --only testset --label final
+uv run python manage.py eval --only attacks,benign,pii --no-judge --no-ragas --label guards
+```
+
+Items are paced (`--pace`, default 20 s, sized for Groq's 8,000 tokens per minute). A per-minute
+429 is retried after the wait the provider asks for (`--retries`, default 3). A spent daily
+quota, or 3 items in a row with no model, stops the run: it saves a checkpoint and a
+`-partial` report, and prints the resume command, for example
+`uv run python manage.py eval --resume --label final --only testset`. Resume skips every item
+already answered and judged. Items where no model answered are reported as
+`model_unavailable_items` and kept out of correctness, compliance, "I don't know" and latency.
+The raw-identifier scan covers the calls made in each run; read it in the partial report too.
 
 ---
 

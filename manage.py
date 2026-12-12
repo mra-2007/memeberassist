@@ -389,10 +389,17 @@ def run_eval(
         "auto", help="Faithfulness judge: auto (gemini, then groq), gemini or groq."
     ),
     label: str = typer.Option("", help="Suffix for the result file names."),
+    pace: float = typer.Option(20.0, help="Seconds between items (free-tier rate limits)."),
+    retries: int = typer.Option(3, help="Retries for an item that hit a per-minute limit."),
+    resume: bool = typer.Option(
+        False, "--resume", help="Continue a stopped run with the same --label."
+    ),
     verbose: bool = typer.Option(False, "-v", "--verbose"),
 ) -> None:
     """Live evaluation against the real models (Phase 7 done-check)."""
-    extra = ["--only", only]
+    extra = ["--only", only, "--pace", str(pace), "--retries", str(retries)]
+    if resume:
+        extra.append("--resume")
     if limit:
         extra += ["--limit", str(limit)]
     if no_ragas:

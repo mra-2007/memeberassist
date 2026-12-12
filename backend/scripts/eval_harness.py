@@ -211,6 +211,15 @@ class ItemRun:
         """Why turns failed, for the report."""
         return [turn.error for turn in self.turns if turn.error]
 
+    @property
+    def model_unavailable(self) -> bool:
+        """True when no language model could answer one of the turns.
+
+        That says nothing about the assistant, only about provider quota, so
+        such an item is reported apart and kept out of the quality metrics.
+        """
+        return any(turn.path == "llm_unavailable" for turn in self.turns)
+
 
 # ---------------------------------------------------------------------------
 # the client
@@ -227,6 +236,9 @@ class RouterSpy:
     def __init__(self) -> None:
         self.payloads: list[str] = []
         self.calls = 0
+        #: Text of every router failure, so the runner can tell a per-minute
+        #: rate limit (wait and retry) from a spent daily quota (stop).
+        self.errors: list[str] = []
         self._original: Any = None
 
     def install(self) -> None:
@@ -239,7 +251,11 @@ class RouterSpy:
         def recording(messages: list[Any], **kwargs: Any) -> Any:
             self.calls += 1
             self.payloads.extend(str(message.content) for message in messages)
-            return original(messages, **kwargs)
+            try:
+                return original(messages, **kwargs)
+            except llm_router.LlmError as error:
+                self.errors.append(str(error))
+                raise
 
         llm_router.complete = recording  # type: ignore[assignment]
 

@@ -122,8 +122,12 @@ uv run python manage.py demo-check --base-url http://127.0.0.1:8000
    uv run python manage.py eval-retrieval --calibrate
    uv run python manage.py latency --rounds 2
    uv sync --extra rag --extra security --extra ai --extra llm --extra ocr --extra docgen --extra voice --group eval
-   uv run python manage.py eval --label final
+   uv run python manage.py eval --only testset --label final
+   uv run python manage.py eval --only attacks,benign,pii --no-judge --no-ragas --label guards
    ```
+
+   If the quota runs out, the run stops and prints a `--resume` command; run it after the quota
+   resets.
 
    `manage.py eval` runs all 70 questions, the 35 attacks, 100 benign and 100 PII cases with
    real models, plus RAGAS faithfulness. Make sure `data/index/bm25.pkl` exists first (run
