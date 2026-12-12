@@ -535,7 +535,11 @@ def run_testset(
         saved = checkpoint.testset_runs.get(item_id) if checkpoint else None
         if saved and checkpoint is not None:
             run = _run_from_dict(item_id, checkpoint.conversation_ids.get(item_id), saved)
-            if run.ok and not run.model_unavailable:
+            if (
+                run.ok
+                and not run.model_unavailable
+                and (item_id not in {"T57", "T58"} or item_id in checkpoint.item_dates)
+            ):
                 outcome.runs[item_id] = run
                 outcome.behaviour[item_id] = score_behaviour(item, run)
                 console.print(f"[dim]{number:>3}/{len(items)} {item_id} done earlier[/dim]")
@@ -550,6 +554,7 @@ def run_testset(
         run = run_item(client, limits, item_id, turns)
         if checkpoint is not None:
             checkpoint.item_dates[item_id] = item_date
+            checkpoint.judgements.pop(item_id, None)
         outcome.runs[item_id] = run
         outcome.behaviour[item_id] = score_behaviour(item, run)
         if checkpoint is not None:
@@ -1489,17 +1494,21 @@ def main(argv: list[str] | None = None) -> int:
             stopped = str(error)
             console.print(f"\n[red]Stopped: the model quota is spent.[/red] [dim]{stopped}[/dim]")
 
-        if testset is not None and not args.no_ragas and not stopped:
-            console.print("\n[bold]Faithfulness[/bold] — RAGAS over the retrieved context")
-            faithfulness = measure_faithfulness(
-                testset.items, testset.runs, preferred_judge=args.ragas_judge
-            )
-            if faithfulness.score is None:
-                console.print(f"  [yellow]not measured: {faithfulness.note}[/yellow]")
-            else:
-                console.print(
-                    f"  faithfulness {faithfulness.score:.3f} over {faithfulness.samples}"
+        try:
+            if testset is not None and not args.no_ragas and not stopped:
+                console.print("\n[bold]Faithfulness[/bold] — RAGAS over the retrieved context")
+                faithfulness = measure_faithfulness(
+                    testset.items, testset.runs, preferred_judge=args.ragas_judge
                 )
+                if faithfulness.score is None:
+                    console.print(f"  [yellow]not measured: {faithfulness.note}[/yellow]")
+                else:
+                    console.print(
+                        f"  faithfulness {faithfulness.score:.3f} over {faithfulness.samples}"
+                    )
+        except KeyboardInterrupt:
+            stopped = "Faithfulness evaluation interrupted by user."
+            console.print("[yellow]Interrupted RAGAS; preserving checkpoint.[/yellow]")
 
         leaks = [
             {"label": label, "excerpt": "<<<FOUND>>>"}

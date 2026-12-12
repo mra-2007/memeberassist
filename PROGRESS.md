@@ -1100,3 +1100,19 @@ Remaining verification:
 - Failed-reseed transaction rollback.
 - Interrupted judging and RAGAS checkpoint recovery.
 - Live answer correctness and final latency measurements.
+
+#### Stage 1 final verification
+
+- Simulated reseed failure successfully rolled back in the dedicated test database.
+- Completed test-set items survive interruption and are reused on resume.
+- Regenerated answers invalidate stale judgements.
+- Cached refill answers without recorded dates are regenerated.
+- RAGAS KeyboardInterrupt handling preserves the final checkpoint.
+- Targeted tests: 47 passed.
+- Final CPU regression: 398 passed, 0 failed, 10 deselected in 35.47 seconds.
+- No live AI calls required.
+
+Known limitations:
+- RAGAS interruption handling is implemented but not independently tested end to end.
+- RAGAS sample-level resumption and abrupt process termination remain unverified.
+- Live answer correctness and latency require the final evaluation.
