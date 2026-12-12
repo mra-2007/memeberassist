@@ -256,3 +256,76 @@ class TestTokenizer:
 
     def test_tokens_are_lower_cased(self) -> None:
         assert tokenize("MRI Imaging") == ["mri", "imaging"]
+
+
+class TestVocabularyExpansion:
+
+    def test_physiotherapy_expansion(self):
+        from app.rag.answer import expand_query
+
+        expanded, benefits = expand_query(
+            "Is physiotherapy covered after a knee injury?"
+        )
+        assert "Outpatient Rehabilitation Services" in expanded
+        assert "Outpatient Rehabilitation Services" in benefits
+
+    def test_original_question_preserves_vocabulary(self):
+        from app.rag.answer import expand_query
+
+        expanded, benefits = expand_query(
+            "Is this treatment covered?",
+            original_question="Is physiotherapy covered?",
+        )
+        assert "Outpatient Rehabilitation Services" in expanded
+        assert benefits
+
+    def test_expansion_does_not_duplicate_benefit(self):
+        from app.rag.answer import expand_query
+
+        expanded, _ = expand_query("Is physiotherapy covered?")
+        repeated, _ = expand_query(expanded)
+        assert repeated == expanded
+
+    def test_fallback_preserves_plan_isolation(self, monkeypatch):
+        from app.rag.answer import search
+
+        primary = [
+            make_result(make_chunk(str(i)), rerank=0.4)
+            for i in range(5)
+        ]
+
+        correct = make_result(
+            make_chunk(
+                "correct",
+                plan_id=HERO_PLAN,
+                text="Rehabilitation services: 40% coinsurance",
+            ),
+            rerank=0.6,
+        )
+
+        foreign = make_result(
+            make_chunk(
+                "foreign",
+                plan_id=OTHER_PLAN,
+                text="Rehabilitation services",
+            ),
+            rerank=0.9,
+        )
+
+        def fake_retrieve(query, **kwargs):
+            assert kwargs["plan_id"] == HERO_PLAN
+            if query == "Outpatient Rehabilitation Services":
+                return [foreign, correct]
+            return primary
+
+        monkeypatch.setattr("app.rag.retrieve.retrieve", fake_retrieve)
+
+        result = search(
+            "Is physiotherapy covered?",
+            plan_id=HERO_PLAN,
+        )
+
+        assert len(result.results) == 5
+        assert result.results[:4] == primary[:4]
+        assert result.results[-1] == correct
+        assert foreign not in result.results

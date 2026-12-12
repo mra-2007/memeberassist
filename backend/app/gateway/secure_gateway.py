@@ -627,6 +627,7 @@ class _Run:
         ctx = ToolContext(
             db=self.db, user=self.user, member=self.member, vault=self.vault,
             deny_list=self.deny_list, conversation_id=self.conversation.id,
+            original_question=self.masked,
         )  # fmt: skip
         seen: set[str] = set()
         stage = time.perf_counter()

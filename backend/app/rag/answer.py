@@ -46,23 +46,36 @@ class SearchOutcome:
     matched_benefits: tuple[str, ...] = ()
 
 
-def expand_query(question: str) -> tuple[str, tuple[str, ...]]:
+def expand_query(question: str, *, original_question: str = "") -> tuple[str, tuple[str, ...]]:
     """Append the plan's benefit-category wording for any procedure named.
 
     Returns:
         The expanded query and the benefit categories that were added.
     """
     benefits: list[str] = []
-    for code in match_procedures(question):
+    codes = list(dict.fromkeys(
+        match_procedures(question) + match_procedures(original_question)
+    ))
+    for code in codes:
         benefit = code_benefits()[code].benefit_name
         if benefit not in benefits:
             benefits.append(benefit)
     if not benefits:
         return question, ()
-    return f"{question} ({'; '.join(benefits[:2])})", tuple(benefits[:2])
+    selected = tuple(benefits[:2])
+    missing = [b for b in selected if b.lower() not in question.lower()]
+    expanded = f"{question} ({'; '.join(missing)})" if missing else question
+    return expanded, selected
 
 
-def search(question: str, *, plan_id: str | None) -> SearchOutcome:
+def search(
+    question: str,
+    *,
+    plan_id: str | None,
+    top_k: int = 5,
+    bm25_index=None,
+    original_question: str = "",
+) -> SearchOutcome:
     """Retrieve passages for a question under one member's plan.
 
     Args:
@@ -72,8 +85,43 @@ def search(question: str, *, plan_id: str | None) -> SearchOutcome:
     from app.rag.confidence import confidence_verdict
     from app.rag.retrieve import retrieve
 
-    expanded, benefits = expand_query(question)
-    results = retrieve(expanded, plan_id=plan_id)
+    expanded, benefits = expand_query(
+        question, original_question=original_question
+    )
+    results = retrieve(expanded, plan_id=plan_id, top_k=top_k, bm25_index=bm25_index)
+
+    for benefit in benefits[:1]:
+        if not plan_id or plan_id == "ALL" or top_k < 2:
+            break
+
+        phrase = benefit.lower().removeprefix("outpatient ")
+
+        def relevant(hit, phrase=phrase):
+            return (
+                hit.chunk.plan_id == plan_id
+                and phrase in hit.chunk.text.lower()
+            )
+
+        if any(relevant(hit) for hit in results):
+            continue
+
+        candidates = retrieve(
+            benefit,
+            plan_id=plan_id,
+            top_k=max(top_k, 10),
+            bm25_index=bm25_index,
+        )
+
+        existing = {hit.chunk.chunk_id for hit in results}
+        matches = [
+            hit for hit in candidates
+            if relevant(hit)
+            and hit.chunk.chunk_id not in existing
+        ]
+
+        if matches:
+            results = (results[:top_k - 1] + matches[:1])
+
     verdict = confidence_verdict(results)
     return SearchOutcome(
         results=results,

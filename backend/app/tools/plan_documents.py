@@ -23,7 +23,11 @@ class SearchArgs(BaseModel):
 def search_plan_documents(ctx: ToolContext, args: SearchArgs) -> ToolResult:
     """Search the member's plan documents and the shared guidance documents."""
     plan_id = ctx.member.plan_id if ctx.member else None
-    found = answer.search(args.question, plan_id=plan_id)
+    found = answer.search(
+        args.question,
+        plan_id=plan_id,
+        original_question=ctx.original_question,
+    )
 
     sources: list[Source] = []
     passages: list[dict[str, object]] = []
