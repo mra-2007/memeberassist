@@ -1059,3 +1059,8 @@ existing hooks, requests and state logic.
 - Follow-up polish (Ali's picks): new "Guardian" logo (jade shield, lowercase m, gold dot) in the
   header, login and favicon; calmer premium styling: sentence-case labels instead of monospace caps,
   one jade accent, far fewer glows, softer backdrop and subtler motion.
+- Two looks (Ali, 2026-12-12): customer screens (login, member and provider chat) use a light
+  "Ivory & Evergreen" theme (`.theme-customer`: ivory surfaces, white cards, evergreen buttons, gold
+  detail, Fraunces serif headings, no glows or tech styling). Staff screens (agent console, admin
+  insights) and the Security view drawer keep the dark futuristic Obsidian Jade look (`.theme-dev`).
+  Switched in `App.tsx` by role; no logic changed. Checked all 19 screens again in headless Chrome.

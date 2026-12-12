@@ -252,11 +252,8 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                       transition={{ duration: 0.8, ease }}
                       className="relative mx-auto flex size-28 items-center justify-center"
                     >
-                      <span className="absolute inset-0 animate-spin-slow rounded-full border border-dashed border-tide-300/25" />
-                      <span className="absolute inset-3 rounded-full border border-tide-300/15" />
-                      <span className="absolute inset-0 animate-spin-slow">
-                        <span className="absolute -top-1 left-1/2 size-2 -translate-x-1/2 rounded-full bg-tide-300" />
-                      </span>
+                      <span className="absolute inset-2 rounded-full bg-gradient-to-b from-tide-400/[0.12] to-signal-400/[0.08]" />
+                      <span className="absolute inset-2 rounded-full border border-tide-400/15" />
                       <LogoMark size={56} />
                     </motion.div>
 
@@ -361,7 +358,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                         <div
                           className={`whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-[0.92rem] leading-relaxed ${
                             mine
-                              ? 'rounded-tr-md border border-tide-300/25 bg-gradient-to-br from-tide-700 to-[#08462e] text-ink-50'
+                              ? 'rounded-tr-md border border-tide-300/25 bg-gradient-to-br from-tide-700 to-[#08462e] text-[#f7f5f0]'
                               : `rounded-tl-md border bg-abyss-850/80 text-ink-100 backdrop-blur-md ${
                                   message.failed ? 'border-ember-400/30' : 'border-white/[0.07]'
                                 }`
@@ -685,7 +682,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 40 }}
               transition={{ duration: 0.45, ease }}
-              className="max-h-[30dvh] min-h-0 shrink-0 overflow-y-auto lg:max-h-none lg:w-80 xl:w-[22rem]"
+              className="theme-dev bg-abyss-900 max-h-[30dvh] min-h-0 shrink-0 overflow-y-auto lg:max-h-none lg:w-80 xl:w-[22rem]"
             >
               <SecurityPanel
                 key={chat.latestResponse?.message_id ?? 'pending'}

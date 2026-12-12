@@ -11,7 +11,9 @@ import {
   Stethoscope,
   Headphones,
   LayoutDashboard,
-  Check,
+  BookOpenCheck,
+  LockKeyhole,
+  HeartHandshake,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { getDemoAccounts } from '../lib/auth'
@@ -20,23 +22,29 @@ import { LogoMark, Wordmark } from '../components/ui/Logo'
 import { SyntheticDataBadge } from '../components/SyntheticDataBadge'
 import { trackSpotlight } from '../components/ui/spotlight'
 
-/** The SecureGateway layers every message passes, in order (see CLAUDE.md). */
-const LAYERS = [
-  { name: 'Identity & access', note: 'Verified session, role checked' },
-  { name: 'Input guard', note: 'Injection and abuse screening' },
-  { name: 'PII / PHI masking', note: 'Identity data never reaches a model' },
-  { name: 'Locked model call', note: 'Fixed prompt, fallback chain' },
-  { name: 'Safe tool execution', note: 'Allowlist and authorization' },
-  { name: 'Output guard', note: 'Validation and citation check' },
-  { name: 'Unmask for you', note: 'Your details restored locally' },
-  { name: 'Audit log', note: 'Hash-chained record' },
-]
-
 const PHRASES = [
   'understand your coverage.',
-  'explain a denied claim.',
-  'estimate what you will pay.',
+  'make sense of a claim.',
+  'know what you will pay.',
   'reach a real person.',
+]
+
+const PROMISES: { icon: LucideIcon; title: string; text: string }[] = [
+  {
+    icon: BookOpenCheck,
+    title: 'Answers from your plan',
+    text: 'Every answer cites the plan document it came from.',
+  },
+  {
+    icon: LockKeyhole,
+    title: 'Private by design',
+    text: 'Your name and member ID are hidden before any AI sees a question.',
+  },
+  {
+    icon: HeartHandshake,
+    title: 'A person when you need one',
+    text: 'Hand the conversation to a member advocate at any time.',
+  },
 ]
 
 const ROLE_ICON: Record<UserRole, LucideIcon> = {
@@ -46,105 +54,56 @@ const ROLE_ICON: Record<UserRole, LucideIcon> = {
   admin: LayoutDashboard,
 }
 
-/** Types and erases a rotating phrase; static when motion is reduced. */
-function Typewriter() {
+/** Cross-fades through what the assistant helps with; static when motion is reduced. */
+function RotatingPhrase() {
   const reduce = useReducedMotion()
   const [index, setIndex] = useState(0)
-  const [length, setLength] = useState(0)
-  const [deleting, setDeleting] = useState(false)
-  const phrase = PHRASES[index] ?? ''
 
   useEffect(() => {
     if (reduce) return
-    const done = !deleting && length === phrase.length
-    const empty = deleting && length === 0
-    const delay = done ? 1900 : empty ? 250 : deleting ? 28 : 55
-    const timer = window.setTimeout(() => {
-      if (done) setDeleting(true)
-      else if (empty) {
-        setDeleting(false)
-        setIndex((value) => (value + 1) % PHRASES.length)
-      } else setLength((value) => value + (deleting ? -1 : 1))
-    }, delay)
-    return () => window.clearTimeout(timer)
-  }, [reduce, deleting, length, phrase.length])
-
-  return (
-    <span className="text-tideline" aria-label={PHRASES.join(' ')}>
-      <span aria-hidden="true">{reduce ? PHRASES[0] : phrase.slice(0, length)}</span>
-      <span
-        aria-hidden="true"
-        className="ml-0.5 inline-block h-[0.9em] w-[3px] translate-y-[0.1em] animate-caret rounded-full bg-tide-300"
-      />
-    </span>
-  )
-}
-
-/** The eight gateway layers, lit one after another like a signal passing through. */
-function GatewayPipeline() {
-  const reduce = useReducedMotion()
-  const [active, setActive] = useState(0)
-
-  useEffect(() => {
-    if (reduce) return
-    const timer = window.setInterval(() => setActive((value) => (value + 1) % LAYERS.length), 1100)
+    const timer = window.setInterval(() => setIndex((value) => (value + 1) % PHRASES.length), 3200)
     return () => window.clearInterval(timer)
   }, [reduce])
 
   return (
-    <div className="panel p-5">
-      <div className="flex items-center justify-between">
-        <p className="eyebrow">Every message passes eight safety checks</p>
-        <span className="flex items-center gap-1.5 text-xs font-semibold text-kelp-300">
-          <span className="size-1.5 animate-pulse rounded-full bg-kelp-400" />
-          Live
-        </span>
-      </div>
+    <span className="relative block" aria-label={PHRASES.join(' ')}>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={index}
+          aria-hidden="true"
+          className="text-tideline block"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -12 }}
+          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+        >
+          {PHRASES[index]}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  )
+}
 
-      <ol className="relative mt-4 grid grid-cols-2 gap-2">
-        {LAYERS.map((layer, index) => {
-          const lit = !reduce && index === active
-          const passed = reduce || index < active
-          return (
-            <motion.li
-              key={layer.name}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.5 + index * 0.06, duration: 0.5 }}
-              className={`relative flex items-start gap-2.5 overflow-hidden rounded-xl border px-3 py-2.5 transition-colors duration-500 ${
-                lit ? 'border-tide-300/60 bg-tide-400/10' : 'border-white/[0.06] bg-white/[0.02]'
-              }`}
-            >
-              <span
-                className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md text-[0.65rem] font-bold transition-colors duration-500 ${
-                  lit
-                    ? 'bg-tide-300 text-abyss-950'
-                    : passed
-                      ? 'bg-kelp-500/20 text-kelp-300'
-                      : 'bg-white/[0.05] text-ink-400'
-                }`}
-              >
-                {passed && !lit ? <Check size={11} strokeWidth={3} /> : index + 1}
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[0.78rem] font-semibold text-ink-100">
-                  {layer.name}
-                </span>
-                <span className="block truncate text-[0.68rem] text-ink-400">{layer.note}</span>
-              </span>
-              {lit && (
-                <motion.span
-                  className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-tide-300/15 to-transparent"
-                  initial={{ x: '-100%' }}
-                  animate={{ x: '220%' }}
-                  transition={{ duration: 1.05, ease: 'easeInOut' }}
-                />
-              )}
-            </motion.li>
-          )
-        })}
-      </ol>
-    </div>
+/** Three plain-language promises to the member. */
+function Promises() {
+  return (
+    <ul className="grid gap-3 sm:grid-cols-3">
+      {PROMISES.map(({ icon: Icon, title, text }, index) => (
+        <motion.li
+          key={title}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.5 + index * 0.08, duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+          className="panel p-4"
+        >
+          <span className="flex size-9 items-center justify-center rounded-full bg-tide-400/10 text-tide-300">
+            <Icon size={17} aria-hidden="true" />
+          </span>
+          <p className="mt-3 text-sm font-semibold text-ink-50">{title}</p>
+          <p className="mt-1 text-[0.8rem] leading-relaxed text-ink-300">{text}</p>
+        </motion.li>
+      ))}
+    </ul>
   )
 }
 
@@ -237,7 +196,7 @@ export default function Login({ signIn, error }: LoginProps) {
           >
             One secure place to
             <span className="block min-h-[2.2em] sm:min-h-[1.1em]">
-              <Typewriter />
+              <RotatingPhrase />
             </span>
           </motion.h1>
 
@@ -253,7 +212,7 @@ export default function Login({ signIn, error }: LoginProps) {
           </motion.p>
 
           <motion.div custom={4} variants={rise} initial="hidden" animate="show" className="mt-10">
-            <GatewayPipeline />
+            <Promises />
           </motion.div>
         </div>
 

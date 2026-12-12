@@ -108,7 +108,7 @@ export default function DownloadLinks({ response }: { response: DoneEvent | unde
               <button
                 type="button"
                 onClick={() => void copyLetter()}
-                className="flex items-center gap-1.5 rounded-lg border border-[#0b6a45]/30 bg-white/60 px-2.5 py-1.5 text-xs font-semibold text-[#0b6a45] transition hover:bg-white"
+                className="flex items-center gap-1.5 rounded-lg border border-[#0b6a45]/30 bg-[#ffffff99] px-2.5 py-1.5 text-xs font-semibold text-[#0b6a45] transition hover:bg-[#ffffff]"
               >
                 {copied ? (
                   <Check size={14} aria-hidden="true" />
