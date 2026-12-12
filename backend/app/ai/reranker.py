@@ -44,9 +44,10 @@ logger = logging.getLogger(__name__)
 RERANKER_MODEL = "BAAI/bge-reranker-base"
 
 #: Engines that can run the reranker. "onnx" runs the exact weights (scores
-#: match PyTorch to ~1e-7). "onnx-int8" stores the weights as 8-bit integers:
-#: about twice as fast on CPU in our measurement, but the scores move slightly,
-#: so it is only kept if ``manage.py eval-retrieval`` still meets the targets.
+#: match PyTorch to ~1e-7). "onnx-int8" stores the weights as 8-bit integers,
+#: one scale per weight row ("per channel"): about 2-3x faster on CPU, with
+#: scores that move slightly, so ``manage.py rerank-bench`` checks the hit rate
+#: before it is recommended.
 BACKENDS = ("torch", "onnx", "onnx-int8")
 
 #: Where the ONNX export is kept (git-ignored), so it happens once, not per start.
@@ -81,7 +82,9 @@ def reranker_backend() -> str:
 class OnnxCrossEncoder:
     """The cross-encoder run by ONNX Runtime: same tokenizer, same weights, same sigmoid."""
 
-    def __init__(self, model_name: str, onnx_path: Path, *, max_length: int = MAX_TOKENS) -> None:
+    def __init__(
+        self, model_name: str, onnx_path: Path, *, max_length: int = MAX_TOKENS, threads: int = 0
+    ) -> None:
         import onnxruntime as ort
         from transformers import AutoTokenizer
 
@@ -89,6 +92,8 @@ class OnnxCrossEncoder:
         self.max_length = max_length
         options = ort.SessionOptions()
         options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        if threads > 0:
+            options.intra_op_num_threads = threads
         self.session = ort.InferenceSession(
             str(onnx_path), sess_options=options, providers=["CPUExecutionProvider"]
         )
@@ -159,12 +164,17 @@ def export_onnx(model_name: str, onnx_path: Path) -> None:
 
 def quantized_path(onnx_path: Path) -> Path:
     """The 8-bit copy of an exported model, made on first use."""
-    quantized = onnx_path.with_name(onnx_path.stem + ".int8.onnx")
+    # Per-channel scales halve the score error of a single scale per tensor at
+    # the same speed (measured on a model of this shape); the file name changed
+    # with the method so an older per-tensor copy is never picked up.
+    quantized = onnx_path.with_name(onnx_path.stem + ".int8pc.onnx")
     if not quantized.exists():
         from onnxruntime.quantization import QuantType, quantize_dynamic
 
         partial = quantized.with_suffix(".partial")
-        quantize_dynamic(str(onnx_path), str(partial), weight_type=QuantType.QInt8)
+        quantize_dynamic(
+            str(onnx_path), str(partial), weight_type=QuantType.QInt8, per_channel=True
+        )
         partial.replace(quantized)
         logger.info("wrote 8-bit reranker %s", quantized)
     return quantized
@@ -175,22 +185,39 @@ def onnx_path_for(model_name: str) -> Path:
     return EXPORT_DIR / f"{model_name.replace('/', '__')}.onnx"
 
 
-@lru_cache(maxsize=1)
-def get_reranker() -> Scorer:
-    """Load the cross-encoder once per process, on the configured engine."""
-    backend = reranker_backend()
-    logger.info("loading reranker %s (%s)", RERANKER_MODEL, backend)
+def load_scorer(backend: str, *, threads: int = 0) -> Scorer:
+    """Load the reranker on one engine.
+
+    Args:
+        backend: One of ``BACKENDS``.
+        threads: CPU threads for inference; 0 keeps the library's default. On
+            a laptop with fast and slow cores the default (every core) can be
+            slower than the fast cores alone, because each step waits for the
+            slowest thread. For PyTorch this sets the process-wide thread count.
+    """
+    if backend not in BACKENDS:
+        raise ValueError(f"RERANKER_BACKEND must be one of {BACKENDS}, not {backend!r}")
+    logger.info("loading reranker %s (%s, threads=%s)", RERANKER_MODEL, backend, threads or "auto")
     if backend in ("onnx", "onnx-int8"):
         path = onnx_path_for(RERANKER_MODEL)
         if not path.exists():
             export_onnx(RERANKER_MODEL, path)
         if backend == "onnx-int8":
             path = quantized_path(path)
-        return OnnxCrossEncoder(RERANKER_MODEL, path)
+        return OnnxCrossEncoder(RERANKER_MODEL, path, threads=threads)
+    import torch
     from sentence_transformers import CrossEncoder
 
+    if threads > 0:
+        torch.set_num_threads(threads)
     model: Scorer = CrossEncoder(RERANKER_MODEL)
     return model
+
+
+@lru_cache(maxsize=1)
+def get_reranker() -> Scorer:
+    """Load the cross-encoder once per process, on the configured engine and threads."""
+    return load_scorer(reranker_backend(), threads=get_settings().reranker_threads)
 
 
 def rerank(query: str, passages: list[str], *, batch_size: int = BATCH_SIZE) -> list[float]:

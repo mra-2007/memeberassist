@@ -865,6 +865,12 @@ shape (12 layers, 768 wide), 20 candidates of 150-480 tokens. The real numbers c
   same weights (scores within 1e-7 of PyTorch; no speed gain on this box). `onnx-int8` is about
   2x faster here (2.3 s vs 4.9 s) but moves scores slightly, so keep it only if
   `manage.py eval-retrieval` still shows hit rate >= 20/21 and the threshold sweep >= 23/25.
+- **Laptop results 2026-12-12** (20 cores, PyTorch 14 threads): search step main ~11 s, this branch
+  ~9 s (default engine), ~4.5 s (per-tensor int8). eval-retrieval: default 20/21, per-tensor int8
+  19/21 (lost T31, a rank-5 hit). So int8 now uses per-channel scales (half the score error at the
+  same speed on a model of this shape), `RERANKER_THREADS` sets CPU threads, and
+  `manage.py rerank-bench` measures hit rate per engine and speed per thread count on the real
+  index (no LLM calls), then prints the fastest set-up that matches PyTorch's hit rate.
 - `manage.py latency` now waits for the warm search, empties the search cache before each
   question (so repeats don't flatter the numbers), and shows a separate Search column.
 - Unchanged: retrieval candidates (20), 512 tokens, prompts, guards, masking, LLM calls.

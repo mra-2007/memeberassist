@@ -100,6 +100,9 @@ class Settings(BaseSettings):
     #: keep it only if `manage.py eval-retrieval` still meets the targets). The
     #: one-time export is saved under data/cache/models/ (needs --extra rerank-onnx).
     reranker_backend: str = "torch"
+    #: CPU threads for the reranker; 0 = library default. `manage.py rerank-bench`
+    #: measures which count is fastest on this machine.
+    reranker_threads: int = 0
     #: Injection-classifier score at or above which a message is blocked when
     #: the planning model also flags it. Not yet calibrated on this corpus.
     injection_block_threshold: float = 0.98

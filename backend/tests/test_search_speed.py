@@ -169,7 +169,7 @@ class TestRerankerEngine:
         export_onnx(str(tmp_path), tmp_path / "model.onnx")
 
         quantized = quantized_path(tmp_path / "model.onnx")
-        assert quantized.name == "model.int8.onnx"
+        assert quantized.name == "model.int8pc.onnx"
         assert quantized_path(tmp_path / "model.onnx") == quantized  # reused, not rebuilt
         scores = OnnxCrossEncoder(str(tmp_path), quantized).predict([("knee mri", "plan")] * 3)
         assert ((scores >= 0) & (scores <= 1)).all()
