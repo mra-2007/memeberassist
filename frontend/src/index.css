@@ -2,6 +2,7 @@
 @import '@fontsource-variable/space-grotesk';
 @import '@fontsource-variable/manrope';
 @import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/fraunces';
 
 /* ---------------------------------------------------------------------------
    "Obsidian Jade" — the MemberAssist identity.
@@ -546,5 +547,402 @@ body {
   }
   .backdrop-aurora .pool {
     animation: none !important;
+  }
+}
+
+/* ===========================================================================
+   Two faces of one brand.
+   - Staff and developer screens (agent, admin, the Security view) keep the
+     dark "Obsidian Jade" console look defined above.
+   - Member and provider screens (login, chat) use `.theme-customer`: a light,
+     premium "Ivory & Evergreen" look. It re-maps the same colour tokens, so
+     every component re-themes without its own branches.
+   - `.theme-dev` restores the console look inside a customer page (the
+     Security view drawer).
+   =========================================================================== */
+.theme-customer {
+  color-scheme: light;
+  --surface: #ffffff;
+  --line: rgb(20 35 28 / 0.09);
+  --line-strong: rgb(20 35 28 / 0.14);
+
+  --color-white: #14231c;
+
+  --color-abyss-950: #f5f1e9;
+  --color-abyss-900: #faf7f1;
+  --color-abyss-850: #ffffff;
+  --color-abyss-800: #f2ede4;
+  --color-abyss-700: #e9e2d6;
+  --color-abyss-600: #ddd4c5;
+  --color-abyss-500: #cbc0ae;
+
+  --color-ink-50: #13221b;
+  --color-ink-100: #1d2c25;
+  --color-ink-200: #34443c;
+  --color-ink-300: #4f5e56;
+  --color-ink-400: #63706a;
+  --color-ink-500: #85908a;
+
+  --color-tide-100: #0a4a34;
+  --color-tide-200: #0b5a3f;
+  --color-tide-300: #0e6e4d;
+  --color-tide-400: #11845c;
+  --color-tide-500: #0e7451;
+  --color-tide-600: #0c6145;
+  --color-tide-700: #0f4d38;
+  --color-tide-900: #e2f1e8;
+
+  --color-kelp-300: #17704a;
+  --color-kelp-400: #2a9463;
+  --color-kelp-500: #2a9463;
+
+  --color-signal-200: #6f520f;
+  --color-signal-300: #7d5c12;
+  --color-signal-400: #b3862a;
+  --color-signal-500: #94701f;
+
+  --color-ember-300: #a63d25;
+  --color-ember-400: #c9532f;
+  --color-ember-500: #b9482c;
+
+  color: var(--color-ink-100);
+  background-color: #f5f1e9;
+}
+
+/* Overscroll and long mobile pages show the body, so it follows the theme too. */
+body:has(.theme-customer) {
+  background-color: #f5f1e9;
+}
+
+.theme-customer ::selection {
+  background: rgb(17 132 92 / 0.18);
+  color: #13221b;
+}
+
+.theme-customer .display {
+  font-family: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
+  font-variation-settings:
+    'SOFT' 40,
+    'opsz' 72;
+  letter-spacing: -0.015em;
+  font-weight: 560;
+}
+
+.theme-customer .panel {
+  background: #ffffff;
+  border-color: rgb(20 35 28 / 0.08);
+  box-shadow:
+    0 1px 2px rgb(20 35 28 / 0.04),
+    0 12px 32px -18px rgb(20 35 28 / 0.18);
+  backdrop-filter: none;
+}
+.theme-customer .spotlight::before {
+  background: radial-gradient(
+    380px circle at var(--mx) var(--my),
+    rgb(17 132 92 / 0.05),
+    transparent 50%
+  );
+}
+.theme-customer .spotlight::after {
+  display: none;
+}
+
+.theme-customer .btn-primary {
+  background: linear-gradient(180deg, #146a4c, #0f4d38);
+  color: #fbf8f2;
+  box-shadow:
+    0 0 0 1px rgb(15 77 56 / 0.9) inset,
+    0 1px 0 rgb(255 255 255 / 0.12) inset,
+    0 10px 22px -12px rgb(15 77 56 / 0.55);
+}
+.theme-customer .btn-primary:hover:not(:disabled) {
+  box-shadow:
+    0 0 0 1px rgb(15 77 56 / 1) inset,
+    0 1px 0 rgb(255 255 255 / 0.14) inset,
+    0 14px 28px -12px rgb(15 77 56 / 0.6);
+}
+.theme-customer .btn-primary::after {
+  background: linear-gradient(
+    110deg,
+    transparent 30%,
+    rgb(255 255 255 / 0.16) 50%,
+    transparent 70%
+  );
+}
+.theme-customer .btn-primary:disabled {
+  filter: none;
+  background: #d9d2c4;
+  color: #7c857f;
+  box-shadow: none;
+}
+
+.theme-customer .btn-ghost {
+  background: #ffffff;
+  border-color: rgb(20 35 28 / 0.12);
+  color: var(--color-ink-200);
+}
+.theme-customer .btn-ghost:hover:not(:disabled) {
+  background: #f3f8f5;
+  border-color: rgb(17 132 92 / 0.4);
+  color: #0e6e4d;
+}
+
+.theme-customer .field {
+  background: #ffffff;
+  border-color: rgb(20 35 28 / 0.14);
+  color: var(--color-ink-50);
+}
+.theme-customer .field:focus {
+  background: #ffffff;
+  border-color: #11845c;
+  box-shadow: 0 0 0 4px rgb(17 132 92 / 0.12);
+}
+
+.theme-customer .skeleton {
+  background: linear-gradient(90deg, #efe9de 0%, #f8f4ed 50%, #efe9de 100%);
+  background-size: 200% 100%;
+}
+
+.theme-customer .orbit-border::before {
+  display: none;
+}
+.theme-customer .orbit-border:focus-within {
+  border-color: #11845c !important;
+  box-shadow:
+    0 0 0 4px rgb(17 132 92 / 0.1),
+    0 16px 40px -24px rgb(20 35 28 / 0.35) !important;
+}
+
+.theme-customer :focus-visible {
+  outline-color: #11845c;
+}
+
+/* Customer backdrop: warm ivory light, no grid or grain. */
+.backdrop-ivory {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(900px 520px at 100% 0%, rgb(17 132 92 / 0.07), transparent 65%),
+    radial-gradient(800px 480px at 0% 100%, rgb(179 134 42 / 0.07), transparent 60%),
+    linear-gradient(180deg, #faf7f1 0%, #f5f1e9 100%);
+}
+
+/* The console look, restored inside a customer page. */
+.theme-dev {
+  color-scheme: dark;
+  --surface: #141415;
+  --line: rgb(235 225 205 / 0.1);
+  --line-strong: rgb(235 225 205 / 0.18);
+  --color-white: #fff;
+  --color-abyss-950: #0a0a0b;
+  --color-abyss-900: #0f0f10;
+  --color-abyss-850: #141415;
+  --color-abyss-800: #19191b;
+  --color-abyss-700: #212123;
+  --color-abyss-600: #2c2c2f;
+  --color-abyss-500: #3a3a3e;
+  --color-ink-50: #f7f5f0;
+  --color-ink-100: #ece9e2;
+  --color-ink-200: #d6d1c6;
+  --color-ink-300: #aba59a;
+  --color-ink-400: #948e83;
+  --color-ink-500: #706b62;
+  --color-tide-100: #d0f7e2;
+  --color-tide-200: #a4efc9;
+  --color-tide-300: #6be3a8;
+  --color-tide-400: #35d08a;
+  --color-tide-500: #17b072;
+  --color-tide-600: #108d5b;
+  --color-tide-700: #0b6a45;
+  --color-tide-900: #052e1e;
+  --color-kelp-300: #9be8c3;
+  --color-kelp-400: #5fd9a0;
+  --color-kelp-500: #2fb57c;
+  --color-signal-200: #f5e2b5;
+  --color-signal-300: #ecc874;
+  --color-signal-400: #e2ad4b;
+  --color-signal-500: #c48f22;
+  --color-ember-300: #ffb38f;
+  --color-ember-400: #f2804e;
+  --color-ember-500: #dc5f2a;
+  color: var(--color-ink-100);
+}
+.theme-dev .display {
+  font-family: var(--font-display);
+  font-variation-settings: normal;
+  letter-spacing: -0.025em;
+  font-weight: inherit;
+}
+
+/* ---------------------------------------------------------------------------
+   Customer details: small, slow, quiet motion. Every loop ends where it starts,
+   so the reduced-motion block above leaves each element at rest.
+   --------------------------------------------------------------------------- */
+
+/* Light slowly travels across gradient headline words. */
+.theme-customer .text-tideline {
+  background: linear-gradient(
+    100deg,
+    #0f4d38 0%,
+    #11845c 40%,
+    #c39a3c 50%,
+    #11845c 60%,
+    #0f4d38 100%
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: ink-sheen 7s ease-in-out infinite;
+}
+@keyframes ink-sheen {
+  0%,
+  100% {
+    background-position: 100% 0;
+  }
+  50% {
+    background-position: 0% 0;
+  }
+}
+
+/* Gold hairline that draws in from the centre. */
+.gold-rule {
+  display: block;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #c39a3c 20%,
+    #e3c27a 50%,
+    #c39a3c 80%,
+    transparent
+  );
+  transform-origin: center;
+}
+
+/* Card top edge: a thin evergreen-to-gold line that draws on arrival. */
+.theme-customer .card-hairline {
+  position: relative;
+}
+.theme-customer .card-hairline::after {
+  content: '';
+  display: block;
+  inset: auto;
+  opacity: 1;
+  padding: 0;
+  -webkit-mask: none;
+  mask: none;
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 2px;
+  border-radius: 0 0 999px 999px;
+  background: linear-gradient(90deg, transparent, #11845c 30%, #c39a3c 70%, transparent);
+  transform: scaleX(0);
+  animation: hairline-draw 1.2s 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes hairline-draw {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Interactive cards deepen their shadow and pick up an evergreen edge. */
+.theme-customer .panel.interactive {
+  transition:
+    box-shadow 0.35s ease,
+    border-color 0.35s ease;
+}
+.theme-customer .panel.interactive:hover {
+  border-color: rgb(17 132 92 / 0.28);
+  box-shadow:
+    0 1px 2px rgb(20 35 28 / 0.05),
+    0 22px 44px -22px rgb(15 77 56 / 0.35);
+}
+
+/* Soft breathing halo behind the welcome logo. */
+.halo-breathe {
+  animation: halo-breathe 5s ease-in-out infinite;
+}
+.halo-breathe-delayed {
+  animation: halo-breathe 5s 2.5s ease-in-out infinite;
+}
+@keyframes halo-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.45;
+  }
+}
+
+/* The welcome logo floats a few pixels. */
+.float-gentle {
+  animation: float-gentle 6s ease-in-out infinite;
+}
+@keyframes float-gentle {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+/* Arrow inside a button nudges forward on hover. */
+.btn-primary .nudge {
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.btn-primary:hover:not(:disabled) .nudge {
+  transform: translateX(3px);
+}
+
+/* Two slow-drifting pools of warm light on the ivory backdrop. */
+.backdrop-ivory::before,
+.backdrop-ivory::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(60px);
+}
+.backdrop-ivory::before {
+  width: 520px;
+  height: 520px;
+  top: -140px;
+  right: 8%;
+  background: rgb(17 132 92 / 0.08);
+  animation: pool-drift-a 26s ease-in-out infinite;
+}
+.backdrop-ivory::after {
+  width: 460px;
+  height: 460px;
+  bottom: -160px;
+  left: 6%;
+  background: rgb(195 154 60 / 0.1);
+  animation: pool-drift-b 32s ease-in-out infinite;
+}
+@keyframes pool-drift-a {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-90px, 70px);
+  }
+}
+@keyframes pool-drift-b {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(110px, -60px);
   }
 }

@@ -1,5 +1,9 @@
-/** Fixed ambient background shared by every screen. Purely decorative. */
-export default function Backdrop() {
+/** Fixed ambient background behind every screen. Purely decorative. */
+export default function Backdrop({ variant }: { variant: 'customer' | 'console' }) {
+  if (variant === 'customer') {
+    return <div className="backdrop-ivory" aria-hidden="true" />
+  }
+
   return (
     <div className="backdrop-aurora" aria-hidden="true">
       <div className="pool pool-a" />
