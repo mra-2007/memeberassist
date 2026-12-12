@@ -81,6 +81,7 @@ def warm_up_in_background() -> None:
     settings = get_settings()
 
     def work() -> None:
+        llm_router.warm_clients()
         if settings.warm_models:
             _load_retrieval_models()
             _warm_search_path()
