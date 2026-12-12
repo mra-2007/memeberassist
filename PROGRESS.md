@@ -1018,3 +1018,6 @@ existing hooks, requests and state logic.
   headless Chrome against a mocked API (login, member/provider chat, streaming, refills, providers,
   appeal letter, Security view, handoff, agent console, admin insights/models/audit, mobile with
   reduced motion). Laptop needs `npm install` in `frontend/` for the new packages.
+- Follow-up polish (Ali's picks): new "Guardian" logo (jade shield, lowercase m, gold dot) in the
+  header, login and favicon; calmer premium styling: sentence-case labels instead of monospace caps,
+  one jade accent, far fewer glows, softer backdrop and subtler motion.

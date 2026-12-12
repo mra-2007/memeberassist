@@ -272,11 +272,9 @@ export default function Agent({ user, signOut, error: authError }: AgentProps) {
             <div className="border-b border-white/[0.06] p-4">
               <div className="flex items-center justify-between">
                 <h3 className="display font-bold text-ink-50">Handoff queue</h3>
-                <span className="flex items-center gap-1.5 font-mono text-[0.62rem] text-kelp-300">
-                  <span
-                    className={`size-1.5 rounded-full bg-kelp-400 ${refreshing ? 'animate-ping' : 'animate-pulse'}`}
-                  />
-                  LIVE
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-kelp-300">
+                  <span className={`size-1.5 rounded-full bg-kelp-400 animate-pulse`} />
+                  Live
                 </span>
               </div>
 
@@ -344,11 +342,11 @@ export default function Agent({ user, signOut, error: authError }: AgentProps) {
                         {active && (
                           <motion.span
                             layoutId="agent-selected"
-                            className="absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-tide-300 shadow-[0_0_12px] shadow-tide-300"
+                            className="absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-tide-300"
                           />
                         )}
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-mono text-[0.68rem] text-ink-400">
+                          <span className="text-[0.72rem] font-medium text-ink-400">
                             Request #{handoff.id}
                           </span>
 
@@ -393,9 +391,7 @@ export default function Agent({ user, signOut, error: authError }: AgentProps) {
                 Auto-refresh every 10 seconds
               </p>
 
-              <p className="mt-1.5 font-mono text-[0.68rem]">
-                Last updated: {lastUpdated ?? 'Not yet'}
-              </p>
+              <p className="mt-1.5 text-[0.7rem]">Last updated: {lastUpdated ?? 'Not yet'}</p>
             </div>
           </motion.section>
 
@@ -545,9 +541,7 @@ export default function Agent({ user, signOut, error: authError }: AgentProps) {
                           </div>
 
                           {message.path && (
-                            <p className="mt-1 font-mono text-[0.65rem] text-ink-500">
-                              Path: {message.path}
-                            </p>
+                            <p className="mt-1 text-[0.68rem] text-ink-500">Path: {message.path}</p>
                           )}
                         </div>
                       </motion.article>

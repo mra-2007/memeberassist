@@ -112,11 +112,6 @@ export default function AuditPanel() {
                   data.chain.ok ? 'bg-kelp-500/15 text-kelp-300' : 'bg-ember-500/15 text-ember-300'
                 }`}
               >
-                <span
-                  className={`absolute inset-0 animate-pulse-ring rounded-2xl border ${
-                    data.chain.ok ? 'border-kelp-300/50' : 'border-ember-300/50'
-                  }`}
-                />
                 {data.chain.ok ? (
                   <ShieldCheck size={28} aria-hidden="true" />
                 ) : (
@@ -131,7 +126,7 @@ export default function AuditPanel() {
 
                 <p className="mt-1 text-sm text-ink-300">
                   Records checked:{' '}
-                  <CountUp value={data.chain.rows} className="font-mono text-ink-50" />
+                  <CountUp value={data.chain.rows} className="tabular-nums text-ink-50" />
                 </p>
               </div>
 
@@ -211,11 +206,7 @@ export default function AuditPanel() {
                   <tr>
                     {['ID', 'Event', 'Timestamp', 'User', 'Conversation', 'Hash', 'Details'].map(
                       (heading) => (
-                        <th
-                          key={heading}
-                          scope="col"
-                          className="eyebrow px-4 py-3 !text-[0.6rem] font-semibold"
-                        >
+                        <th key={heading} scope="col" className="eyebrow px-4 py-3 font-semibold">
                           {heading}
                         </th>
                       ),
@@ -282,7 +273,7 @@ export default function AuditPanel() {
               )}
             </div>
 
-            <div className="border-t border-white/[0.06] p-4 font-mono text-[0.68rem] text-ink-400">
+            <div className="border-t border-white/[0.06] p-4 text-xs text-ink-400">
               Showing {events.length} of {data.events.length} retrieved events.
             </div>
           </motion.div>

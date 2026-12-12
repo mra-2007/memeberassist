@@ -32,7 +32,7 @@ function urgency(days: number): number {
 export default function RefillCards({ refills }: Props) {
   return (
     <section className="mt-4 space-y-3">
-      <h3 className="eyebrow !text-[0.62rem]">Medication refill schedule</h3>
+      <h3 className="eyebrow">Medication refill schedule</h3>
 
       {refills.length === 0 && <p className="text-sm text-ink-400">No refill schedules found.</p>}
 
@@ -57,11 +57,11 @@ export default function RefillCards({ refills }: Props) {
               <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
                 <div>
                   <dt className="text-ink-400">Last filled</dt>
-                  <dd className="font-mono text-ink-100">{refill.last_fill}</dd>
+                  <dd className="tabular-nums text-ink-100">{refill.last_fill}</dd>
                 </div>
                 <div>
                   <dt className="text-ink-400">Next refill</dt>
-                  <dd className="font-mono text-ink-100">{refill.next_due}</dd>
+                  <dd className="tabular-nums text-ink-100">{refill.next_due}</dd>
                 </div>
               </dl>
 

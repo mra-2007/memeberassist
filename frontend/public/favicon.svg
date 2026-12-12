@@ -1,13 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="MemberAssist">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="MemberAssist">
   <title>MemberAssist</title>
   <defs>
-    <linearGradient id="s" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="g" x1="0.15" y1="0" x2="0.85" y2="1">
       <stop offset="0" stop-color="#6be3a8" />
-      <stop offset="0.55" stop-color="#17b072" />
-      <stop offset="1" stop-color="#0b6a45" />
+      <stop offset="1" stop-color="#0fa27a" />
     </linearGradient>
   </defs>
-  <rect x="1" y="1" width="38" height="38" rx="12" fill="#141415" />
-  <path d="M20 7.5 30.5 11v8.3c0 6.1-4.2 10.6-10.5 12.5-6.3-1.9-10.5-6.4-10.5-12.5V11L20 7.5Z" fill="url(#s)" />
-  <path d="M11.5 20.5h4.2l1.9-4.3 3.2 8.4 2.3-5.6h5.4" fill="none" stroke="#f7f5f0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M24 43C13.5 37.8 7 30.6 7 21V10.6L24 5l17 5.6V21c0 9.6-6.5 16.8-17 22Z" fill="url(#g)" />
+  <path d="M15.2 31.5V22.4a4.4 4.4 0 0 1 8.8 0v9.1M24 22.4a4.4 4.4 0 0 1 8.8 0v9.1" fill="none" stroke="#08291b" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="24" cy="13.4" r="2.8" fill="#e2ad4b" />
 </svg>

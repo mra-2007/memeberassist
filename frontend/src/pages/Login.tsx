@@ -94,10 +94,10 @@ function GatewayPipeline() {
   return (
     <div className="panel p-5">
       <div className="flex items-center justify-between">
-        <p className="eyebrow">SecureGateway · every message, every time</p>
-        <span className="flex items-center gap-1.5 font-mono text-[0.65rem] text-kelp-300">
+        <p className="eyebrow">Every message passes eight safety checks</p>
+        <span className="flex items-center gap-1.5 text-xs font-semibold text-kelp-300">
           <span className="size-1.5 animate-pulse rounded-full bg-kelp-400" />
-          LIVE
+          Live
         </span>
       </div>
 
@@ -116,7 +116,7 @@ function GatewayPipeline() {
               }`}
             >
               <span
-                className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md font-mono text-[0.6rem] font-bold transition-colors duration-500 ${
+                className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md text-[0.65rem] font-bold transition-colors duration-500 ${
                   lit
                     ? 'bg-tide-300 text-abyss-950'
                     : passed
@@ -278,7 +278,7 @@ export default function Login({ signIn, error }: LoginProps) {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label htmlFor="username" className="eyebrow mb-2 block !text-ink-300">
+              <label htmlFor="username" className="eyebrow mb-2 block !text-ink-200">
                 Username
               </label>
 
@@ -295,7 +295,7 @@ export default function Login({ signIn, error }: LoginProps) {
             </div>
 
             <div>
-              <label htmlFor="password" className="eyebrow mb-2 block !text-ink-300">
+              <label htmlFor="password" className="eyebrow mb-2 block !text-ink-200">
                 Password
               </label>
 
@@ -398,7 +398,7 @@ export default function Login({ signIn, error }: LoginProps) {
                       <span className="block truncate text-[0.8rem] font-semibold text-ink-100">
                         {account.display_name}
                       </span>
-                      <span className="block font-mono text-[0.62rem] uppercase tracking-wider text-ink-400">
+                      <span className="block text-[0.7rem] capitalize text-ink-400">
                         {account.role}
                       </span>
                     </span>

@@ -39,9 +39,9 @@ function CostTable({ rows, codeLabel }: { rows: CostRow[]; codeLabel: string }) 
     <table className="mt-4 w-full text-sm">
       <thead>
         <tr className="text-left">
-          <th className="eyebrow pb-2 !text-[0.6rem] font-semibold">{codeLabel}</th>
-          <th className="eyebrow pb-2 text-right !text-[0.6rem] font-semibold">Claims</th>
-          <th className="eyebrow pb-2 text-right !text-[0.6rem] font-semibold">Allowed cost</th>
+          <th className="eyebrow pb-2 font-semibold">{codeLabel}</th>
+          <th className="eyebrow pb-2 text-right font-semibold">Claims</th>
+          <th className="eyebrow pb-2 text-right font-semibold">Allowed cost</th>
         </tr>
       </thead>
       <tbody>
@@ -65,8 +65,8 @@ function CostTable({ rows, codeLabel }: { rows: CostRow[]; codeLabel: string }) 
                 />
               </div>
             </td>
-            <td className="py-2.5 text-right font-mono text-ink-300">{r.claims}</td>
-            <td className="py-2.5 text-right font-mono font-semibold text-ink-50">
+            <td className="py-2.5 text-right tabular-nums text-ink-300">{r.claims}</td>
+            <td className="py-2.5 text-right tabular-nums font-semibold text-ink-50">
               {formatMoney(r.allowed)}
             </td>
           </tr>
@@ -182,7 +182,7 @@ export default function ClaimsAnalyticsPanel() {
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
-                  <p className="eyebrow mt-3 !text-[0.58rem]">Claims per month</p>
+                  <p className="eyebrow mt-3">Claims per month</p>
                   <div className="mt-1 h-20">
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={data.claims.by_month} margin={{ top: 4, right: 5 }}>

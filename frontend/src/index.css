@@ -37,9 +37,9 @@
   --color-tide-700: #0b6a45;
   --color-tide-900: #052e1e;
 
-  --color-kelp-300: #c6e98a;
-  --color-kelp-400: #a8d94e;
-  --color-kelp-500: #86b82c;
+  --color-kelp-300: #9be8c3;
+  --color-kelp-400: #5fd9a0;
+  --color-kelp-500: #2fb57c;
 
   --color-signal-200: #f5e2b5;
   --color-signal-300: #ecc874;
@@ -197,7 +197,7 @@ body {
     pointer-events: none;
     background: radial-gradient(
       420px circle at var(--mx) var(--my),
-      rgb(53 208 138 / 0.1),
+      rgb(53 208 138 / 0.06),
       transparent 45%
     );
     opacity: 0;
@@ -216,7 +216,7 @@ body {
     pointer-events: none;
     background: radial-gradient(
       240px circle at var(--mx) var(--my),
-      rgb(107 227 168 / 0.55),
+      rgb(107 227 168 / 0.28),
       transparent 60%
     );
     -webkit-mask:
@@ -232,10 +232,10 @@ body {
   }
 
   .eyebrow {
-    font-family: var(--font-mono);
-    font-size: 0.68rem;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
+    font-family: var(--font-sans);
+    font-size: 0.76rem;
+    font-weight: 600;
+    letter-spacing: 0.005em;
     color: var(--color-ink-400);
   }
 
@@ -246,12 +246,12 @@ body {
 
   /* Signature gradient text: tide into kelp with a warm amber tail. */
   .text-tideline {
-    background: linear-gradient(100deg, #a4efc9 0%, #35d08a 38%, #a8d94e 70%, #ecc874 100%);
+    background: linear-gradient(100deg, #d0f7e2 0%, #6be3a8 45%, #35d08a 100%);
     background-size: 200% 100%;
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
-    animation: tideline-drift 9s ease-in-out infinite alternate;
+    animation: tideline-drift 14s ease-in-out infinite alternate;
   }
 
   .btn-primary {
@@ -262,12 +262,12 @@ body {
     gap: 0.5rem;
     overflow: hidden;
     border-radius: 0.9rem;
-    background: linear-gradient(135deg, #35d08a, #17b072 55%, #86b82c);
+    background: linear-gradient(180deg, #45d896, #17b072);
     color: #04200f;
     font-weight: 700;
     box-shadow:
-      0 0 0 1px rgb(107 227 168 / 0.4) inset,
-      0 10px 30px -10px rgb(23 176 114 / 0.7);
+      0 0 0 1px rgb(255 255 255 / 0.18) inset,
+      0 8px 20px -12px rgb(23 176 114 / 0.6);
     transition:
       transform 0.2s ease,
       box-shadow 0.25s ease,
@@ -280,7 +280,7 @@ body {
     background: linear-gradient(
       110deg,
       transparent 30%,
-      rgb(255 255 255 / 0.45) 50%,
+      rgb(255 255 255 / 0.3) 50%,
       transparent 70%
     );
     transform: translateX(-120%);
@@ -289,8 +289,8 @@ body {
   .btn-primary:hover:not(:disabled) {
     transform: translateY(-1px);
     box-shadow:
-      0 0 0 1px rgb(164 239 201 / 0.6) inset,
-      0 16px 40px -12px rgb(53 208 138 / 0.85);
+      0 0 0 1px rgb(255 255 255 / 0.25) inset,
+      0 12px 26px -12px rgb(53 208 138 / 0.6);
   }
   .btn-primary:hover:not(:disabled)::after {
     transform: translateX(120%);
@@ -351,9 +351,7 @@ body {
   .field:focus {
     border-color: rgb(107 227 168 / 0.7);
     background: rgb(10 10 11 / 0.8);
-    box-shadow:
-      0 0 0 4px rgb(53 208 138 / 0.12),
-      0 0 30px -6px rgb(53 208 138 / 0.45);
+    box-shadow: 0 0 0 4px rgb(53 208 138 / 0.1);
   }
 
   .chip {
@@ -398,8 +396,8 @@ body {
     background: conic-gradient(
       from var(--orbit-angle, 0deg),
       transparent 0deg,
-      rgb(53 208 138 / 0.9) 60deg,
-      rgb(226 173 75 / 0.7) 110deg,
+      rgb(53 208 138 / 0.75) 60deg,
+      rgb(107 227 168 / 0.4) 110deg,
       transparent 170deg,
       transparent 360deg
     );
@@ -449,7 +447,7 @@ body {
   position: absolute;
   border-radius: 999px;
   filter: blur(80px);
-  opacity: 0.55;
+  opacity: 0.4;
   will-change: transform;
 }
 .backdrop-aurora .pool-a {
@@ -465,7 +463,7 @@ body {
   height: 38vw;
   right: -10vw;
   top: 20vh;
-  background: radial-gradient(circle, rgb(226 173 75 / 0.2), transparent 65%);
+  background: radial-gradient(circle, rgb(15 162 122 / 0.22), transparent 65%);
   animation: drift-b 32s ease-in-out infinite alternate;
 }
 .backdrop-aurora .pool-c {
@@ -473,15 +471,15 @@ body {
   height: 30vw;
   left: 30vw;
   bottom: -16vw;
-  background: radial-gradient(circle, rgb(226 173 75 / 0.18), transparent 65%);
+  background: radial-gradient(circle, rgb(226 173 75 / 0.08), transparent 65%);
   animation: drift-c 38s ease-in-out infinite alternate;
 }
 .backdrop-aurora .grid {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgb(235 225 205 / 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(235 225 205 / 0.05) 1px, transparent 1px);
+    linear-gradient(rgb(235 225 205 / 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(235 225 205 / 0.025) 1px, transparent 1px);
   background-size: 56px 56px;
   mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, #000 30%, transparent 85%);
 }

@@ -59,9 +59,7 @@ export default function InsightsPanel() {
         description="Live usage, security and claims analytics."
       >
         <div className="flex items-center gap-3">
-          {updatedAt && (
-            <p className="font-mono text-[0.68rem] text-ink-500">Last updated: {updatedAt}</p>
-          )}
+          {updatedAt && <p className="text-xs text-ink-500">Last updated: {updatedAt}</p>}
           <button
             type="button"
             disabled={loading}

@@ -29,7 +29,6 @@ function StatusBadge({ status }: { status: string }) {
       }`}
     >
       <span className="relative flex size-1.5" aria-hidden="true">
-        {positive && <span className="absolute inset-0 animate-ping rounded-full bg-kelp-400/80" />}
         <span
           className={`relative size-1.5 rounded-full ${
             positive ? 'bg-kelp-400' : negative ? 'bg-ember-400' : 'bg-signal-400'
@@ -198,7 +197,9 @@ export default function ModelsPanel() {
                             : 'border-white/[0.07] bg-white/[0.03] text-ink-200'
                         }`}
                       >
-                        <span className="font-mono text-[0.65rem] text-ink-400">{index + 1}.</span>
+                        <span className="tabular-nums text-[0.65rem] text-ink-400">
+                          {index + 1}.
+                        </span>
                         {name}
                       </motion.span>
                       {index < chain.order.length - 1 && (
@@ -222,7 +223,7 @@ export default function ModelsPanel() {
               <motion.article
                 key={provider.name}
                 {...rise(index)}
-                whileHover={{ y: -3 }}
+                whileHover={{ y: -2 }}
                 onPointerMove={trackSpotlight}
                 className={card}
               >
@@ -254,20 +255,20 @@ export default function ModelsPanel() {
 
                 <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
                   <div className="col-span-2">
-                    <dt className="eyebrow !text-[0.58rem]">Model</dt>
+                    <dt className="eyebrow">Model</dt>
                     <dd className="mt-1 break-all font-mono text-[0.78rem] text-ink-100">
                       {provider.model ?? 'Not available'}
                     </dd>
                   </div>
 
                   <div>
-                    <dt className="eyebrow !text-[0.58rem]">Execution</dt>
+                    <dt className="eyebrow">Execution</dt>
                     <dd className="mt-1 capitalize text-ink-200">{provider.runs}</dd>
                   </div>
 
                   <div>
-                    <dt className="eyebrow !text-[0.58rem]">Last latency</dt>
-                    <dd className="mt-1 font-mono text-ink-100">
+                    <dt className="eyebrow">Last latency</dt>
+                    <dd className="mt-1 tabular-nums text-ink-100">
                       {formatLatency(provider.last_ms)}
                     </dd>
                   </div>
@@ -289,7 +290,7 @@ export default function ModelsPanel() {
               <motion.article
                 key={`${model.name}-${index}`}
                 {...rise(index)}
-                whileHover={{ y: -3 }}
+                whileHover={{ y: -2 }}
                 onPointerMove={trackSpotlight}
                 className={card}
               >
@@ -307,7 +308,7 @@ export default function ModelsPanel() {
                 <p className="mt-1.5 text-sm text-ink-300">{model.job ?? 'Local AI processing'}</p>
 
                 {model.load_ms !== undefined && (
-                  <p className="mt-2 font-mono text-xs text-ink-400">
+                  <p className="mt-2 tabular-nums text-xs text-ink-400">
                     Load time: {formatLatency(model.load_ms)}
                   </p>
                 )}

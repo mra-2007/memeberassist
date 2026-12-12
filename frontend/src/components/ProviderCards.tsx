@@ -17,7 +17,7 @@ interface Props {
 export default function ProviderCards({ providers }: Props) {
   return (
     <section className="mt-4 space-y-3">
-      <h3 className="eyebrow !text-[0.62rem]">Matching providers</h3>
+      <h3 className="eyebrow">Matching providers</h3>
 
       <p className="rounded-xl border border-signal-400/25 bg-signal-400/[0.08] p-3 text-xs leading-relaxed text-signal-200">
         Provider details are sourced from the CMS NPI Registry. Network membership is simulated.
@@ -35,7 +35,7 @@ export default function ProviderCards({ providers }: Props) {
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 + index * 0.07, duration: 0.45 }}
-            whileHover={{ y: -3 }}
+            whileHover={{ y: -2 }}
             onPointerMove={trackSpotlight}
             className="panel spotlight p-4"
           >
@@ -54,7 +54,7 @@ export default function ProviderCards({ providers }: Props) {
               Location: {provider.city}
             </p>
 
-            <p className="mt-1 flex items-center gap-1.5 font-mono text-xs text-ink-300">
+            <p className="mt-1 flex items-center gap-1.5 tabular-nums text-xs text-ink-300">
               <Phone size={13} aria-hidden="true" className="text-ink-400" />
               Phone: {provider.phone || 'Not available'}
             </p>

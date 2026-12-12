@@ -28,7 +28,7 @@ export default function SourceCitation({ source }: { source: ChatSource }) {
         {source.label}: {source.title}
         {source.section && <span className="block text-[11px] text-ink-400">{source.section}</span>}
         {source.page !== null && (
-          <span className="font-mono text-[10px] text-ink-400">
+          <span className="tabular-nums text-[10px] text-ink-400">
             {' · Page '}
             {source.page}
           </span>

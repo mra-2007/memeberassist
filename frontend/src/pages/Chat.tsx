@@ -118,7 +118,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
             <span
               aria-hidden="true"
               className={`size-1.5 rounded-full transition-colors ${
-                chat.latestResponse ? 'bg-kelp-400 shadow-[0_0_8px] shadow-kelp-400' : 'bg-ink-500'
+                chat.latestResponse ? 'bg-kelp-400' : 'bg-ink-500'
               }`}
             />
           </button>
@@ -193,7 +193,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
 
             {user.member_id && (
               <div className="mt-3 rounded-lg border border-white/[0.06] bg-abyss-950/50 px-2.5 py-2">
-                <p className="text-[0.62rem] uppercase tracking-wider text-ink-500">Member ID</p>
+                <p className="text-[0.7rem] text-ink-400">Member ID</p>
                 <p className="font-mono text-xs text-ink-100">{user.member_id}</p>
               </div>
             )}
@@ -254,13 +254,10 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                     >
                       <span className="absolute inset-0 animate-spin-slow rounded-full border border-dashed border-tide-300/25" />
                       <span className="absolute inset-3 rounded-full border border-tide-300/15" />
-                      <span className="absolute inset-0 animate-pulse-ring rounded-full border border-tide-300/40" />
                       <span className="absolute inset-0 animate-spin-slow">
-                        <span className="absolute -top-1 left-1/2 size-2 -translate-x-1/2 rounded-full bg-signal-300 shadow-[0_0_12px] shadow-signal-300" />
+                        <span className="absolute -top-1 left-1/2 size-2 -translate-x-1/2 rounded-full bg-tide-300" />
                       </span>
-                      <span className="animate-float">
-                        <LogoMark size={56} />
-                      </span>
+                      <LogoMark size={56} />
                     </motion.div>
 
                     <motion.p
@@ -312,7 +309,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                             initial={{ opacity: 0, y: 18 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: 0.38 + index * 0.07, duration: 0.6, ease }}
-                            whileHover={{ y: -3 }}
+                            whileHover={{ y: -2 }}
                             whileTap={{ scale: 0.98 }}
                             className="panel spotlight group flex items-center gap-3.5 p-4 text-left text-sm text-ink-200 disabled:opacity-50"
                           >
@@ -357,14 +354,14 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                       <div
                         className={`min-w-0 max-w-[85%] ${mine ? 'flex flex-col items-end' : ''}`}
                       >
-                        <p className={`eyebrow mb-1.5 !text-[0.6rem] ${mine ? 'text-right' : ''}`}>
+                        <p className={`eyebrow mb-1.5 ${mine ? 'text-right' : ''}`}>
                           {mine ? 'You' : 'MemberAssist'}
                         </p>
 
                         <div
                           className={`whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-[0.92rem] leading-relaxed ${
                             mine
-                              ? 'rounded-tr-md border border-tide-300/25 bg-gradient-to-br from-tide-700 to-[#08462e] text-ink-50 shadow-[0_12px_30px_-14px] shadow-tide-500/60'
+                              ? 'rounded-tr-md border border-tide-300/25 bg-gradient-to-br from-tide-700 to-[#08462e] text-ink-50'
                               : `rounded-tl-md border bg-abyss-850/80 text-ink-100 backdrop-blur-md ${
                                   message.failed ? 'border-ember-400/30' : 'border-white/[0.07]'
                                 }`
@@ -376,7 +373,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                               {streaming && (
                                 <span
                                   aria-hidden="true"
-                                  className="ml-0.5 inline-block h-[1.05em] w-[7px] translate-y-[0.18em] animate-caret rounded-[2px] bg-tide-300 shadow-[0_0_10px] shadow-tide-300"
+                                  className="ml-0.5 inline-block h-[1.05em] w-[7px] translate-y-[0.18em] animate-caret rounded-[2px] bg-tide-300"
                                 />
                               )}
                             </>
@@ -399,7 +396,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                             transition={{ delay: 0.15, duration: 0.4 }}
                             className="mt-3"
                           >
-                            <p className="eyebrow mb-2 !text-[0.6rem]">Sources</p>
+                            <p className="eyebrow mb-2">Sources</p>
 
                             <div className="flex flex-wrap gap-2">
                               {message.response.sources.map((source, index) => (
@@ -503,7 +500,6 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                     className="mt-6 flex items-start gap-3 rounded-2xl border border-kelp-400/30 bg-gradient-to-r from-kelp-500/15 to-kelp-500/[0.03] p-4 text-sm text-kelp-300"
                   >
                     <span className="relative mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-kelp-400/20">
-                      <span className="absolute inset-0 animate-pulse-ring rounded-full border border-kelp-300/60" />
                       <Headphones size={16} aria-hidden="true" />
                     </span>
                     <div>
@@ -511,7 +507,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                         {chat.handoffNotice ||
                           'Your conversation has been referred to a human agent.'}
                       </p>
-                      <p className="mt-1 font-mono text-xs">Reference: #{chat.handoffId}</p>
+                      <p className="mt-1 text-xs">Reference: #{chat.handoffId}</p>
                     </div>
                   </motion.div>
                 )}

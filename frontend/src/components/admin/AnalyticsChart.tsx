@@ -56,7 +56,7 @@ export default function AnalyticsChart({
             {variant === 'donut' && (
               <div className="pointer-events-none absolute inset-x-0 top-[38%] -translate-y-1/2 text-center">
                 <p className="display text-2xl font-bold text-ink-50">{total.toLocaleString()}</p>
-                <p className="eyebrow !text-[0.58rem]">Total</p>
+                <p className="eyebrow">Total</p>
               </div>
             )}
             <ResponsiveContainer width="100%" height="100%">
@@ -149,7 +149,7 @@ export default function AnalyticsChart({
                 <div key={item.name} className="flex justify-between gap-4 text-sm">
                   <dt className="capitalize text-ink-300">{item.name}</dt>
 
-                  <dd className="font-mono font-semibold text-ink-50">{item.value}</dd>
+                  <dd className="tabular-nums font-semibold text-ink-50">{item.value}</dd>
                 </div>
               ))}
             </dl>

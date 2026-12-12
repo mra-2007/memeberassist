@@ -136,17 +136,14 @@ export default function SecurityPanel({ response }: SecurityPanelProps) {
       <div className="sticky top-0 z-10 border-b border-white/[0.06] bg-abyss-900/90 p-4 backdrop-blur-xl">
         <div className="flex items-center gap-2.5">
           <span className="relative flex size-8 items-center justify-center rounded-lg bg-tide-400/10 text-tide-300">
-            {hasTrace && (
-              <span className="absolute inset-0 animate-pulse-ring rounded-lg border border-tide-300/50" />
-            )}
             <ShieldCheck size={17} aria-hidden="true" />
           </span>
           <div>
             <h2 className="display text-[0.95rem] font-bold text-ink-50">
               Security & Transparency
             </h2>
-            <p className="eyebrow !text-[0.58rem]">
-              {hasTrace ? 'Pipeline trace · latest answer' : 'Awaiting a trace'}
+            <p className="eyebrow">
+              {hasTrace ? 'How your latest answer was protected' : 'Waiting for your first answer'}
             </p>
           </div>
         </div>
@@ -240,7 +237,7 @@ export default function SecurityPanel({ response }: SecurityPanelProps) {
               <Code>{display(trace.plan)}</Code>
             </details>
 
-            <p className="eyebrow mt-3 !text-[0.6rem]">Tools ({tools.length})</p>
+            <p className="eyebrow mt-3">Tools ({tools.length})</p>
 
             {tools.map((item: unknown, index: number) => {
               const tool = asRecord(item)
@@ -257,7 +254,7 @@ export default function SecurityPanel({ response }: SecurityPanelProps) {
               )
             })}
 
-            <p className="eyebrow mt-3 !text-[0.6rem]">AI models ({models.length})</p>
+            <p className="eyebrow mt-3">AI models ({models.length})</p>
 
             {models.map((item: unknown, index: number) => {
               const model = asRecord(item)
@@ -306,7 +303,7 @@ export default function SecurityPanel({ response }: SecurityPanelProps) {
                 <div key={name} className="text-[0.7rem]">
                   <div className="flex justify-between gap-2">
                     <span className="text-ink-400">{`${name.replaceAll('_', ' ')} (ms)`}</span>
-                    <span className="font-mono text-ink-100">{time}</span>
+                    <span className="tabular-nums text-ink-100">{time}</span>
                   </div>
                   <div className="mt-1 h-1 overflow-hidden rounded-full bg-white/[0.05]">
                     <motion.div

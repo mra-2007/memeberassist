@@ -65,7 +65,7 @@ export default function Admin({ user, signOut, error }: AdminProps) {
               {tab === id && (
                 <motion.span
                   layoutId="admin-tab"
-                  className="absolute inset-0 rounded-xl border border-tide-300/35 bg-tide-400/10 shadow-[0_0_24px_-8px_rgba(53,208,138,0.6)]"
+                  className="absolute inset-0 rounded-xl border border-tide-300/35 bg-tide-400/10"
                   transition={{ type: 'spring', stiffness: 380, damping: 32 }}
                 />
               )}

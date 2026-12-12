@@ -69,7 +69,7 @@ export function MetricTile({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-30px' }}
       transition={{ delay: index * 0.07, duration: 0.6, ease }}
-      whileHover={{ y: -3 }}
+      whileHover={{ y: -2 }}
       onPointerMove={trackSpotlight}
       className="panel spotlight overflow-hidden p-5"
     >
