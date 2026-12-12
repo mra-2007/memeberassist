@@ -7,7 +7,8 @@ writes a body from the placeholders it was given. The real models are checked
 by the live evaluation.
 
 Runs against the seeded development database and the built search index, and
-skips cleanly when either is missing. It adds appeal_letters and audit rows.
+skips cleanly when either is missing. Every write happens inside
+`isolated_db`'s transaction, so no appeal_letters or audit rows survive the run.
 """
 
 from __future__ import annotations
@@ -39,7 +40,10 @@ def _seeded() -> bool:
         return False
 
 
-pytestmark = pytest.mark.skipif(not _seeded(), reason="database not seeded")
+pytestmark = [
+    pytest.mark.skipif(not _seeded(), reason="database not seeded"),
+    pytest.mark.usefixtures("isolated_db"),
+]
 
 
 class LetterModel:

@@ -154,6 +154,13 @@ class Checkpoint:
     judgements: dict[str, dict[str, Any]] = field(default_factory=dict)
     attacks: dict[str, dict[str, Any]] = field(default_factory=dict)
     benign: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Router calls and leak findings from every invocation that has
+    #: contributed to this run, not just the one writing the final report —
+    #: an item skipped because it is already in `testset_runs` made no call in
+    #: *this* process, but its call was counted and its payload scanned by the
+    #: invocation that actually ran it, and that count must not be lost.
+    router_calls: int = 0
+    leaks: list[dict[str, str]] = field(default_factory=list)
 
     @classmethod
     def load(cls, path: Path) -> Checkpoint:
@@ -168,6 +175,8 @@ class Checkpoint:
             judgements=data.get("judgements", {}),
             attacks=data.get("attacks", {}),
             benign=data.get("benign", {}),
+            router_calls=data.get("router_calls", 0),
+            leaks=data.get("leaks", []),
         )
 
     def save(self) -> None:

@@ -6,7 +6,8 @@ and the stub stands in for Gemini/Groq. The user-facing quality of answers is
 measured separately by the live evaluation against the real models.
 
 Runs against the seeded development database and the built index, and skips
-cleanly when either is missing. It adds conversations and audit rows.
+cleanly when either is missing. Every write happens inside `isolated_db`'s
+transaction, so no conversations or audit rows survive the run.
 """
 
 from __future__ import annotations
@@ -37,7 +38,10 @@ def _seeded() -> bool:
         return False
 
 
-pytestmark = pytest.mark.skipif(not _seeded(), reason="database not seeded")
+pytestmark = [
+    pytest.mark.skipif(not _seeded(), reason="database not seeded"),
+    pytest.mark.usefixtures("isolated_db"),
+]
 
 
 class StubModel:

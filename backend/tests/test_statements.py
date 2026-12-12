@@ -10,7 +10,9 @@ and RapidOCR), the instruction filter and masking. The second group runs
 against the seeded database: upload through the API, then ask in chat. The
 language model is stubbed there for plumbing only (rule 2.1.7): the stub
 records exactly what a model would receive. The real explanation is checked by
-the live evaluation.
+the live evaluation. Every write in that second group happens inside
+`isolated_db`'s transaction, so no uploads, conversations or messages survive
+the run.
 """
 
 from __future__ import annotations
@@ -226,6 +228,7 @@ def _seeded() -> bool:
 
 
 seeded = pytest.mark.skipif(not _seeded(), reason="database not seeded")
+isolated = pytest.mark.usefixtures("isolated_db")
 
 
 class StatementModel:
@@ -305,6 +308,7 @@ def _done(text: str) -> dict[str, Any]:
 
 
 @seeded
+@isolated
 def test_upload_then_chat_explains_each_statement_without_raw_data(model: StatementModel) -> None:
     with session_scope() as db:
         specs = specs_from_db(db)
@@ -340,6 +344,8 @@ def test_upload_then_chat_explains_each_statement_without_raw_data(model: Statem
         )
         assert chat.status_code == 200
         done = _done(chat.text)
+        print("DEBUG CHAT TEXT:", chat.text)
+        print("DEBUG DONE:", done)
         assert done["path"] == "answered", done
         assert hero.first_name in done["reply"]  # unmasked for the member only
         sent = "\n".join(model.prompts[before:])
@@ -350,6 +356,7 @@ def test_upload_then_chat_explains_each_statement_without_raw_data(model: Statem
 
 
 @seeded
+@isolated
 def test_statements_are_private_to_their_owner(model: StatementModel) -> None:
     owner = _login("M10234")
     with session_scope() as db:
@@ -374,6 +381,7 @@ def test_statements_are_private_to_their_owner(model: StatementModel) -> None:
 
 
 @seeded
+@isolated
 def test_providers_cannot_upload_and_bad_files_are_refused(model: StatementModel) -> None:
     provider = _login("provider")
     assert _upload(provider, "x.pdf", render(SPECS[0])).status_code == 403
