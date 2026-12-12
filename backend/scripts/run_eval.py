@@ -61,7 +61,7 @@ from typing import Any
 
 from rich.table import Table
 
-from app.config import DOCS_DIR, get_settings
+from app.config import DATA_DIR, DOCS_DIR, get_settings
 from app.gateway import llm_router
 from app.gateway.masking import mask_text
 from app.gateway.vault import Vault, vault_store
@@ -1083,6 +1083,20 @@ def member_secrets() -> dict[str, str]:
         }
 
 
+def missing_index_files() -> list[str]:
+    """Index files the question set needs that are not on this machine.
+
+    ``data/index`` is git-ignored, so every checkout builds its own. Without it
+    retrieval silently scores 0% and every document answer is "not found",
+    which looks like a model failure rather than a missing build step.
+    """
+    # Same paths as app.rag.index_store, named here so this check runs even
+    # when the rag extra (chromadb) is not installed.
+    index_dir = DATA_DIR / "index"
+    wanted = (index_dir / "bm25.pkl", index_dir / "index_manifest.json", index_dir / "chroma")
+    return [str(path) for path in wanted if not path.exists()]
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the requested suites, print the metrics and save the report."""
     parser = argparse.ArgumentParser(description="Live evaluation against the real models.")
@@ -1110,6 +1124,17 @@ def main(argv: list[str] | None = None) -> int:
     if unknown:
         console.print(f"[red]Unknown suite(s): {', '.join(sorted(unknown))}[/red]")
         return 2
+
+    if "testset" in wanted:
+        missing = missing_index_files()
+        if missing:
+            console.print("[red]The search index is not built on this machine.[/red]")
+            for path in missing:
+                console.print(f"  missing: {path}")
+            console.print("Run these, then run eval again:")
+            console.print("  uv run python manage.py fetch-kb")
+            console.print("  uv run python manage.py build-index")
+            return 2
 
     def trim(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return items[: args.limit] if args.limit else items

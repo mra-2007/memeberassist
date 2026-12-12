@@ -32,6 +32,19 @@ uv run python manage.py download-models
 - [ ] Gemini and Groq both say ok
 - [ ] Every local model loads (Whisper too, if PR #14 is merged)
 
+## B2. Build the search index (every new folder or worktree)
+
+`data/` is not in git, so each folder needs its own index. Skip `fetch-kb` only if
+`data/kb/files` already exists.
+
+```
+uv run python manage.py fetch-kb
+uv run python manage.py build-index
+uv run python manage.py eval-retrieval
+```
+
+- [ ] `eval-retrieval` shows about 19/21 hits. If it shows 0, the index is missing.
+
 ## C. Start the app (three windows)
 
 Window 1:

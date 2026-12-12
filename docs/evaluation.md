@@ -34,7 +34,16 @@ denominator (still 21), but they do join the "I don't know" threshold sweep as a
 
 ### How to run the Phase 18 regression
 
-Windows (cmd or PowerShell), from the repo root, one command per line:
+Windows (cmd or PowerShell), from the repo root, one command per line.
+First make sure this folder has its own search index (`data/` is not in git, so a new folder or
+worktree has none; `manage.py eval` stops and says so if it is missing):
+
+```
+uv run python manage.py fetch-kb
+uv run python manage.py build-index
+```
+
+Then:
 
 ```
 uv run python manage.py test
