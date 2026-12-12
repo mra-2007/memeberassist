@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { HeartPulse, LogOut, LayoutDashboard, BrainCircuit, ShieldCheck } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { LayoutDashboard, BrainCircuit, ShieldCheck } from 'lucide-react'
+import AppHeader from '../components/ui/AppHeader'
 import type { User } from '../types/auth'
 import InsightsPanel from '../components/admin/InsightsPanel'
 import SentimentPanel from '../components/admin/SentimentPanel'
@@ -37,82 +39,78 @@ export default function Admin({ user, signOut, error }: AdminProps) {
   const [tab, setTab] = useState<AdminTab>('insights')
 
   return (
-    <main className="min-h-dvh bg-slate-50">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 lg:px-8">
-        <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-teal-700 p-3 text-white">
-            <HeartPulse size={24} />
-          </div>
-
-          <div>
-            <h1 className="text-lg font-bold text-slate-900">MemberAssist</h1>
-
-            <p className="text-xs text-slate-500">Administration Console</p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
-            Synthetic Data Demo
-          </span>
-
-          <span className="text-sm text-slate-600">{user.display_name}</span>
-
-          <button
-            type="button"
-            onClick={() => void signOut().catch(() => undefined)}
-            className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm hover:bg-slate-100"
-          >
-            <LogOut size={16} />
-            Sign out
-          </button>
-        </div>
-      </header>
+    <main className="min-h-dvh">
+      <AppHeader
+        subtitle="Administration console"
+        displayName={user.display_name}
+        role={user.role}
+        onSignOut={() => void signOut().catch(() => undefined)}
+      />
 
       <nav
         aria-label="Administration sections"
-        className="border-b border-slate-200 bg-white px-4 lg:px-8"
+        className="sticky top-0 z-20 border-b border-white/[0.06] bg-abyss-900/70 px-4 backdrop-blur-xl lg:px-8"
       >
-        <div className="mx-auto flex max-w-[1600px] gap-2 overflow-x-auto">
+        <div className="mx-auto flex max-w-[1600px] gap-1 overflow-x-auto py-2">
           {TABS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
               aria-pressed={tab === id}
               onClick={() => setTab(id)}
-              className={`flex shrink-0 items-center gap-2 border-b-2 px-4 py-4 text-sm font-semibold ${
-                tab === id
-                  ? 'border-teal-700 text-teal-800'
-                  : 'border-transparent text-slate-500 hover:text-teal-700'
+              className={`relative flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+                tab === id ? 'text-tide-100' : 'text-ink-400 hover:text-ink-100'
               }`}
             >
-              <Icon size={18} />
-              {label}
+              {tab === id && (
+                <motion.span
+                  layoutId="admin-tab"
+                  className="absolute inset-0 rounded-xl border border-tide-300/35 bg-tide-400/10"
+                  transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                />
+              )}
+              <Icon size={17} className="relative" aria-hidden="true" />
+              <span className="relative">{label}</span>
             </button>
           ))}
         </div>
       </nav>
 
-      <div className="mx-auto max-w-[1600px] p-4 lg:p-8">
+      <div className="relative z-10 mx-auto max-w-[1600px] p-4 lg:p-8">
         {error && (
-          <div role="alert" className="mb-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+          <div
+            role="alert"
+            className="mb-5 rounded-xl border border-ember-400/30 bg-ember-500/10 p-4 text-sm text-ember-300"
+          >
             {error}
           </div>
         )}
 
-        {tab === 'insights' && (
-          <div className="space-y-6">
-            <InsightsPanel />
-            <ClaimsAnalyticsPanel />
-            <SentimentPanel />
-          </div>
-        )}
-        {tab === 'models' && <ModelsPanel />}
-        {tab === 'audit' && <AuditPanel />}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={tab}
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {tab === 'insights' && (
+              <div className="space-y-12">
+                <InsightsPanel />
+                <ClaimsAnalyticsPanel />
+                <SentimentPanel />
+              </div>
+            )}
+            {tab === 'models' && <ModelsPanel />}
+            {tab === 'audit' && <AuditPanel />}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
-      <footer className="border-t border-slate-200 p-5 text-center text-xs text-slate-500">
-        MemberAssist · Synthetic Data Demonstration · Administrator access
+      <footer className="relative z-10 border-t border-white/[0.06] p-5 text-center">
+        <p className="eyebrow">
+          MemberAssist · Synthetic Data Demonstration · Administrator access
+        </p>
       </footer>
     </main>
   )

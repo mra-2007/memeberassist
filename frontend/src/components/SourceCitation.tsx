@@ -22,15 +22,13 @@ export default function SourceCitation({ source }: { source: ChatSource }) {
 
   const content = (
     <>
-      <FileText size={15} className="shrink-0" />
+      <FileText size={14} className="shrink-0 text-tide-300" aria-hidden="true" />
 
       <span className="min-w-0 break-words">
         {source.label}: {source.title}
-        {source.section && (
-          <span className="block text-[11px] text-teal-700">{source.section}</span>
-        )}
+        {source.section && <span className="block text-[11px] text-ink-400">{source.section}</span>}
         {source.page !== null && (
-          <span className="text-[11px]">
+          <span className="tabular-nums text-[10px] text-ink-400">
             {' · Page '}
             {source.page}
           </span>
@@ -40,7 +38,7 @@ export default function SourceCitation({ source }: { source: ChatSource }) {
   )
 
   const style =
-    'inline-flex max-w-full items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-800'
+    'inline-flex max-w-full items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-xs text-ink-200'
 
   if (!url) {
     return <span className={style}>{content}</span>
@@ -53,10 +51,14 @@ export default function SourceCitation({ source }: { source: ChatSource }) {
       rel="noopener noreferrer"
       referrerPolicy="no-referrer"
       aria-label={`Open source: ${source.title} in a new tab`}
-      className={`${style} transition hover:border-teal-500 hover:bg-teal-100`}
+      className={`${style} group transition hover:-translate-y-0.5 hover:border-tide-300/45 hover:bg-tide-400/10 hover:text-tide-100`}
     >
       {content}
-      <ExternalLink size={13} className="shrink-0" />
+      <ExternalLink
+        size={12}
+        aria-hidden="true"
+        className="shrink-0 text-ink-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-tide-300"
+      />
     </a>
   )
 }

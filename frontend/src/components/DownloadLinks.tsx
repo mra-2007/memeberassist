@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { Check, Copy, Download, FileText } from 'lucide-react'
 import type { DoneEvent } from '../types/chat'
 
@@ -63,7 +64,7 @@ export default function DownloadLinks({ response }: { response: DoneEvent | unde
           <button
             type="button"
             onClick={() => void showLetter()}
-            className="flex items-center gap-1.5 rounded-lg border border-teal-600 bg-teal-600 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-700"
+            className="btn-primary px-3.5 py-2 text-xs"
           >
             <FileText size={15} aria-hidden="true" />
             Show the full letter
@@ -74,44 +75,55 @@ export default function DownloadLinks({ response }: { response: DoneEvent | unde
             key={item.url}
             href={item.url}
             download
-            className="flex items-center gap-1.5 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-semibold text-teal-700 hover:bg-teal-50"
+            className="btn-ghost group px-3.5 py-2 text-xs"
           >
-            <Download size={15} aria-hidden="true" />
+            <Download
+              size={15}
+              aria-hidden="true"
+              className="transition group-hover:translate-y-0.5"
+            />
             {item.label}
           </a>
         ))}
       </div>
 
       {error && (
-        <p role="alert" className="mt-2 text-xs text-red-700">
+        <p role="alert" className="mt-2 text-xs text-ember-300">
           {error}
         </p>
       )}
 
-      {letter !== null && (
-        <div className="mt-3 rounded-xl border border-slate-200 bg-white">
-          <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2">
-            <span className="text-xs font-semibold text-slate-600">
-              Your appeal letter · Synthetic demo data
-            </span>
-            <button
-              type="button"
-              onClick={() => void copyLetter()}
-              className="flex items-center gap-1.5 rounded-lg border border-teal-200 px-2.5 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-50"
-            >
-              {copied ? (
-                <Check size={14} aria-hidden="true" />
-              ) : (
-                <Copy size={14} aria-hidden="true" />
-              )}
-              {copied ? 'Copied' : 'Copy letter'}
-            </button>
-          </div>
-          <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words p-3 font-sans text-sm leading-relaxed text-slate-800">
-            {letter}
-          </pre>
-        </div>
-      )}
+      <AnimatePresence>
+        {letter !== null && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+            className="mt-3 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#f6f3ea] shadow-[0_30px_60px_-30px_rgba(0,0,0,0.9)]"
+          >
+            <div className="flex items-center justify-between border-b border-black/10 bg-[#ece7da] px-4 py-2.5">
+              <span className="text-xs font-semibold text-[#3d3a35]">
+                Your appeal letter · Synthetic demo data
+              </span>
+              <button
+                type="button"
+                onClick={() => void copyLetter()}
+                className="flex items-center gap-1.5 rounded-lg border border-[#0b6a45]/30 bg-white/60 px-2.5 py-1.5 text-xs font-semibold text-[#0b6a45] transition hover:bg-white"
+              >
+                {copied ? (
+                  <Check size={14} aria-hidden="true" />
+                ) : (
+                  <Copy size={14} aria-hidden="true" />
+                )}
+                {copied ? 'Copied' : 'Copy letter'}
+              </button>
+            </div>
+            <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words px-5 py-4 font-serif text-[0.9rem] leading-relaxed text-[#211f1b]">
+              {letter}
+            </pre>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

@@ -1,16 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="MemberAssist">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="MemberAssist">
   <title>MemberAssist</title>
-  <rect width="32" height="32" rx="7" fill="#12866f" />
-  <path
-    d="M16 5.5 25 8.6v7.1c0 5.3-3.6 9.2-9 10.8-5.4-1.6-9-5.5-9-10.8V8.6L16 5.5Z"
-    fill="#d2f5ea"
-  />
-  <path
-    d="m11.7 16.2 3 3 5.6-6"
-    fill="none"
-    stroke="#12866f"
-    stroke-width="2.4"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
+  <defs>
+    <linearGradient id="g" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#6be3a8" />
+      <stop offset="1" stop-color="#0fa27a" />
+    </linearGradient>
+  </defs>
+  <path d="M24 43C13.5 37.8 7 30.6 7 21V10.6L24 5l17 5.6V21c0 9.6-6.5 16.8-17 22Z" fill="url(#g)" />
+  <path d="M15.2 31.5V22.4a4.4 4.4 0 0 1 8.8 0v9.1M24 22.4a4.4 4.4 0 0 1 8.8 0v9.1" fill="none" stroke="#08291b" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="24" cy="13.4" r="2.8" fill="#e2ad4b" />
 </svg>

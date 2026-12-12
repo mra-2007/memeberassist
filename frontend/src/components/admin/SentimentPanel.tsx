@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, LoaderCircle } from 'lucide-react'
 import {
   CartesianGrid,
-  Line,
-  LineChart,
+  Area,
+  AreaChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -12,15 +12,8 @@ import {
 import { getSentiment } from '../../lib/admin'
 import type { SentimentOverview } from '../../types/admin'
 import AnalyticsChart from './AnalyticsChart'
-
-function Stat({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5">
-      <p className="text-xs font-semibold text-slate-500">{label}</p>
-      <p className="mt-3 text-2xl font-bold text-slate-900">{value}</p>
-    </div>
-  )
-}
+import { ChartCard, EmptyChart, ErrorBox, LoadingTiles, MetricTile, SectionHeading } from './ui'
+import { AXIS, STATUS, TOOLTIP_ITEM, chartMotion } from '../../lib/theme'
 
 /** Phase 16: member sentiment on the admin dashboard, from live tables. */
 export default function SentimentPanel() {
@@ -41,46 +34,42 @@ export default function SentimentPanel() {
     return () => controller.abort()
   }, [])
 
+  const motion = chartMotion()
+
   return (
-    <section className="space-y-4" aria-labelledby="sentiment-heading">
-      <div>
-        <h2 id="sentiment-heading" className="text-xl font-bold text-slate-900">
-          Member sentiment
-        </h2>
-        <p className="mt-1 text-sm text-slate-500">
-          Frustration scored by the local emotion model on every member message.
-        </p>
-      </div>
+    <section className="space-y-5" aria-labelledby="sentiment-heading">
+      <SectionHeading
+        id="sentiment-heading"
+        eyebrow="Emotion model"
+        title="Member sentiment"
+        description="Frustration scored by the local emotion model on every member message."
+      />
 
-      {error && (
-        <div
-          role="alert"
-          className="flex items-center gap-2 rounded-xl bg-red-50 p-4 text-sm text-red-700"
-        >
-          <AlertCircle size={18} />
-          {error}
-        </div>
-      )}
+      {error && <ErrorBox>{error}</ErrorBox>}
 
-      {!data && !error && (
-        <div role="status" className="flex items-center gap-3 text-sm text-slate-500">
-          <LoaderCircle className="animate-spin text-teal-700" size={18} />
-          Loading sentiment...
-        </div>
-      )}
+      {!data && !error && <LoadingTiles label="Loading sentiment..." />}
 
       {data && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat label="Scored messages" value={data.scored_messages} />
-            <Stat
+            <MetricTile index={0} label="Scored messages" value={data.scored_messages} />
+            <MetricTile
+              index={1}
               label="Average frustration"
               value={
                 data.avg_frustration === null ? 'Not available' : data.avg_frustration.toFixed(2)
               }
             />
-            <Stat label="Frustrated conversations" value={data.conversations_by_mood.frustrated} />
-            <Stat label="Handoffs for frustration" value={data.frustration_handoffs} />
+            <MetricTile
+              index={2}
+              label="Frustrated conversations"
+              value={data.conversations_by_mood.frustrated}
+            />
+            <MetricTile
+              index={3}
+              label="Handoffs for frustration"
+              value={data.frustration_handoffs}
+            />
           </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
@@ -94,32 +83,60 @@ export default function SentimentPanel() {
               ]}
             />
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <h3 className="font-semibold text-slate-900">Average frustration by day</h3>
-              <p className="mt-1 text-xs text-slate-500">Mean score of member messages, 0 to 1</p>
+            <ChartCard
+              title="Average frustration by day"
+              description="Mean score of member messages, 0 to 1"
+            >
               {data.by_day.length === 0 ? (
-                <p className="mt-6 text-sm text-slate-500">No scored messages yet.</p>
+                <EmptyChart text="No scored messages yet." />
               ) : (
                 <div className="mt-4 h-64">
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={data.by_day}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                      <XAxis dataKey="day" tick={{ fontSize: 12 }} />
-                      <YAxis domain={[0, 1]} tick={{ fontSize: 12 }} />
-                      <Tooltip />
-                      <Line
+                    <AreaChart data={data.by_day} margin={{ top: 10, right: 10 }}>
+                      <defs>
+                        <linearGradient id="frustration-fill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0" stopColor={STATUS.warn} stopOpacity={0.35} />
+                          <stop offset="1" stopColor={STATUS.warn} stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 6" vertical={false} stroke={AXIS.grid} />
+                      <XAxis dataKey="day" tick={AXIS.tick} axisLine={false} tickLine={false} />
+                      <YAxis
+                        domain={[0, 1]}
+                        tick={AXIS.tick}
+                        axisLine={false}
+                        tickLine={false}
+                        width={32}
+                      />
+                      <ReferenceLine
+                        y={0.6}
+                        stroke={STATUS.bad}
+                        strokeDasharray="4 4"
+                        strokeOpacity={0.6}
+                        label={{
+                          value: 'Frustrated',
+                          position: 'insideTopRight',
+                          fill: '#ffb38f',
+                          fontSize: 10,
+                        }}
+                      />
+                      <Tooltip cursor={AXIS.lineCursor} itemStyle={TOOLTIP_ITEM} />
+                      <Area
                         type="monotone"
                         dataKey="avg_frustration"
                         name="Average frustration"
-                        stroke="#0f766e"
+                        stroke={STATUS.warn}
                         strokeWidth={2}
-                        dot={{ r: 3 }}
+                        fill="url(#frustration-fill)"
+                        dot={{ r: 4, strokeWidth: 2, stroke: '#141415', fill: STATUS.warn }}
+                        activeDot={{ r: 6, strokeWidth: 2, stroke: '#141415' }}
+                        {...motion}
                       />
-                    </LineChart>
+                    </AreaChart>
                   </ResponsiveContainer>
                 </div>
               )}
-            </div>
+            </ChartCard>
           </div>
         </>
       )}
