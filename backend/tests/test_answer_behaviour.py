@@ -82,7 +82,7 @@ def api() -> Iterator[tuple[TestClient, ScriptedModel]]:
     from app.rag import answer as rag_answer
     from app.rag.retrieve import Retrieved, bm25_search
 
-    def keyword_search(question: str, *, plan_id: str | None) -> Any:
+    def keyword_search(question: str, *, plan_id: str | None, original_question: str = '') -> Any:
         expanded, benefits = rag_answer.expand_query(question)
         try:
             hits = bm25_search(expanded, plan_id=plan_id, limit=5)
