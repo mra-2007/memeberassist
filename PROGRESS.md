@@ -1148,3 +1148,20 @@ Known limitations:
 - RAGAS interruption handling is implemented but not independently tested end to end.
 - RAGAS sample-level resumption and abrupt process termination remain unverified.
 - Live answer correctness and latency require the final evaluation.
+
+### 13 Dec 2026 - Combined quality-stage verification
+
+- Stage 1 evaluation hygiene, Stage 2 retrieval vocabulary improvements,
+  and Stage 3 answer behaviour integrated on a local verification branch.
+- Local retrieval hit rate improved from 20/21 (95.2%) to 21/21 (100%).
+- T03 physiotherapy retrieval corrected without new benchmark misses.
+- Retrieval unit tests: 29 passed.
+- Combined CPU regression: 424 passed, 11 deselected, zero failures,
+  26 warnings, 34.08 seconds, normal process shutdown.
+- Confidence calibration: 25/27 correct overall at fitted threshold 0.03366.
+- Correct refusal remains 2/4 (50%), below the 90% target.
+- Existing threshold 0.033 retained pending confidence verification.
+- Original masked question is preserved for vocabulary expansion.
+- Independent retrieval of both complete questions is not implemented.
+- Fallback retrieval introduces scores from different queries.
+- End-to-end answer correctness and latency remain to be measured.
