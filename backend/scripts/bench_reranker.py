@@ -3,7 +3,7 @@
     uv run python manage.py rerank-bench
 
 Uses the real index, the real test set and the real reranker weights; no
-language model is called, so it costs no API quota. Takes about 10-15 minutes.
+language model is called, so it costs no API quota. Takes about 15-20 minutes.
 
 1. **Accuracy, per engine.** For each engine (PyTorch, ONNX, ONNX int8) every
    test question's candidates are reranked exactly as in chat (same candidates,
@@ -13,6 +13,9 @@ language model is called, so it costs no API quota. Takes about 10-15 minutes.
 2. **Speed, per thread count.** For each engine, the first few questions are
    timed with several CPU thread counts. On laptops with fast and slow cores,
    fewer threads is often faster.
+
+Engines that are not installed (``--extra rerank-onnx``, ``--extra
+rerank-openvino``) or need hardware this machine lacks are skipped and say so.
 
 It ends by printing the fastest set-up whose hit rate is at least PyTorch's,
 as the lines to put in ``.env``.
@@ -165,7 +168,10 @@ def main(argv: list[str] | None = None) -> int:
     accuracy: dict[str, Run] = {}
     for backend in engines:
         console.print(f"  {backend}...")
-        accuracy[backend] = run_accuracy(backend, cases)
+        try:
+            accuracy[backend] = run_accuracy(backend, cases)
+        except Exception as error:  # engine not installed, or no such device here
+            console.print(f"  [yellow]{backend} skipped: {str(error)[:160]}[/yellow]")
 
     table = Table(title="Step 1: accuracy and speed per engine (default threads)")
     for column in ("Engine", "Hit rate", "Median s/question", "Max s/question"):
@@ -188,17 +194,22 @@ def main(argv: list[str] | None = None) -> int:
     )
     runs: list[Run] = []
     for backend in good:
-        for threads in counts:
+        # Graphics hardware has no CPU thread setting: time it once.
+        for threads in [0] if backend.endswith("-gpu") else counts:
             runs.append(run_speed(backend, threads, speed_cases))
-            console.print(f"  {backend}, {threads} threads: {runs[-1].median:.2f} s")
+            label = "gpu" if backend.endswith("-gpu") else f"{threads} threads"
+            console.print(f"  {backend}, {label}: {runs[-1].median:.2f} s")
 
     table = Table(title="Step 2: median seconds per question by thread count")
     table.add_column("Engine")
     for threads in counts:
         table.add_column(f"{threads} thr")
     for backend in good:
-        row = [f"{r.median:.2f}" for r in runs if r.backend == backend]
-        table.add_row(backend, *row)
+        timed = {r.threads: f"{r.median:.2f}" for r in runs if r.backend == backend}
+        if 0 in timed:  # graphics: one number for every column
+            table.add_row(backend, *[timed[0]] * len(counts))
+        else:
+            table.add_row(backend, *[timed.get(n, "") for n in counts])
     console.print(table)
 
     if not runs:

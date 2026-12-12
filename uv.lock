@@ -1585,6 +1585,9 @@ rag = [
 rerank-onnx = [
     { name = "memberassist-backend", extra = ["rerank-onnx"] },
 ]
+rerank-openvino = [
+    { name = "memberassist-backend", extra = ["rerank-openvino"] },
+]
 security = [
     { name = "memberassist-backend", extra = ["security"] },
 ]
@@ -1617,12 +1620,13 @@ requires-dist = [
     { name = "memberassist-backend", extras = ["ocr"], marker = "extra == 'ocr'", editable = "backend" },
     { name = "memberassist-backend", extras = ["rag"], marker = "extra == 'rag'", editable = "backend" },
     { name = "memberassist-backend", extras = ["rerank-onnx"], marker = "extra == 'rerank-onnx'", editable = "backend" },
+    { name = "memberassist-backend", extras = ["rerank-openvino"], marker = "extra == 'rerank-openvino'", editable = "backend" },
     { name = "memberassist-backend", extras = ["security"], marker = "extra == 'security'", editable = "backend" },
     { name = "memberassist-backend", extras = ["voice"], marker = "extra == 'voice'", editable = "backend" },
     { name = "rich", specifier = ">=13.9" },
     { name = "typer", specifier = ">=0.15" },
 ]
-provides-extras = ["rag", "rerank-onnx", "security", "ai", "llm", "voice", "ocr", "docgen"]
+provides-extras = ["rag", "rerank-onnx", "rerank-openvino", "security", "ai", "llm", "voice", "ocr", "docgen"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1698,6 +1702,10 @@ rag = [
 rerank-onnx = [
     { name = "onnx" },
 ]
+rerank-openvino = [
+    { name = "onnx" },
+    { name = "openvino" },
+]
 security = [
     { name = "en-core-web-lg" },
     { name = "presidio-analyzer" },
@@ -1724,7 +1732,9 @@ requires-dist = [
     { name = "lxml", marker = "extra == 'rag'", specifier = ">=5.3" },
     { name = "numpy", marker = "extra == 'ai'", specifier = ">=1.26" },
     { name = "onnx", marker = "extra == 'rerank-onnx'", specifier = ">=1.17" },
+    { name = "onnx", marker = "extra == 'rerank-openvino'", specifier = ">=1.17" },
     { name = "openai", marker = "extra == 'llm'", specifier = ">=1.57" },
+    { name = "openvino", marker = "extra == 'rerank-openvino'", specifier = ">=2025.0" },
     { name = "pdfplumber", marker = "extra == 'rag'", specifier = ">=0.11" },
     { name = "pillow", marker = "extra == 'ocr'", specifier = ">=11.0" },
     { name = "presidio-analyzer", marker = "extra == 'security'", specifier = ">=2.2.355" },
@@ -1754,7 +1764,7 @@ requires-dist = [
     { name = "typer", specifier = ">=0.15" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
-provides-extras = ["rag", "rerank-onnx", "security", "ai", "llm", "voice", "ocr", "docgen"]
+provides-extras = ["rag", "rerank-onnx", "rerank-openvino", "security", "ai", "llm", "voice", "ocr", "docgen"]
 
 [[package]]
 name = "ml-dtypes"
@@ -2296,6 +2306,30 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/46/e4/dbbfb2a010c4db2224a5114638acede6fe563d33cc20fb1752cebcbe6298/opentelemetry_semantic_conventions-0.66b1.tar.gz", hash = "sha256:497ca63bf383723411e8eaf60c8779e9877633c936bb641080adab59d0eb6ec8", size = 150250, upload-time = "2026-10-06T17:33:14.073Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/bc/14/67f8aa798857f8cf686f515bf93d9bb877ce952ddc8efae0fa25b45ce0d6/opentelemetry_semantic_conventions-0.66b1-py3-none-any.whl", hash = "sha256:d4cddeb4315490b35213f55e2bdc9ac54bb1e4d318927475bed62b35545e581b", size = 206279, upload-time = "2026-10-06T17:32:56.103Z" },
+]
+
+[[package]]
+name = "openvino"
+version = "2026.5.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "openvino-telemetry" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6c/e2/45f73121aa3c26d1b89d11d384bd488f78d0992b3511633275f038988fbc/openvino-2026.5.1-23908-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:13cb7eac01e97aae446c1312346d1ed06e420bf35a0cb04d0bcfac084aa72515", size = 34455335, upload-time = "2026-12-09T15:02:02.45Z" },
+    { url = "https://files.pythonhosted.org/packages/da/1b/00c873440a7f4ff2f5b4ea660da005d2c4965d49d37861a1b0ed766981e6/openvino-2026.5.1-23908-cp311-cp311-manylinux_2_28_x86_64.whl", hash = "sha256:edbdf0c106b3bd6c303efb890994cb3c9e5d603c0b694aa4b5e18f7205ac99e6", size = 60598053, upload-time = "2026-12-09T15:02:10.391Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/42/2afe6f41037f527e2f9aa6d874022c1f665c74c161b70998fe9df289ff12/openvino-2026.5.1-23908-cp311-cp311-manylinux_2_35_aarch64.whl", hash = "sha256:089ae7a6e2a0b934056e2ac89f447b667e07a328e9ba72a7671425794bbc9b4e", size = 31506430, upload-time = "2026-12-09T15:02:14.509Z" },
+    { url = "https://files.pythonhosted.org/packages/c1/02/ffe17492fab61ad4de51874a8821ec4eda88113547c6467b8229eba28105/openvino-2026.5.1-23908-cp311-cp311-win_amd64.whl", hash = "sha256:f5a3de8eca410d150e807a40118e67331b0053e133a375dfce87dc8b7aa914fb", size = 87595689, upload-time = "2026-12-09T15:02:23.185Z" },
+]
+
+[[package]]
+name = "openvino-telemetry"
+version = "2026.5.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a2/bf/76920d5b652e4a7274f4d63e1e12daf2c8265ead36bba02be81563513c0a/openvino_telemetry-2026.5.1.tar.gz", hash = "sha256:52524b9c3b483c2fa78c9d542f4a181f26edeef6a07a21d0690a91e4eb7da1aa", size = 21709, upload-time = "2026-12-02T09:43:45.085Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ce/1b/9d0d1df4de2a1980a79568a7f2609a75c905112b6af3bd184ae5e548696e/openvino_telemetry-2026.5.1-py3-none-any.whl", hash = "sha256:84f5bebf40a70fd442c78fdd7b2c62087cee05594610c538c85917819a6a65cf", size = 28071, upload-time = "2026-12-02T09:43:44.161Z" },
 ]
 
 [[package]]

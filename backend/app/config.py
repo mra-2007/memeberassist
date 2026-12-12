@@ -95,10 +95,10 @@ class Settings(BaseSettings):
     #: Load the embedding and reranking models in the background at start-up,
     #: so the first question does not pay their ~20 s load time.
     warm_models: bool = True
-    #: Engine that runs the reranker: "torch" (default), "onnx" (same weights
-    #: in ONNX Runtime) or "onnx-int8" (8-bit weights, about 2x faster on CPU;
-    #: keep it only if `manage.py eval-retrieval` still meets the targets). The
-    #: one-time export is saved under data/cache/models/ (needs --extra rerank-onnx).
+    #: Engine that runs the reranker: "torch" (default), "onnx", "onnx-int8",
+    #: "openvino-cpu" or "openvino-gpu" (Intel integrated graphics). Same model
+    #: weights in every engine; `manage.py rerank-bench` picks the fastest one
+    #: that keeps the hit rate. Exports are cached under data/cache/models/.
     reranker_backend: str = "torch"
     #: CPU threads for the reranker; 0 = library default. `manage.py rerank-bench`
     #: measures which count is fastest on this machine.

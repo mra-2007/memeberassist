@@ -173,3 +173,40 @@ class TestRerankerEngine:
         assert quantized_path(tmp_path / "model.onnx") == quantized  # reused, not rebuilt
         scores = OnnxCrossEncoder(str(tmp_path), quantized).predict([("knee mri", "plan")] * 3)
         assert ((scores >= 0) & (scores <= 1)).all()
+
+    def test_openvino_cpu_scores_match_pytorch(self, tmp_path: Path) -> None:
+        """OpenVINO reads the same export; on the CPU its scores match PyTorch's."""
+        pytest.importorskip("onnx")
+        pytest.importorskip("openvino")
+        import numpy as np
+        from sentence_transformers import CrossEncoder
+        from transformers import BertConfig, BertForSequenceClassification, BertTokenizerFast
+
+        from app.ai.reranker import OpenVinoCrossEncoder, export_onnx
+
+        words = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", "knee", "mri", "plan", "cost"]
+        (tmp_path / "vocab.txt").write_text("\n".join(words), encoding="utf-8")
+        tokenizer = BertTokenizerFast(vocab_file=str(tmp_path / "vocab.txt"))
+        tokenizer.model_max_length = 512
+        tokenizer.save_pretrained(tmp_path)
+        config = BertConfig(
+            vocab_size=len(words), hidden_size=32, num_hidden_layers=2,
+            num_attention_heads=2, intermediate_size=64, num_labels=1,
+        )  # fmt: skip
+        BertForSequenceClassification(config).save_pretrained(tmp_path)
+        export_onnx(str(tmp_path), tmp_path / "model.onnx")
+
+        pairs = [("knee mri", "plan cost " * n) for n in range(1, 15)]
+        expected = np.asarray(
+            CrossEncoder(str(tmp_path)).predict(pairs, batch_size=4, show_progress_bar=False)
+        )
+        got = OpenVinoCrossEncoder(str(tmp_path), tmp_path / "model.onnx").predict(pairs)
+        assert np.abs(expected - got).max() < 1e-4
+        assert os.environ.get("OPENVINO_TELEMETRY_OPTOUT") == "1"
+
+    def test_a_missing_openvino_device_is_reported(self, tmp_path: Path) -> None:
+        pytest.importorskip("openvino")
+        from app.ai.reranker import OpenVinoCrossEncoder
+
+        with pytest.raises(RuntimeError, match="NO_SUCH_DEVICE"):
+            OpenVinoCrossEncoder("unused", tmp_path / "x.onnx", device="NO_SUCH_DEVICE")

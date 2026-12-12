@@ -871,6 +871,9 @@ shape (12 layers, 768 wide), 20 candidates of 150-480 tokens. The real numbers c
   same speed on a model of this shape), `RERANKER_THREADS` sets CPU threads, and
   `manage.py rerank-bench` measures hit rate per engine and speed per thread count on the real
   index (no LLM calls), then prints the fastest set-up that matches PyTorch's hit rate.
+- **OpenVINO engines** (`--extra rerank-openvino`): `openvino-cpu` and `openvino-gpu` (Intel
+  integrated graphics, 16-bit) run the same ONNX export; CPU scores match PyTorch to 2e-5 on a
+  tiny model. OpenVINO telemetry is switched off (`OPENVINO_TELEMETRY_OPTOUT=1`) before import.
 - `manage.py latency` now waits for the warm search, empties the search cache before each
   question (so repeats don't flatter the numbers), and shows a separate Search column.
 - Unchanged: retrieval candidates (20), 512 tokens, prompts, guards, masking, LLM calls.

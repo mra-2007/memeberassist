@@ -29,6 +29,9 @@ from __future__ import annotations
 
 import inspect
 import logging
+import os
+import threading
+from abc import ABC, abstractmethod
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Protocol
@@ -48,7 +51,9 @@ RERANKER_MODEL = "BAAI/bge-reranker-base"
 #: one scale per weight row ("per channel"): about 2-3x faster on CPU, with
 #: scores that move slightly, so ``manage.py rerank-bench`` checks the hit rate
 #: before it is recommended.
-BACKENDS = ("torch", "onnx", "onnx-int8")
+#: "openvino-cpu" and "openvino-gpu" run the same export through Intel OpenVINO,
+#: the second on Intel integrated graphics (16-bit floats, checked the same way).
+BACKENDS = ("torch", "onnx", "onnx-int8", "openvino-cpu", "openvino-gpu")
 
 #: Where the ONNX export is kept (git-ignored), so it happens once, not per start.
 EXPORT_DIR = DATA_DIR / "cache" / "models"
@@ -79,25 +84,20 @@ def reranker_backend() -> str:
     return backend
 
 
-class OnnxCrossEncoder:
-    """The cross-encoder run by ONNX Runtime: same tokenizer, same weights, same sigmoid."""
+class _ExportedCrossEncoder(ABC):
+    """Shared half of the exported engines: same tokenizer, batching and sigmoid as PyTorch."""
 
-    def __init__(
-        self, model_name: str, onnx_path: Path, *, max_length: int = MAX_TOKENS, threads: int = 0
-    ) -> None:
-        import onnxruntime as ort
+    input_names: set[str]
+
+    def __init__(self, model_name: str, *, max_length: int = MAX_TOKENS) -> None:
         from transformers import AutoTokenizer
 
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
         self.max_length = max_length
-        options = ort.SessionOptions()
-        options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        if threads > 0:
-            options.intra_op_num_threads = threads
-        self.session = ort.InferenceSession(
-            str(onnx_path), sess_options=options, providers=["CPUExecutionProvider"]
-        )
-        self.input_names = {i.name for i in self.session.get_inputs()}
+
+    @abstractmethod
+    def _logits(self, feeds: dict[str, np.ndarray]) -> np.ndarray:
+        """Run the graph on one tokenized batch and return its logits."""
 
     def predict(
         self,
@@ -125,9 +125,76 @@ class OnnxCrossEncoder:
                 for name, value in features.items()
                 if name in self.input_names
             }
-            logits = self.session.run(None, feeds)[0][:, 0]
+            logits = np.asarray(self._logits(feeds), dtype=np.float32)[:, 0]
             scores[batch] = 1.0 / (1.0 + np.exp(-logits))
         return scores
+
+
+class OnnxCrossEncoder(_ExportedCrossEncoder):
+    """The cross-encoder run by ONNX Runtime on the CPU."""
+
+    def __init__(
+        self, model_name: str, onnx_path: Path, *, max_length: int = MAX_TOKENS, threads: int = 0
+    ) -> None:
+        import onnxruntime as ort
+
+        super().__init__(model_name, max_length=max_length)
+        options = ort.SessionOptions()
+        options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        if threads > 0:
+            options.intra_op_num_threads = threads
+        self.session = ort.InferenceSession(
+            str(onnx_path), sess_options=options, providers=["CPUExecutionProvider"]
+        )
+        self.input_names = {i.name for i in self.session.get_inputs()}
+
+    def _logits(self, feeds: dict[str, np.ndarray]) -> np.ndarray:
+        return np.asarray(self.session.run(None, feeds)[0])
+
+
+class OpenVinoCrossEncoder(_ExportedCrossEncoder):
+    """The cross-encoder run by Intel OpenVINO, on the CPU or Intel integrated graphics.
+
+    Reads the same ONNX export as ``OnnxCrossEncoder``. On the GPU, OpenVINO
+    computes in 16-bit floats by default, so scores move slightly; the bench
+    checks the hit rate before recommending it. OpenVINO's usage telemetry is
+    switched off before the library is imported.
+    """
+
+    def __init__(
+        self,
+        model_name: str,
+        onnx_path: Path,
+        *,
+        device: str = "CPU",
+        max_length: int = MAX_TOKENS,
+        threads: int = 0,
+    ) -> None:
+        os.environ["OPENVINO_TELEMETRY_OPTOUT"] = "1"
+        import openvino as ov
+
+        core = ov.Core()
+        if device not in core.available_devices:
+            raise RuntimeError(
+                f"OpenVINO device {device} not found (available: {core.available_devices})"
+            )
+        super().__init__(model_name, max_length=max_length)
+        config: dict[str, Any] = {
+            "PERFORMANCE_HINT": "LATENCY",
+            # Compiled GPU kernels are cached, so only the first start is slow.
+            "CACHE_DIR": str(EXPORT_DIR / "openvino_cache"),
+        }
+        if threads > 0 and device == "CPU":
+            config["INFERENCE_NUM_THREADS"] = threads
+        self.compiled = core.compile_model(core.read_model(str(onnx_path)), device, config)
+        self.input_names = {name for port in self.compiled.inputs for name in port.get_names()}
+        self._lock = threading.Lock()  # an infer request serves one call at a time
+        self._request = self.compiled.create_infer_request()
+
+    def _logits(self, feeds: dict[str, np.ndarray]) -> np.ndarray:
+        with self._lock:
+            result = self._request.infer(feeds)
+            return np.array(result[self.compiled.output(0)])
 
 
 def export_onnx(model_name: str, onnx_path: Path) -> None:
@@ -198,6 +265,12 @@ def load_scorer(backend: str, *, threads: int = 0) -> Scorer:
     if backend not in BACKENDS:
         raise ValueError(f"RERANKER_BACKEND must be one of {BACKENDS}, not {backend!r}")
     logger.info("loading reranker %s (%s, threads=%s)", RERANKER_MODEL, backend, threads or "auto")
+    if backend.startswith("openvino-"):
+        path = onnx_path_for(RERANKER_MODEL)
+        if not path.exists():
+            export_onnx(RERANKER_MODEL, path)
+        device = backend.removeprefix("openvino-").upper()
+        return OpenVinoCrossEncoder(RERANKER_MODEL, path, device=device, threads=threads)
     if backend in ("onnx", "onnx-int8"):
         path = onnx_path_for(RERANKER_MODEL)
         if not path.exists():

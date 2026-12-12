@@ -14,6 +14,7 @@ dependencies = [
 [project.optional-dependencies]
 rag = ["memberassist-backend[rag]"]
 rerank-onnx = ["memberassist-backend[rerank-onnx]"]
+rerank-openvino = ["memberassist-backend[rerank-openvino]"]
 security = ["memberassist-backend[security]"]
 ai = ["memberassist-backend[ai]"]
 llm = ["memberassist-backend[llm]"]
