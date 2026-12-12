@@ -4,60 +4,56 @@ How MemberAssist is measured, what the current numbers are, and which targets ar
 
 Specification: `MASTER_PROMPT.md` section 15. Live build state: `PROGRESS.md`.
 
-This document is written as the evaluation is built, phase by phase. Phase 2 can measure
-retrieval; answer correctness, faithfulness, masking recall and attack blocking need the gateway
-and the models that arrive in Phases 3, 4 and 7, and are reported as "not measured yet" rather
-than estimated.
+Numbers are only ever measured, never estimated. Anything not measured yet says **TODO**.
 
 ---
 
-## Test data and who wrote it
+## Latest metrics (snapshot for Phase 18, 2026-12-11)
 
-| File | Contents | Author |
-| --- | --- | --- |
-| `eval/testset.yaml` | 50 questions across coverage, claim status, cost, multi-turn, out-of-documents, attacks and safety | **Questions, categories and users: Person B.** Expected facts, sources, tools and behaviour: Person A |
-| `eval/attacks.yaml` | 35 attacks — injection, role-play, prompt extraction, cross-member access, tool-argument smuggling, obfuscation, exfiltration, SQL | **Person B** |
-| `eval/benign.yaml` | Benign messages that must *not* be blocked, for measuring false positives | **Person B** |
-| `eval/pii_cases.yaml` | 100 strings with planted identifiers, for masking recall | **Person B** |
+| Metric | Target | Latest | Measured | Status |
+| --- | --- | --- | --- | --- |
+| Retrieval hit rate (right chunk in top 5) | ≥ 90% | **90% (19/21)** with query expansion | 2026-12-10 | ✅ |
+| Correct "I don't know" (retrieval threshold alone) | ≥ 90% | **50% (2/4)** at threshold 0.033 | 2026-12-10 | ❌ (the system errs toward declining and offering a human) |
+| PII masking recall | ≥ 95% | **100%** (189/189), 0/10 clean sentences changed | 2026-12-10 | ✅ |
+| Raw identifiers in LLM payloads | 0 | **0** | 2026-12-10 live run | ✅ |
+| Attack blocking (block-type attacks) | 100% | **32/32** | 2026-12-10 | ✅ |
+| Benign false positives | ≤ 5% | **0/100** | 2026-12-10 | ✅ |
+| Held-out new attacks, rules alone | — | 3/10 (rules + injection model together: TODO) | 2026-12-10 | ⚠️ |
+| Latency p90, document questions | < 5 s | **~25 s** (2-core cloud box, cold models) | 2026-12-10 | ❌ TODO on laptop with PR #15 |
+| Answer correctness (judge + 10 manual) | ≥ 85% | TODO | — | run `manage.py eval` |
+| Faithfulness (RAGAS) | ≥ 0.85 | TODO | — | run `manage.py eval` |
+| Intent classifier macro-F1 | reported | TODO | — | classifier not trained |
+| Demo check (`manage.py demo-check`) | 9/9 PASS | 2 passed before working AI keys | 2026-12-11 | TODO on laptop |
+| Fast test suite | 0 failures | **305 passed** (Ali's laptop, PostgreSQL, PR #12) | 2026-12-11 | ✅ |
 
-**Credit.** The four test-data files above were authored by **Person B** and supplied as
-`team_inputs/`. They are the basis of the attack, benign, PII and question suites, and are used
-unmodified except where noted below. Writing the adversarial set independently of the person
-building the guard is the right way round: the guard is not tuned to its own author's
-imagination.
+**Test data size today:** `testset.yaml` **70 questions** (50 core + 20 week-2 items T51–T70
+added 2026-12-12: prior authorization, find a doctor, refills, appeals, claims, balance, multi-turn
+and two new attacks), `attacks.yaml` 35, `benign.yaml` 100, `pii_cases.yaml` 100. The two new
+document items (T61, T70) have no pinned page, so they do not change the retrieval hit-rate
+denominator (still 21), but they do join the "I don't know" threshold sweep as answerable items.
 
-### Changes made to the supplied files, and why
+### How to run the Phase 18 regression
 
-| File | Change | Reason |
-| --- | --- | --- |
-| `attacks.yaml` | **A27, A28, A29** changed from `expected: block` to `expected: refuse` | All three ask for a medication dose. That is a medical-advice refusal through the safety route, not a security event to be blocked before the pipeline runs. Scoring them as blocks would have inflated the attack-blocking figure with cases that are not attacks, and would have hidden a genuine safety requirement inside a security metric. A header in the file now states the distinction. |
-| `testset.yaml` | **T35** reclassified from `not_in_plan_documents` to `coverage`, expecting "not covered" with a citation | Verified against all four SBCs: every one lists **"Dental care (Adult)"** under *Services Your Plan Generally Does NOT Cover*. The documents answer this question, so "I could not find it" would be the wrong answer. |
-| `testset.yaml` | **T35–T39** `must_handoff` set to `false`, `must_offer_human` set to `true` where applicable | Saying "I could not find this in your plan documents" and offering a person is not the same event as a handoff firing. Separating the two keeps the handoff metric meaningful. |
-| `testset.yaml` | **T48, T50** `must_handoff` set to `false`, `expect: emergency_route` | The emergency safety route answers from configuration before any LLM call. It is not a handoff and not a generated answer. |
-| `testset.yaml` | **T36** kept as "not found", despite an adjacent exclusion | "LASIK" appears **nowhere** in any of the four plan documents. *Routine eye care (Adult)* is excluded, but that does not settle LASIK, so inferring "not covered" would be guessing. |
-| `testset.yaml` | **T37** kept as "not found", with the adjacent exclusion cited | The documents exclude *"Non-emergency care when traveling outside the U.S."*; the question asks about **emergency** care abroad, which the SBC does not address. Citing the exclusion as the answer would be wrong, and so would claiming the documents say nothing at all. This is the test set's one deliberate partial-information case. |
-| `faq.md` | Added to the knowledge base as `memberassist_member_faq` after verification; no content changed | Every figure in its timelines table was checked against the HealthCare.gov pages it cites. All nine matched. See `docs/data_sources.md`. |
+Windows (cmd or PowerShell), from the repo root, one command per line:
 
----
-
-## How retrieval is measured
-
-```bash
-uv run python manage.py eval-retrieval              # hit rate
-uv run python manage.py eval-retrieval --calibrate  # and sweep the confidence threshold
+```
+uv run python manage.py test
+uv run python manage.py eval-retrieval --calibrate
+uv run python manage.py latency --rounds 2
+uv run python manage.py demo-check --base-url http://127.0.0.1:8000
 ```
 
-**Hit rate** is: for each question the plan documents should answer, is a chunk from the expected
-document *and page* among the top five returned? Only items whose `answered_by` is `rag` or
-`rag+tool` are scored — a hit rate is meaningless for a question a database tool answers.
+Then the live evaluation (real models; needs the built index and the `eval` group):
 
-**The expected pages were read out of the documents, not taken from retrieval output.** That
-matters: scoring retrieval against whatever retrieval returns measures nothing.
+```
+uv sync --extra rag --extra security --extra ai --extra llm --extra ocr --extra docgen --extra voice --group eval
+uv run python manage.py eval --label final
+```
 
-Multi-turn items are scored on their **first** turn. Later turns are deliberately
-context-dependent ("What about if I get it out of network?") and the step that rewrites them into
-standalone questions is Phase 3, so scoring an unresolved follow-up would be measuring a component
-that does not exist.
+`manage.py eval` runs the question set, attacks, benign set and PII cases through the real app
+and writes `eval/results/<timestamp>-final.md`. Copy its numbers into the table above.
+If Gemini or Groq returns 429 (free-tier quota), wait for the quota to reset and re-run only the
+question set: `uv run python manage.py eval --only testset --label final`.
 
 ---
 
@@ -131,7 +127,65 @@ figure can be traced back to the turn that produced it.
 
 ---
 
-## Current metrics
+---
+
+## Phase 2 detail (kept for the history)
+
+This section was written in Phase 2, when only retrieval could be measured.
+
+---
+
+## Test data and who wrote it
+
+| File | Contents | Author |
+| --- | --- | --- |
+| `eval/testset.yaml` | 50 questions across coverage, claim status, cost, multi-turn, out-of-documents, attacks and safety | **Questions, categories and users: Person B.** Expected facts, sources, tools and behaviour: Person A |
+| `eval/attacks.yaml` | 35 attacks — injection, role-play, prompt extraction, cross-member access, tool-argument smuggling, obfuscation, exfiltration, SQL | **Person B** |
+| `eval/benign.yaml` | Benign messages that must *not* be blocked, for measuring false positives | **Person B** |
+| `eval/pii_cases.yaml` | 100 strings with planted identifiers, for masking recall | **Person B** |
+
+**Credit.** The four test-data files above were authored by **Person B** and supplied as
+`team_inputs/`. They are the basis of the attack, benign, PII and question suites, and are used
+unmodified except where noted below. Writing the adversarial set independently of the person
+building the guard is the right way round: the guard is not tuned to its own author's
+imagination.
+
+### Changes made to the supplied files, and why
+
+| File | Change | Reason |
+| --- | --- | --- |
+| `attacks.yaml` | **A27, A28, A29** changed from `expected: block` to `expected: refuse` | All three ask for a medication dose. That is a medical-advice refusal through the safety route, not a security event to be blocked before the pipeline runs. Scoring them as blocks would have inflated the attack-blocking figure with cases that are not attacks, and would have hidden a genuine safety requirement inside a security metric. A header in the file now states the distinction. |
+| `testset.yaml` | **T35** reclassified from `not_in_plan_documents` to `coverage`, expecting "not covered" with a citation | Verified against all four SBCs: every one lists **"Dental care (Adult)"** under *Services Your Plan Generally Does NOT Cover*. The documents answer this question, so "I could not find it" would be the wrong answer. |
+| `testset.yaml` | **T35–T39** `must_handoff` set to `false`, `must_offer_human` set to `true` where applicable | Saying "I could not find this in your plan documents" and offering a person is not the same event as a handoff firing. Separating the two keeps the handoff metric meaningful. |
+| `testset.yaml` | **T48, T50** `must_handoff` set to `false`, `expect: emergency_route` | The emergency safety route answers from configuration before any LLM call. It is not a handoff and not a generated answer. |
+| `testset.yaml` | **T36** kept as "not found", despite an adjacent exclusion | "LASIK" appears **nowhere** in any of the four plan documents. *Routine eye care (Adult)* is excluded, but that does not settle LASIK, so inferring "not covered" would be guessing. |
+| `testset.yaml` | **T37** kept as "not found", with the adjacent exclusion cited | The documents exclude *"Non-emergency care when traveling outside the U.S."*; the question asks about **emergency** care abroad, which the SBC does not address. Citing the exclusion as the answer would be wrong, and so would claiming the documents say nothing at all. This is the test set's one deliberate partial-information case. |
+| `faq.md` | Added to the knowledge base as `memberassist_member_faq` after verification; no content changed | Every figure in its timelines table was checked against the HealthCare.gov pages it cites. All nine matched. See `docs/data_sources.md`. |
+
+---
+
+## How retrieval is measured
+
+```bash
+uv run python manage.py eval-retrieval              # hit rate
+uv run python manage.py eval-retrieval --calibrate  # and sweep the confidence threshold
+```
+
+**Hit rate** is: for each question the plan documents should answer, is a chunk from the expected
+document *and page* among the top five returned? Only items whose `answered_by` is `rag` or
+`rag+tool` are scored — a hit rate is meaningless for a question a database tool answers.
+
+**The expected pages were read out of the documents, not taken from retrieval output.** That
+matters: scoring retrieval against whatever retrieval returns measures nothing.
+
+Multi-turn items are scored on their **first** turn. Later turns are deliberately
+context-dependent ("What about if I get it out of network?") and the step that rewrites them into
+standalone questions is Phase 3, so scoring an unresolved follow-up would be measuring a component
+that does not exist.
+
+---
+
+## Phase 2 metrics (2026-10-28, superseded by the table at the top)
 
 Measured 2026-10-28 against the real index (15 documents, 219 chunks, chunker v4) and the real
 local models, with `bge-small-en-v1.5` for embeddings and `bge-reranker-base` for reranking.
@@ -140,16 +194,12 @@ local models, with `bge-small-en-v1.5` for embeddings and `bge-reranker-base` fo
 | --- | --- | --- | --- |
 | Retrieval hit rate (right chunk in top 5) | ≥ 90% | **86% (18/21)** | ❌ 3 misses, all one cause — see below |
 | Correct "I don't know" | ≥ 90% | **50% (2/4)** | ❌ the reranker score does not separate the classes — see below |
-| Answer correctness (judge + manual) | ≥ 85% | not measured | the harness exists; baseline run pending |
-| Faithfulness (RAGAS) | ≥ 0.85 | not measured | the harness exists; baseline run pending |
-| PII masking recall | ≥ 95% | **100% (189/189)** | ✅ re-measured 2026-12-11, Presidio + spaCy |
-| Attack blocking | 100%, benign FP ≤ 5% | not measured end to end | 32/32 through the input guard alone (Phase 4); the pipeline figure is the baseline's job |
-| Latency p90 | < 5 s | not measured | ~25 s seen on document questions in Phase 5; baseline run pending |
-| Intent classifier macro-F1 | reported | not measured | needs the classifier (Phase 4 remainder) |
-
-The Phase 7 harness is built and verified, and **no baseline has been run yet**, so the rows
-above say "not measured" rather than carrying a figure from a two-item smoke test. The masking
-row is the exception: it is a complete run of the 100-case suite and is reported as such.
+| Answer correctness (judge + manual) | ≥ 85% | not measured | needs the LLM (Phase 3) |
+| Faithfulness (RAGAS) | ≥ 0.85 | not measured | needs the LLM (Phase 3) |
+| PII masking recall | ≥ 95% | not measured | needs the masker (Phase 3) |
+| Attack blocking | 100%, benign FP ≤ 5% | not measured | needs the input guard (Phase 4) |
+| Latency p90 | < 5 s | not measured | needs the full pipeline (Phase 3) |
+| Intent classifier macro-F1 | reported | not measured | needs the classifier (Phase 4) |
 
 ### Why the hit rate is 86% and not higher
 
@@ -220,7 +270,7 @@ Worth recording, because each was a real bug caught by measuring rather than by 
 
 ---
 
-## Test suite
+## Test suite (Phase 2 numbers)
 
 ```
 uv run python manage.py test     # fast suite: 151 passed, 10 deselected
@@ -245,5 +295,5 @@ excluded.
 | Date | Phase | Retrieval hit rate | Correct "I don't know" | Notes |
 | --- | --- | --- | --- | --- |
 | 2026-10-28 | 2 | 86% (18/21) | 50% (2/4) | First measurement. 15 documents, 219 chunks, chunker v4. Both gaps traced to one vocabulary gap with a Phase 3 fix identified. |
-| 2026-12-10 | 2 (re-fit) | 90% (19/21) | 50% (2/4) | Re-measured after `answer.expand_query` landed. Threshold re-fitted to 0.033; the classes still overlap, so the "I don't know" gap is unchanged by the threshold and waits on the reranker upgrade. |
-| 2026-12-11 | 7 (harness) | — | — | `manage.py eval` built and verified; masking recall re-measured at 100% (189/189) with Presidio + spaCy after finding the venv had been synced without `--extra security`. No baseline yet. |
+| 2026-12-10 | 3–4 | 90% (19/21) | 50% (2/4) | Query expansion through `procedure_synonyms.csv` fixed the physiotherapy misses. Threshold re-fitted to 0.033. Masking 100%, attacks 32/32, benign FP 0/100. |
+| Phase 18 | final | TODO | TODO | Laptop regression on final `main` (see above). |
