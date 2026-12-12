@@ -131,8 +131,7 @@ uv run python manage.py demo-check --base-url http://127.0.0.1:8000
 
    `manage.py eval` runs all 70 questions, the 35 attacks, 100 benign and 100 PII cases with
    real models, plus RAGAS faithfulness. Make sure `data/index/bm25.pkl` exists first (run
-   `manage.py build-index` if not), or retrieval scores 0%. If Gemini or Groq returns 429, wait
-   for the quota to reset and re-run `uv run python manage.py eval --only testset --label final`.
+   `manage.py build-index` if not); eval stops and says so if it is missing.
    Paste the numbers into `docs/evaluation.md` (top table) and `PROGRESS.md`.
 2. **demo-check all PASS** with working AI keys (section D).
 3. **Live checks:** statement upload (including statement 3), angry → handoff, calm → no handoff.
