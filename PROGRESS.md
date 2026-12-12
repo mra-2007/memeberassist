@@ -887,6 +887,44 @@ the 9 checks it runs. Still to run on the laptop: `manage.py eval --label final`
   start-up runs one warm search. New `manage.py latency` measures every stage on the real stack —
   to be run on the 20-core laptop for the real number.
 
+### 2026-12-11 — faster document search (branch `claude/speed-up-chat-replies`)
+
+Measured in the cloud workspace (4 cores) on a random-weight model with bge-reranker-base's
+shape (12 layers, 768 wide), 20 candidates of 150-480 tokens. The real numbers come from
+`manage.py latency` on the laptop.
+
+- **Index files read once.** Each document question re-opened the Chroma client twice and
+  unpickled the whole BM25 index. Now one shared client and a BM25 cache keyed on the file's
+  modification time (a rebuild is picked up without a restart). Same results.
+- **Repeated questions skip the search.** The last 256 searches are remembered, keyed on
+  question, plan id and index build. Another plan never gets a remembered result. Same results.
+- **Reranker batches of 4 instead of 16.** Each batch is padded to its longest pair; smaller
+  batches waste less. 3.8 s vs 4.6 s per 20 candidates here. Padding is masked: scores identical.
+- **Optional ONNX engine** (`RERANKER_BACKEND`, needs `--extra rerank-onnx`). `onnx` runs the
+  same weights (scores within 1e-7 of PyTorch; no speed gain on this box). `onnx-int8` is about
+  2x faster here (2.3 s vs 4.9 s) but moves scores slightly, so keep it only if
+  `manage.py eval-retrieval` still shows hit rate >= 20/21 and the threshold sweep >= 23/25.
+- **Laptop results 2026-12-12** (20 cores, PyTorch 14 threads): search step main ~11 s, this branch
+  ~9 s (default engine), ~4.5 s (per-tensor int8). eval-retrieval: default 20/21, per-tensor int8
+  19/21 (lost T31, a rank-5 hit). So int8 now uses per-channel scales (half the score error at the
+  same speed on a model of this shape), `RERANKER_THREADS` sets CPU threads, and
+  `manage.py rerank-bench` measures hit rate per engine and speed per thread count on the real
+  index (no LLM calls), then prints the fastest set-up that matches PyTorch's hit rate.
+- **OpenVINO engines** (`--extra rerank-openvino`): `openvino-cpu` and `openvino-gpu` (Intel
+  integrated graphics, 16-bit) run the same ONNX export; CPU scores match PyTorch to 2e-5 on a
+  tiny model. OpenVINO telemetry is switched off (`OPENVINO_TELEMETRY_OPTOUT=1`) before import.
+- **`manage.py rerank-bench` on the laptop, 2026-12-12** (21 test questions, 20 candidates each):
+  torch 20/21, 10.10 s median; onnx 20/21, 7.35 s; onnx-int8 (per-channel) 19/21, 15.55 s;
+  openvino-cpu 20/21, 20.97 s; **openvino-gpu (Intel Arc integrated graphics) 20/21, 1.07 s**
+  median (max 1.26 s). Chosen: `RERANKER_BACKEND=openvino-gpu` in the laptop `.env`. Same hit rate
+  as PyTorch, about 10x faster. Machines without Intel graphics keep the default `torch`.
+- `manage.py latency` now waits for the warm search, empties the search cache before each
+  question (so repeats don't flatter the numbers), and shows a separate Search column.
+- Unchanged: retrieval candidates (20), 512 tokens, prompts, guards, masking, LLM calls.
+- Tests: `tests/test_search_speed.py` (cache, plan isolation, BM25 reload, ONNX = PyTorch on
+  tiny BERT and XLM-R models). Fast suite here: 223 passed; the 28 errors and 1 failure are the
+  DB-seed tests that cannot run in this workspace (same on main).
+
 ## Next steps (exact)
 
 1. **Latency** — profile the ~25 s document questions (reranker on CPU, model warm-up, two LLM
@@ -1047,3 +1085,13 @@ existing hooks, requests and state logic.
 - Follow-up polish (Ali's picks): new "Guardian" logo (jade shield, lowercase m, gold dot) in the
   header, login and favicon; calmer premium styling: sentence-case labels instead of monospace caps,
   one jade accent, far fewer glows, softer backdrop and subtler motion.
+- Two looks (Ali, 2026-12-12): customer screens (login, member and provider chat) use a light
+  "Ivory & Evergreen" theme (`.theme-customer`: ivory surfaces, white cards, evergreen buttons, gold
+  detail, Fraunces serif headings, no glows or tech styling). Staff screens (agent console, admin
+  insights) and the Security view drawer keep the dark futuristic Obsidian Jade look (`.theme-dev`).
+  Switched in `App.tsx` by role; no logic changed. Checked all 19 screens again in headless Chrome.
+- Premium motion details on customer screens: headline words rise in, a gold underline draws under
+  the rotating phrase and greeting, light slowly passes across gradient headline words, the login
+  card's top edge draws in, cards lift and deepen their shadow on hover, the demo-account highlight
+  slides between choices, the welcome logo floats inside a breathing halo, and two soft pools of
+  light drift on the ivory backdrop. Every loop stops under reduced motion.

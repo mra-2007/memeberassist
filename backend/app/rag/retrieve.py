@@ -23,6 +23,8 @@ for both rather than either.
 from __future__ import annotations
 
 import logging
+import threading
+from collections import OrderedDict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import cast
@@ -32,7 +34,7 @@ from chromadb.api.types import Where
 from app.ai.embeddings import encode_query
 from app.ai.reranker import rerank
 from app.rag.chunk import Chunk
-from app.rag.index_store import Bm25Index, get_collection, load_bm25
+from app.rag.index_store import BM25_PATH, Bm25Index, cached_bm25, search_collection
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +88,30 @@ MAX_CHUNKS_PER_SHARED_DOC = 2
 
 #: ``plan_id`` of a document that applies to every member.
 ALL_PLANS = "ALL"
+
+#: Searches remembered, so an identical question under the same plan skips the
+#: reranker. Retrieval is deterministic for a fixed index, so a remembered
+#: result is exactly what a fresh search would return. The key includes the
+#: plan id (the plan filter still applies) and the BM25 file's modification
+#: time, so rebuilding the index empties it in effect.
+RESULT_CACHE_SIZE = 256
+
+_result_cache: OrderedDict[tuple[object, ...], list[Retrieved]] = OrderedDict()
+_result_cache_lock = threading.Lock()
+
+
+def clear_result_cache() -> None:
+    """Forget remembered searches (tests, and after an index rebuild)."""
+    with _result_cache_lock:
+        _result_cache.clear()
+
+
+def _index_stamp() -> float:
+    """Modification time of the BM25 file, which every index build rewrites."""
+    try:
+        return BM25_PATH.stat().st_mtime
+    except OSError:
+        return 0.0
 
 
 @dataclass(frozen=True)
@@ -170,7 +196,7 @@ def vector_search(
     query: str, *, plan_id: str | None, limit: int = VECTOR_TOP_K
 ) -> list[tuple[Chunk, float]]:
     """Vector search, filtered to the session's plan and the shared documents."""
-    collection = get_collection()
+    collection = search_collection()
     result = collection.query(
         query_embeddings=[encode_query(query).tolist()],
         n_results=limit,
@@ -201,14 +227,14 @@ def bm25_search(
     afterwards. Filtering after the fact is what keeps the plan rule in one
     place instead of two subtly different ones.
     """
-    index = index or load_bm25()
+    index = index or cached_bm25()
     allowed = set(allowed_plan_ids(plan_id))
     # Over-fetch, because the discarded hits are other plans' documents.
     hits = index.search(query, limit=limit * 4)
     if not hits:
         return []
 
-    collection = get_collection()
+    collection = search_collection()
     stored = collection.get(
         ids=[chunk_id for chunk_id, _ in hits], include=["documents", "metadatas"]
     )
@@ -367,6 +393,37 @@ def retrieve(
         Up to ``top_k`` chunks, best first, each carrying every score that
         ranked it. Empty when nothing passed the plan filter.
     """
+    key: tuple[object, ...] | None = None
+    if bm25_index is None:  # a caller's own index (evaluation) is never cached
+        key = (query, plan_id, top_k, vector_k, bm25_k, _index_stamp())
+        with _result_cache_lock:
+            hit = _result_cache.get(key)
+            if hit is not None:
+                _result_cache.move_to_end(key)
+                return list(hit)
+
+    kept = _retrieve_uncached(
+        query, plan_id=plan_id, top_k=top_k, vector_k=vector_k, bm25_k=bm25_k,
+        bm25_index=bm25_index,
+    )  # fmt: skip
+    if key is not None:
+        with _result_cache_lock:
+            _result_cache[key] = list(kept)
+            while len(_result_cache) > RESULT_CACHE_SIZE:
+                _result_cache.popitem(last=False)
+    return kept
+
+
+def _retrieve_uncached(
+    query: str,
+    *,
+    plan_id: str | None,
+    top_k: int,
+    vector_k: int,
+    bm25_k: int,
+    bm25_index: Bm25Index | None,
+) -> list[Retrieved]:
+    """The full search: both searches, fusion, reranking, cap and leak check."""
     vector_hits = vector_search(query, plan_id=plan_id, limit=vector_k)
     bm25_hits = bm25_search(query, plan_id=plan_id, index=bm25_index, limit=bm25_k)
     fused = reciprocal_rank_fusion(vector_hits, bm25_hits, plan_id=plan_id)[:RERANK_CANDIDATES]

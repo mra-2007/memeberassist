@@ -452,6 +452,30 @@ def provider_chain(kind: Literal["main", "aux"] = "main") -> list[str]:
     return settings.main_chain if kind == "main" else settings.aux_chain
 
 
+def warm_clients() -> list[str]:
+    """Import each configured provider's SDK and build its client, without calling it.
+
+    The first chat message otherwise pays for importing the SDK and building
+    the client: 2.6-5 s extra on the first Groq call on the Windows laptop. No
+    request is sent, so this costs no quota and sends no text anywhere.
+
+    Returns:
+        The providers whose clients are ready.
+    """
+    ready: list[str] = []
+    for name in dict.fromkeys([*provider_chain("main"), *provider_chain("aux")]):
+        adapter = _adapter_for(name)
+        if adapter is None:
+            continue
+        try:
+            getattr(adapter, "_client")()  # noqa: B009 -- private on purpose; same module
+        except Exception as error:  # a missing SDK shows up on the first real call too
+            logger.warning("could not prepare %s: %s", name, error)
+            continue
+        ready.append(name)
+    return ready
+
+
 def complete(
     messages: list[Message],
     *,

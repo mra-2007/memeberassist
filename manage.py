@@ -361,6 +361,16 @@ def latency(
 
 
 @app.command()
+def rerank_bench(
+    speed_questions: int = typer.Option(4, help="Questions timed per thread count."),
+    verbose: bool = typer.Option(False, "-v", "--verbose"),
+) -> None:
+    """Find the fastest reranker engine and thread count that keeps the hit rate."""
+    extra = ["--speed-questions", str(speed_questions)] + (["-v"] if verbose else [])
+    _script("bench_reranker", extra)
+
+
+@app.command()
 def eval_retrieval(
     calibrate: bool = typer.Option(
         False, "--calibrate", help="Also sweep the confidence threshold."

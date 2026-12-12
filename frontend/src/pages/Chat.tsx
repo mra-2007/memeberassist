@@ -253,12 +253,12 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                       transition={{ duration: 0.8, ease }}
                       className="relative mx-auto flex size-28 items-center justify-center"
                     >
-                      <span className="absolute inset-0 animate-spin-slow rounded-full border border-dashed border-tide-300/25" />
-                      <span className="absolute inset-3 rounded-full border border-tide-300/15" />
-                      <span className="absolute inset-0 animate-spin-slow">
-                        <span className="absolute -top-1 left-1/2 size-2 -translate-x-1/2 rounded-full bg-tide-300" />
+                      <span className="halo-breathe absolute inset-2 rounded-full bg-gradient-to-b from-tide-400/[0.12] to-signal-400/[0.08]" />
+                      <span className="halo-breathe-delayed absolute inset-2 rounded-full border border-tide-400/20" />
+                      <span className="absolute inset-2 rounded-full border border-tide-400/15" />
+                      <span className="float-gentle relative">
+                        <LogoMark size={56} />
                       </span>
-                      <LogoMark size={56} />
                     </motion.div>
 
                     <motion.p
@@ -269,6 +269,13 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                     >
                       Hello, {firstName}
                     </motion.p>
+                    <motion.span
+                      aria-hidden="true"
+                      className="gold-rule mx-auto mt-3 w-16"
+                      initial={{ scaleX: 0, opacity: 0 }}
+                      animate={{ scaleX: 1, opacity: 1 }}
+                      transition={{ delay: 0.5, duration: 0.9, ease }}
+                    />
 
                     <motion.h2
                       initial={{ opacity: 0, y: 14 }}
@@ -310,11 +317,11 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                             initial={{ opacity: 0, y: 18 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: 0.38 + index * 0.07, duration: 0.6, ease }}
-                            whileHover={{ y: -2 }}
+                            whileHover={{ y: -3 }}
                             whileTap={{ scale: 0.98 }}
-                            className="panel spotlight group flex items-center gap-3.5 p-4 text-left text-sm text-ink-200 disabled:opacity-50"
+                            className="panel spotlight interactive group flex items-center gap-3.5 p-4 text-left text-sm text-ink-200 disabled:opacity-50"
                           >
-                            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-tide-300/20 bg-tide-400/10 text-tide-300 transition group-hover:scale-110 group-hover:bg-tide-300 group-hover:text-abyss-950">
+                            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-tide-300/20 bg-tide-400/10 text-tide-300 transition duration-500 group-hover:-rotate-6 group-hover:scale-110 group-hover:bg-tide-300 group-hover:text-abyss-850">
                               <Icon size={18} aria-hidden="true" />
                             </span>
                             <span className="flex-1">{text}</span>
@@ -362,7 +369,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                         <div
                           className={`whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-[0.92rem] leading-relaxed ${
                             mine
-                              ? 'rounded-tr-md border border-tide-300/25 bg-gradient-to-br from-tide-700 to-[#08462e] text-ink-50'
+                              ? 'rounded-tr-md border border-tide-300/25 bg-gradient-to-br from-tide-700 to-[#08462e] text-[#f7f5f0]'
                               : `rounded-tl-md border bg-abyss-850/80 text-ink-100 backdrop-blur-md ${
                                   message.failed ? 'border-ember-400/30' : 'border-white/[0.07]'
                                 }`
@@ -692,7 +699,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 40 }}
               transition={{ duration: 0.45, ease }}
-              className="max-h-[30dvh] min-h-0 shrink-0 overflow-y-auto lg:max-h-none lg:w-80 xl:w-[22rem]"
+              className="theme-dev bg-abyss-900 max-h-[30dvh] min-h-0 shrink-0 overflow-y-auto lg:max-h-none lg:w-80 xl:w-[22rem]"
             >
               <SecurityPanel
                 key={chat.latestResponse?.message_id ?? 'pending'}

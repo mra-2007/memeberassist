@@ -98,6 +98,14 @@ class Settings(BaseSettings):
     #: Load the embedding and reranking models in the background at start-up,
     #: so the first question does not pay their ~20 s load time.
     warm_models: bool = True
+    #: Engine that runs the reranker: "torch" (default), "onnx", "onnx-int8",
+    #: "openvino-cpu" or "openvino-gpu" (Intel integrated graphics). Same model
+    #: weights in every engine; `manage.py rerank-bench` picks the fastest one
+    #: that keeps the hit rate. Exports are cached under data/cache/models/.
+    reranker_backend: str = "torch"
+    #: CPU threads for the reranker; 0 = library default. `manage.py rerank-bench`
+    #: measures which count is fastest on this machine.
+    reranker_threads: int = 0
     #: Put the masked retrieved passages into the pipeline trace. Off for
     #: ordinary chat, where the Security view shows the sources rather than
     #: their full text; on for ``manage.py eval``, whose RAGAS faithfulness

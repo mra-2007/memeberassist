@@ -48,8 +48,20 @@ def _wait_for_models(timeout_s: float = 300) -> None:
         models = registry.status()["local_models"]
         states = {m.get("state") for m in models if "bge" in str(m.get("name", ""))}
         if states and states <= {"ready", "failed"}:
+            # Loading is half of it: wait for the warm search too, so the
+            # first question is measured on a warm server, as a member sees it.
+            registry.search_warm.wait(max(0.0, timeout_s - (time.perf_counter() - started)))
             return
         time.sleep(2)
+
+
+def _forget_searches() -> None:
+    """Empty the search cache, if the rag extra is installed."""
+    try:
+        from app.rag.retrieve import clear_result_cache
+    except ImportError:
+        return
+    clear_result_cache()
 
 
 def _ask(client: TestClient, text: str, conversation: int | None) -> dict[str, Any]:
@@ -95,10 +107,11 @@ def main(argv: list[str] | None = None) -> int:
     from app.main import create_app
 
     with TestClient(create_app()) as client:  # runs start-up, including warm-up
-        console.print("Waiting for local models to warm up…")
+        console.print("Waiting for local models to warm up...")
         started = time.perf_counter()
         _wait_for_models()
-        console.print(f"Models ready after {time.perf_counter() - started:.0f} s.\n")
+        console.print(f"Models ready after {time.perf_counter() - started:.0f} s.")
+        console.print(f"Reranker engine: {settings.reranker_backend}\n")
 
         login = client.post(
             "/api/auth/login", json={"username": HERO, "password": settings.demo_password}
@@ -108,7 +121,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
         table = Table(title="Latency per question (ms)")
-        for column in ("Question", "Path", "Total", "Plan", "Tools+search", "Answer", "Providers"):
+        columns = ("Question", "Path", "Total", "Plan", "Tools", "Search", "Answer", "Providers")
+        for column in columns:
             table.add_column(column, overflow="fold")
         doc_totals: list[int] = []
         all_totals: list[int] = []
@@ -116,9 +130,12 @@ def main(argv: list[str] | None = None) -> int:
         for _ in range(args.rounds):
             conversation: int | None = None
             for question, from_documents in QUESTIONS:
+                # Each question is measured as if new: a repeated question is
+                # answered from the search cache and would flatter the numbers.
+                _forget_searches()
                 done = _ask(client, question, conversation)
                 if "error" in done:
-                    table.add_row(question, done["error"], str(done["wall_ms"]), "", "", "", "")
+                    table.add_row(question, done["error"], str(done["wall_ms"]), *[""] * 5)
                     continue
                 conversation = done.get("conversation_id", conversation)
                 trace = done.get("trace", {})
@@ -126,9 +143,18 @@ def main(argv: list[str] | None = None) -> int:
                 total = int(trace.get("total_ms") or done["wall_ms"])
                 plan = sum(v for k, v in timings.items() if k.startswith("plan"))
                 providers = ", ".join(m["provider"] for m in trace.get("models", []))
+                search = next(
+                    (
+                        t["ms"]
+                        for t in trace.get("tools", [])
+                        if t["name"] == "search_plan_documents"
+                    ),
+                    None,
+                )
                 table.add_row(
                     question, str(done.get("path")), str(total), str(plan or ""),
-                    str(timings.get("tools", "")), str(timings.get("answer", "")), providers,
+                    str(timings.get("tools", "")), "" if search is None else str(search),
+                    str(timings.get("answer", "")), providers,
                 )  # fmt: skip
                 all_totals.append(total)
                 if from_documents and done.get("path") in ("answered", "not_found"):
@@ -138,12 +164,12 @@ def main(argv: list[str] | None = None) -> int:
         target = 5000
         p90 = _p(doc_totals, 0.9)
         console.print(
-            f"\nDocument questions: p50 {_p(doc_totals, 0.5)} ms · p90 {p90} ms "
-            f"({len(doc_totals)} answers) · target p90 < {target} ms → "
+            f"\nDocument questions: p50 {_p(doc_totals, 0.5)} ms | p90 {p90} ms "
+            f"({len(doc_totals)} answers) | target p90 < {target} ms -> "
             + ("[green]met[/green]" if p90 and p90 < target else "[red]not met[/red]")
         )
         console.print(
-            f"All questions:      p50 {_p(all_totals, 0.5)} ms · p90 {_p(all_totals, 0.9)} ms"
+            f"All questions:      p50 {_p(all_totals, 0.5)} ms | p90 {_p(all_totals, 0.9)} ms"
         )
         if all_totals:
             console.print(f"Mean of all:        {int(statistics.mean(all_totals))} ms")
