@@ -329,3 +329,15 @@ class TestVocabularyExpansion:
         assert result.results[:4] == primary[:4]
         assert result.results[-1] == correct
         assert foreign not in result.results
+        assert result.top_score == 0.4
+        assert result.answerable
+
+        # Strong fallback similarity must not override weak primary confidence.
+        primary[:] = [
+            make_result(make_chunk(str(i)), rerank=0.001)
+            for i in range(5)
+        ]
+        weak = search("Is physiotherapy covered?", plan_id=HERO_PLAN)
+        assert weak.results[-1] == correct
+        assert weak.top_score == 0.001
+        assert not weak.answerable

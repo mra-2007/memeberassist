@@ -153,6 +153,10 @@ def test_cost_estimate_accepts_loose_argument_spellings(api) -> None:
     done = _chat(client, "How much will a knee MRI cost me?")
     tool = done["trace"]["tools"][0]
     assert tool["name"] == "estimate_cost" and tool["ok"], tool
+    assert "search_plan_documents" in [
+        t["name"] for t in done["trace"]["tools"]
+    ]
+
 
 
 def test_another_members_claim_is_not_found(api) -> None:

@@ -1165,3 +1165,29 @@ Known limitations:
 - Independent retrieval of both complete questions is not implemented.
 - Fallback retrieval introduces scores from different queries.
 - End-to-end answer correctness and latency remain to be measured.
+
+### 13 Dec 2026 - Targeted answer-quality corrections
+
+Initial targeted live evaluation:
+- Correctness: 0/7.
+- Fact support: 5/15 (33.3%).
+- Retrieval: 4/7 (57.1%).
+- Zero raw identifier leaks across 38 router calls.
+
+Corrections implemented:
+- Member-plan evidence distinguished from shared guidance.
+- Network-specific coverage interpretation strengthened.
+- Cost document retrieval enforced when a tool slot is available.
+- Pending authorization lookup restricted to the member and procedure.
+- Unlinked authorization requests explicitly distinguished.
+- Structured coinsurance and deductible conditions supplied.
+- Confidence calculated from primary-query scores only.
+- Calibration script aligned with runtime confidence scoring.
+
+Verification:
+- Combined CPU regression: 424 passed, zero failures.
+- Local retrieval: 21/21 (100%).
+- Calibration: 25/27 correct at fitted threshold 0.03366.
+- Existing threshold 0.033 retained.
+- Correct refusal remains 50%, below target.
+- Live answer-quality improvement still requires verification.

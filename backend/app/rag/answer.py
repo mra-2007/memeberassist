@@ -90,6 +90,10 @@ def search(
     )
     results = retrieve(expanded, plan_id=plan_id, top_k=top_k, bm25_index=bm25_index)
 
+    # Confidence must use scores from the same question.
+    # Benefit-only fallback searches supplement evidence, not confidence.
+    verdict = confidence_verdict(results)
+
     for benefit in benefits[:1]:
         if not plan_id or plan_id == "ALL" or top_k < 2:
             break
@@ -122,7 +126,6 @@ def search(
         if matches:
             results = (results[:top_k - 1] + matches[:1])
 
-    verdict = confidence_verdict(results)
     return SearchOutcome(
         results=results,
         answerable=verdict.answerable,

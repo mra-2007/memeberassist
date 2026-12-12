@@ -50,6 +50,11 @@ def search_plan_documents(ctx: ToolContext, args: SearchArgs) -> ToolResult:
             {
                 "label": label,
                 "document": chunk.title,
+                "evidence_scope": (
+                    "member_plan"
+                    if plan_id and plan_id != "ALL" and chunk.plan_id == plan_id
+                    else "shared_guidance"
+                ),
                 "section": chunk.section,
                 "page": chunk.page,
                 "text": chunk.text,

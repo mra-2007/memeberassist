@@ -151,6 +151,10 @@ def estimate_cost(ctx: ToolContext, args: EstimateArgs) -> ToolResult:
         "plan": plan.name,
         "plan_benefit": mapping.benefit_name,
         "plan_rule": rule.display_text,
+        "after_deductible": rule.after_deductible,
+        "coinsurance_fraction": (
+            str(rule.coinsurance) if rule.coinsurance is not None else None
+        ),
         "covered": rule.is_covered,
         "deductible_left_before": _money(left.deductible_left),
         "out_of_pocket_left_before": _money(left.oop_left),

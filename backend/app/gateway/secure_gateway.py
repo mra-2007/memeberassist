@@ -199,7 +199,9 @@ def _context_block(sources: list[Source], passages: list[dict[str, Any]]) -> str
     for passage in passages:
         lines.append(
             f"[{passage['label']}] {passage['document']} — {passage['section']} "
-            f"(page {passage['page']})\n{passage['text']}"
+            f"(page {passage['page']}; "
+            f"scope: {passage.get('evidence_scope', 'unspecified')})\n"
+            f"{passage['text']}"
         )
     return "<context>\n" + "\n\n".join(lines) + "\n</context>" if sources else ""
 
@@ -656,7 +658,24 @@ class _Run:
         )  # fmt: skip
         seen: set[str] = set()
         stage = time.perf_counter()
-        for request in plan.tools:
+        requests = list(plan.tools)
+        names = {request["name"] for request in requests}
+
+        if (
+            plan.intent == "cost"
+            and "estimate_cost" in names
+            and "search_plan_documents" not in names
+            and len(requests) < MAX_TOOLS_PER_MESSAGE
+        ):
+            question = (plan.standalone_question or self.masked)[:400]
+            if len(question) >= 3:
+                requests.append({
+                    "name": "search_plan_documents",
+                    "args": {"question": question},
+                })
+                self.trace["cost_document_search_added"] = True
+
+        for request in requests:
             name = request["name"]
             if name in seen:  # one call per tool keeps source labels unambiguous
                 continue

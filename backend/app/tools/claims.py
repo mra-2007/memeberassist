@@ -13,8 +13,9 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.db.models import Claim, ProcedurePrice, Provider
+from app.db.models import Claim, PaRequest, ProcedurePrice, Provider
 from app.gateway.tool_registry import Tool, ToolContext, ToolResult, register
+from app.services import pa
 from app.tools.reference import code_benefits, icd10_titles
 
 NOT_FOUND = "I couldn't find that claim on your account."
@@ -101,6 +102,34 @@ def _claim_view(ctx: ToolContext, claim: Claim, *, detailed: bool) -> dict[str, 
             "prior_authorization_on_file": claim.pa_id,
         }
     )
+    if claim.pa_id:
+        authorization = ctx.db.scalar(
+            select(PaRequest).where(
+                PaRequest.pa_id == claim.pa_id,
+                PaRequest.member_id == claim.member_id,
+            )
+        )
+        if authorization is not None:
+            view["related_prior_authorization"] = pa.pa_view(authorization)
+
+    if claim.status == "DENIED" and claim.denial_code == "PA_MISSING":
+        pending = ctx.db.scalars(
+            select(PaRequest).where(
+                PaRequest.member_id == claim.member_id,
+                PaRequest.hcpcs_code == claim.hcpcs_code,
+                PaRequest.status == "PENDING",
+            ).order_by(PaRequest.submitted_at.desc()).limit(5)
+        ).all()
+
+        if pending:
+            view["pending_authorizations_for_same_procedure"] = [
+                pa.pa_view(request) for request in pending
+            ]
+            view["authorization_relationship_note"] = (
+                "These pending requests concern the same procedure, "
+                "but are not necessarily linked to this denied claim."
+            )
+
     if claim.status == "DENIED":
         view["denial_code"] = claim.denial_code
         view["denial_reason"] = claim.denial_reason
