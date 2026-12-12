@@ -887,6 +887,11 @@ shape (12 layers, 768 wide), 20 candidates of 150-480 tokens. The real numbers c
 - **OpenVINO engines** (`--extra rerank-openvino`): `openvino-cpu` and `openvino-gpu` (Intel
   integrated graphics, 16-bit) run the same ONNX export; CPU scores match PyTorch to 2e-5 on a
   tiny model. OpenVINO telemetry is switched off (`OPENVINO_TELEMETRY_OPTOUT=1`) before import.
+- **`manage.py rerank-bench` on the laptop, 2026-12-12** (21 test questions, 20 candidates each):
+  torch 20/21, 10.10 s median; onnx 20/21, 7.35 s; onnx-int8 (per-channel) 19/21, 15.55 s;
+  openvino-cpu 20/21, 20.97 s; **openvino-gpu (Intel Arc integrated graphics) 20/21, 1.07 s**
+  median (max 1.26 s). Chosen: `RERANKER_BACKEND=openvino-gpu` in the laptop `.env`. Same hit rate
+  as PyTorch, about 10x faster. Machines without Intel graphics keep the default `torch`.
 - `manage.py latency` now waits for the warm search, empties the search cache before each
   question (so repeats don't flatter the numbers), and shows a separate Search column.
 - Unchanged: retrieval candidates (20), 512 tokens, prompts, guards, masking, LLM calls.
