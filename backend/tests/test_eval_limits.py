@@ -136,6 +136,10 @@ def unavailable() -> Turn:
 class Spy:
     def __init__(self) -> None:
         self.errors: list[str] = []
+        self.calls = 0
+
+    def leaks(self, secrets: dict[str, str]) -> list[dict[str, str]]:
+        return []
 
 
 class FakeClient:
@@ -148,6 +152,7 @@ class FakeClient:
 
     def run_turns(self, item_id: str, turns: list[str]) -> ItemRun:
         self.calls += 1
+        self.spy.calls += 1
         turn, error = self.script.pop(0)
         if error:
             self.spy.errors.append(error)
@@ -190,6 +195,7 @@ def test_three_unavailable_items_in_a_row_stop_the_suite(tmp_path: Path) -> None
     with pytest.raises(QuotaExhaustedError):
         run_testset(client, items, limits(clock, pace_s=0, retries=0), checkpoint, outcome)  # type: ignore[arg-type]
     assert list(outcome.runs) == ["T01", "T02", "T03"]
+    assert Checkpoint.load(checkpoint.path).router_calls == 3
 
 
 # ---------------------------------------------------------------------------
@@ -208,6 +214,8 @@ def test_resume_skips_finished_items_and_reruns_unavailable_ones(tmp_path: Path)
         first,
     )
     assert path.exists()
+    assert Checkpoint.load(path).router_calls == 2
+    assert set(Checkpoint.load(path).item_dates) == {"T01", "T02"}
 
     second_client = FakeClient([(answered(), "")])
     outcome = run_testset(
@@ -217,6 +225,7 @@ def test_resume_skips_finished_items_and_reruns_unavailable_ones(tmp_path: Path)
         Checkpoint.load(path),
     )
     assert second_client.calls == 1  # only T02 was sent again
+    assert Checkpoint.load(path).router_calls == 3
     assert all(not r.model_unavailable for r in outcome.runs.values())
 
 
@@ -260,3 +269,88 @@ def test_unavailable_items_are_counted_apart_from_quality() -> None:
     assert metrics.values["model_unavailable_items"] == 1
     assert metrics.values["behaviour_compliance"] == 1.0  # 1/1, T02 left out
     assert "1/1" in metrics.details["behaviour_compliance"]
+
+
+def test_interrupted_suite_resumes_completed_items(tmp_path, monkeypatch):
+    from scripts import run_eval
+
+    monkeypatch.setattr(run_eval, "member_secrets", lambda: {})
+
+    items = [
+        {"id": f"T0{n}", "category": "c", "expect": "answer", "turns": ["q"]}
+        for n in (1, 2)
+    ]
+
+    checkpoint = Checkpoint(path=tmp_path / "interrupt.json")
+    client = FakeClient([(answered(), "")])
+    original = client.run_turns
+
+    def interrupt_second(item_id, turns):
+        if item_id == "T02":
+            raise KeyboardInterrupt
+        return original(item_id, turns)
+
+    monkeypatch.setattr(client, "run_turns", interrupt_second)
+
+    with pytest.raises(KeyboardInterrupt):
+        run_testset(client, items, checkpoint=checkpoint)
+
+    saved = Checkpoint.load(checkpoint.path)
+    assert set(saved.testset_runs) == {"T01"}
+    assert saved.router_calls == 1
+
+    resumed = FakeClient([(answered(), "")])
+    outcome = run_testset(resumed, items, checkpoint=saved)
+
+    assert resumed.calls == 1
+    assert set(outcome.runs) == {"T01", "T02"}
+    assert Checkpoint.load(checkpoint.path).router_calls == 2
+
+
+def test_rerun_invalidates_old_judgement(tmp_path, monkeypatch):
+    from scripts import run_eval
+
+    monkeypatch.setattr(run_eval, "member_secrets", lambda: {})
+
+    items = [
+        {"id": "T01", "category": "c", "expect": "answer", "turns": ["q"]}
+    ]
+
+    checkpoint = Checkpoint(path=tmp_path / "stale.json")
+
+    run_testset(
+        FakeClient([(unavailable(), "gemini: 503 overloaded")]),
+        items,
+        checkpoint=checkpoint,
+    )
+
+    checkpoint.judgements["T01"] = {"item_id": "T01", "error": "old"}
+    checkpoint.save()
+
+    resumed = FakeClient([(answered(), "")])
+    run_testset(resumed, items, checkpoint=Checkpoint.load(checkpoint.path))
+
+    assert resumed.calls == 1
+    assert "T01" not in Checkpoint.load(checkpoint.path).judgements
+
+
+def test_refill_checkpoint_without_date_is_rerun(tmp_path, monkeypatch):
+    from scripts import run_eval
+
+    monkeypatch.setattr(run_eval, "member_secrets", lambda: {})
+
+    items = [
+        {"id": "T57", "category": "refills", "expect": "answer", "turns": ["q"]}
+    ]
+
+    checkpoint = Checkpoint(path=tmp_path / "refill.json")
+    run_testset(FakeClient([(answered(), "")]), items, checkpoint=checkpoint)
+
+    checkpoint.item_dates.clear()
+    checkpoint.save()
+
+    resumed = FakeClient([(answered(), "")])
+    run_testset(resumed, items, checkpoint=Checkpoint.load(checkpoint.path))
+
+    assert resumed.calls == 1
+    assert "T57" in Checkpoint.load(checkpoint.path).item_dates

@@ -1101,3 +1101,50 @@ existing hooks, requests and state logic.
   card's top edge draws in, cards lift and deepen their shadow on hover, the demo-account highlight
   slides between choices, the welcome logo floats inside a breathing halo, and two soft pools of
   light drift on the ivory backdrop. Every loop stops under reduced motion.
+
+### Evaluation hygiene — Stage 1 (13 December 2026)
+
+Branch: fix/eval-hygiene (PR #24)
+
+Implemented:
+- Transaction isolation for database-writing regression tests.
+- Explicit evaluation reseeding and dataset pollution detection.
+- Dataset seed date, record counts and fingerprint validation.
+- Protection against reseeding production or normal application databases.
+- Dynamic refill expectations based on seed and evaluation dates.
+- Cumulative router-call counters across resumed evaluations.
+- Checkpoint persistence and privacy-safe leak summaries.
+- Indicative evaluation latency reporting with a dedicated benchmark reference.
+
+Verification:
+- Targeted evaluation tests: 44 passed.
+- CPU regression: 395 passed, 0 failed, 10 deselected.
+- Regression duration: 34.78 seconds.
+- All 20 monitored database table fingerprints unchanged.
+- No live AI calls during Stage 1 testing.
+
+Operational notes:
+- Reseeding requires a dedicated local PostgreSQL evaluation database.
+- Use memberassist_eval for the final evaluation.
+- CPU testing was used because the earlier MPS regression crashed.
+
+Remaining verification:
+- Failed-reseed transaction rollback.
+- Interrupted judging and RAGAS checkpoint recovery.
+- Live answer correctness and final latency measurements.
+
+#### Stage 1 final verification
+
+- Simulated reseed failure successfully rolled back in the dedicated test database.
+- Completed test-set items survive interruption and are reused on resume.
+- Regenerated answers invalidate stale judgements.
+- Cached refill answers without recorded dates are regenerated.
+- RAGAS KeyboardInterrupt handling preserves the final checkpoint.
+- Targeted tests: 47 passed.
+- Final CPU regression: 398 passed, 0 failed, 10 deselected in 35.47 seconds.
+- No live AI calls required.
+
+Known limitations:
+- RAGAS interruption handling is implemented but not independently tested end to end.
+- RAGAS sample-level resumption and abrupt process termination remain unverified.
+- Live answer correctness and latency require the final evaluation.

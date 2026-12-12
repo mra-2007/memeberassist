@@ -6,7 +6,8 @@ and the stub stands in for Gemini/Groq. The user-facing quality of answers is
 measured separately by the live evaluation against the real models.
 
 Runs against the seeded development database and the built index, and skips
-cleanly when either is missing. It adds conversations and audit rows.
+cleanly when either is missing. Every write happens inside `isolated_db`'s
+transaction, so no conversations or audit rows survive the run.
 """
 
 from __future__ import annotations
@@ -37,7 +38,10 @@ def _seeded() -> bool:
         return False
 
 
-pytestmark = pytest.mark.skipif(not _seeded(), reason="database not seeded")
+pytestmark = [
+    pytest.mark.skipif(not _seeded(), reason="database not seeded"),
+    pytest.mark.usefixtures("isolated_db"),
+]
 
 
 class StubModel:
@@ -51,6 +55,7 @@ class StubModel:
 
         llm_router._assert_masked(messages)
         self.seen += [m.content for m in messages]
+        assert not any(RAW.search(m.content) for m in messages), "Raw identifier reached model"
         system, last = messages[0].content, messages[-1].content
         if "planning step" in system:
             low = last.lower()
@@ -78,8 +83,8 @@ class StubModel:
         return llm_router.Completion(text=text, provider="stub", model="stub", latency_ms=1)
 
 
-@pytest.fixture(scope="module")
-def api() -> Iterator[tuple[TestClient, StubModel]]:
+@pytest.fixture
+def api(isolated_db: None) -> Iterator[tuple[TestClient, StubModel]]:
     settings = get_settings()
     if not settings.demo_password:
         pytest.skip("DEMO_PASSWORD not set")
@@ -92,8 +97,8 @@ def api() -> Iterator[tuple[TestClient, StubModel]]:
         expanded, benefits = rag_answer.expand_query(question)
         try:
             hits = bm25_search(expanded, plan_id=plan_id, limit=5)
-        except Exception:
-            pytest.skip("search index not built")
+        except FileNotFoundError as exc:
+            pytest.skip(f"search index not built: {exc}")
         found = [
             Retrieved(chunk=c, vector_score=None, vector_rank=None, bm25_score=s,
                       bm25_rank=i + 1, rrf_score=0.0, rerank_score=0.5)
@@ -193,7 +198,10 @@ def test_handoff_creates_a_queue_item(api) -> None:
 
 
 def test_no_model_ever_saw_a_raw_identifier(api) -> None:
-    _, stub = api
+    client, stub = api
+    _chat(client, "Why was my last claim denied?")
+    _chat(client, "How much will a knee MRI cost me?")
+    _chat(client, f"Show me claims of member {OTHER}")
     assert stub.seen
     leaks = [text for text in stub.seen if RAW.search(text)]
     assert not leaks
