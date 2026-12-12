@@ -1297,6 +1297,7 @@ def main(argv: list[str] | None = None) -> int:
         help=f"comma-separated suites to run: {', '.join(SUITES)}",
     )
     parser.add_argument("--limit", type=int, default=0, help="only the first N items per suite")
+    parser.add_argument("--ids", default="", help="comma-separated test-set IDs")
     parser.add_argument("--no-ragas", action="store_true", help="skip RAGAS faithfulness")
     parser.add_argument(
         "--ragas-judge",
@@ -1330,6 +1331,36 @@ def main(argv: list[str] | None = None) -> int:
     if unknown:
         console.print(f"[red]Unknown suite(s): {', '.join(sorted(unknown))}[/red]")
         return 2
+
+    selected_ids = {part.strip() for part in args.ids.split(",") if part.strip()}
+
+    if args.ids and not selected_ids:
+        parser.error("--ids requires at least one question ID")
+
+    if selected_ids and wanted != {"testset"}:
+        parser.error("--ids requires --only testset")
+
+    if selected_ids and args.limit:
+        parser.error("--ids and --limit cannot be combined")
+
+    selected_items = load_yaml(TESTSET) if "testset" in wanted else []
+
+    if selected_ids:
+        available_ids = {str(item["id"]) for item in selected_items}
+        missing_ids = selected_ids - available_ids
+
+        if missing_ids:
+            parser.error("Unknown question IDs: " + ", ".join(sorted(missing_ids)))
+
+        selected_items = [
+            item for item in selected_items
+            if str(item["id"]) in selected_ids
+        ]
+
+        console.print(
+            "Selected questions: "
+            + ", ".join(str(item["id"]) for item in selected_items)
+        )
 
     if "testset" in wanted and not args.no_ragas:
         try:
@@ -1410,9 +1441,8 @@ def main(argv: list[str] | None = None) -> int:
     seed_path = checkpoint_path.with_suffix(".seed.json")
 
     try:
-        if args.resume:
-            if not checkpoint_path.exists() or not seed_path.exists():
-                raise ValueError("Missing checkpoint or seed metadata.")
+        if args.resume and (not checkpoint_path.exists() or not seed_path.exists()):
+            raise ValueError("Missing checkpoint or seed metadata.")
 
         seed_metadata = (
             reseed_database() if args.reseed else validate_database(resume=args.resume)
@@ -1459,11 +1489,12 @@ def main(argv: list[str] | None = None) -> int:
             if "testset" in wanted:
                 console.print("\n[bold]Test set[/bold] — eval/testset.yaml through /api/chat")
                 testset = TestsetOutcome(
-                    runs={}, behaviour={}, judgements={}, items=trim(load_yaml(TESTSET))
+                    runs={}, behaviour={}, judgements={}, items=trim(selected_items)
                 )
                 run_testset(client, testset.items, limits, checkpoint, testset)
 
                 from datetime import date
+
                 from scripts.eval_dates import resolve_expected_facts
 
                 testset.items = [
@@ -1546,6 +1577,12 @@ def main(argv: list[str] | None = None) -> int:
             resume += f" --label {args.label}"
         if args.only != ",".join(SUITES):
             resume += f" --only {args.only}"
+        if args.ids:
+            resume += f" --ids {args.ids}"
+        if args.no_ragas:
+            resume += " --no-ragas"
+        if args.no_judge:
+            resume += " --no-judge"
         console.print(
             "\n[yellow]This report is partial.[/yellow] Finished items are saved in "
             f"{checkpoint_path.name}. When the quota resets (Gemini: next day; Groq: "

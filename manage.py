@@ -393,6 +393,7 @@ def eval_retrieval(
 def run_eval(
     only: str = typer.Option("testset,attacks,benign,pii", help="Comma-separated suites to run."),
     limit: int = typer.Option(0, help="Only the first N items of each suite."),
+    ids: str = typer.Option("", help="Comma-separated test-set question IDs."),
     no_ragas: bool = typer.Option(False, "--no-ragas", help="Skip RAGAS faithfulness."),
     no_judge: bool = typer.Option(False, "--no-judge", help="Skip the correctness judge."),
     ragas_judge: str = typer.Option(
@@ -417,6 +418,8 @@ def run_eval(
         extra.append("--resume")
     if limit:
         extra += ["--limit", str(limit)]
+    if ids:
+        extra += ["--ids", ids]
     if no_ragas:
         extra.append("--no-ragas")
     if no_judge:
