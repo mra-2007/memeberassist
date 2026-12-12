@@ -217,6 +217,23 @@ class GeminiAdapter:
         except Exception as error:
             raise LlmError(self.name, _clean(error), retryable=False) from error
 
+    def _thinking(self):  # type: ignore[no-untyped-def]
+        """The configured thinking level for the main Gemini model, or None for its default.
+
+        Only the main model (``gemini``) takes it: the lite model is left on
+        its own default rather than risk a level it does not support.
+        """
+        from google.genai import types
+
+        level = get_settings().gemini_thinking_level.strip().upper()
+        if self.name != "gemini" or not level:
+            return None
+        if level not in {"MINIMAL", "LOW", "MEDIUM", "HIGH"}:
+            raise LlmError(
+                self.name, f"GEMINI_THINKING_LEVEL={level!r} is not a level", retryable=False
+            )
+        return types.ThinkingConfig(thinking_level=types.ThinkingLevel(level))
+
     def complete(
         self, messages: list[Message], *, temperature: float, max_tokens: int
     ) -> Completion:
@@ -234,6 +251,7 @@ class GeminiAdapter:
             temperature=temperature,
             max_output_tokens=max_tokens,
             system_instruction=system,
+            thinking_config=self._thinking(),
         )
         started = time.perf_counter()
         try:
@@ -450,6 +468,30 @@ def provider_chain(kind: Literal["main", "aux"] = "main") -> list[str]:
         # Privacy mode means nothing leaves the machine, so there is no fallback.
         return ["ollama"]
     return settings.main_chain if kind == "main" else settings.aux_chain
+
+
+def warm_clients() -> list[str]:
+    """Import each configured provider's SDK and build its client, without calling it.
+
+    The first chat message otherwise pays for importing the SDK and building
+    the client: 2.6-5 s extra on the first Groq call on the Windows laptop. No
+    request is sent, so this costs no quota and sends no text anywhere.
+
+    Returns:
+        The providers whose clients are ready.
+    """
+    ready: list[str] = []
+    for name in dict.fromkeys([*provider_chain("main"), *provider_chain("aux")]):
+        adapter = _adapter_for(name)
+        if adapter is None:
+            continue
+        try:
+            getattr(adapter, "_client")()  # noqa: B009 -- private on purpose; same module
+        except Exception as error:  # a missing SDK shows up on the first real call too
+            logger.warning("could not prepare %s: %s", name, error)
+            continue
+        ready.append(name)
+    return ready
 
 
 def complete(
