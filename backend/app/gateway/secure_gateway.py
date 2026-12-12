@@ -39,6 +39,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.ai import signals
+from app.config import get_settings
 from app.db.models import Claim, Conversation, Member, Message, User
 from app.gateway import audit, llm_router
 from app.gateway.input_guard import POLITE_REFUSAL, check_input
@@ -316,7 +317,7 @@ class _Run:
                 "sources": [
                     {
                         "label": s.label, "title": s.title, "section": s.section, "page": s.page,
-                        "url": s.url, "score": s.score, "found_by": s.found_by,
+                        "url": s.url, "doc_id": s.doc_id, "score": s.score, "found_by": s.found_by,
                     }
                     for s in self.sources
                 ],
@@ -690,6 +691,10 @@ class _Run:
         context = _context_block(self.sources, passages)
         if context:
             parts.append(context)
+        if passages and get_settings().trace_passages:
+            # The masked context exactly as the answering model received it.
+            # Off by default; the evaluation's faithfulness judge turns it on.
+            self.trace["passages"] = passages
         system = answer_prompt(detailed=detailed)
         tone = sentiment.tone_instruction(self.trace.get("signals", {}).get("mood", ""))
         if tone:
