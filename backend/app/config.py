@@ -103,6 +103,11 @@ class Settings(BaseSettings):
     #: CPU threads for the reranker; 0 = library default. `manage.py rerank-bench`
     #: measures which count is fastest on this machine.
     reranker_threads: int = 0
+    #: Put the masked retrieved passages into the pipeline trace. Off for
+    #: ordinary chat, where the Security view shows the sources rather than
+    #: their full text; on for ``manage.py eval``, whose RAGAS faithfulness
+    #: judge needs the exact context the answering model saw.
+    trace_passages: bool = False
     #: Injection-classifier score at or above which a message is blocked when
     #: the planning model also flags it. Not yet calibrated on this corpus.
     injection_block_threshold: float = 0.98

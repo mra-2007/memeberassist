@@ -827,10 +827,23 @@ button in the frontend (teammate).
   14 PA requests, 40 timed answers): every chart and card renders with the fixture's numbers (for example 7 of 40 fallback
   answers, as seeded). Denial-reason labels widened so long codes are not cut off.
 
-## Phase 18 — Final, `v2-final` ⬜ not started
+## Phase 18 — Final, `v2-final` 🟡 docs done, laptop run pending
 
-- [ ] Full regression and redeploy; `docs/report_material.md`; demo rehearsal checklist
+- [x] Section 17 docs brought up to date with `main` (2026-12-11, branch `claude/phase18-docs`):
+      README, `docs/architecture.md` (Mermaid, phases 9–17), new `docs/security.md`, new
+      `docs/ai_stack.md`, `docs/data_sources.md` (week-2 status), `docs/evaluation.md` (latest
+      table), new `docs/demo_script.md`, new `docs/report_material.md`
+- [x] Demo rehearsal checklist: `docs/demo_rehearsal.md` (Windows commands, one per line)
+- [ ] Full regression on final `main` (`manage.py test`, `eval-retrieval --calibrate`,
+      `latency --rounds 2`); numbers into `docs/evaluation.md`
+- [ ] `demo-check` all PASS with working AI keys
+- [ ] Live checks: statement upload (incl. hidden injection), angry → handoff, calm → no handoff
 - [ ] Tag `v2-final`
+
+Gaps found while writing the docs, closed 2026-12-12 (branch `claude/eval-runner`): the live
+eval runner from `backend-eval` (commit f465e63, `manage.py eval` + RAGAS) brought into `main`;
+`testset.yaml` grown from 50 to 70 (T51–T70, week-2 features); `demo_check.py` now reports out of
+the 9 checks it runs. Still to run on the laptop: `manage.py eval --label final`.
 
 ---
 

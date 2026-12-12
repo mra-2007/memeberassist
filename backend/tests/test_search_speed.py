@@ -15,6 +15,9 @@ from pathlib import Path
 
 import pytest
 
+# Before anything imports openvino: its usage telemetry stays off in tests too.
+os.environ["OPENVINO_TELEMETRY_OPTOUT"] = "1"
+
 pytest.importorskip("chromadb")
 pytest.importorskip("rank_bm25")
 

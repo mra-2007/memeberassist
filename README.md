@@ -19,13 +19,18 @@ prior-authorization automation, and claims & utilization analytics.
 
 ## Status
 
-- Core frontend implemented and merged into main.
-- Docker deployment with local HTTPS implemented.
-- PostgreSQL migrations and synthetic data seeding verified.
-- All four local AI models packaged and verified offline.
-- Automated demo checker implemented.
-- Fast test suite: 196 passed, 1 skipped, 10 deselected.
-- Live demo acceptance pending cloud LLM credentials.
+As of 2026-12-11:
+
+- **Phases 0–13 and 15–17 are on `main`**: core chat (coverage, claims, cost, codes, handoff),
+  Security view, agent console, Docker + HTTPS, statement upload (9), appeal letters (10),
+  provider mode and PA (11), find a doctor (12), suggestion chips (13), refill reminders (15),
+  sentiment (16), insights dashboard (17).
+- **Open PRs:** #14 voice input with local faster-whisper (Phase 14), #15 faster document search.
+- **Phase 18 (final):** docs done; laptop regression, `demo-check` and tag `v2-final` still to do.
+  Checklist: [docs/demo_rehearsal.md](docs/demo_rehearsal.md).
+- Fast test suite: 305 passed on the laptop (PostgreSQL), 2026-12-11.
+- Known gaps: intent classifier not trained; final live eval (`manage.py eval`) not run yet; latency above
+  target on document questions. See [docs/evaluation.md](docs/evaluation.md).
 
 See [PROGRESS.md](PROGRESS.md) for evidence and blockers,
 [MASTER_PROMPT.md](MASTER_PROMPT.md) for the specification,
@@ -48,10 +53,7 @@ and [CLAUDE.md](CLAUDE.md) for development rules.
 ```bash
 git clone https://github.com/mra-2007/memeberassist.git
 cd memeberassist
-git checkout deploy
 ```
-
-The deploy branch is used until deployment changes are merged.
 
 ### 2. Configure the environment
 
@@ -129,7 +131,7 @@ Install uv, Python 3.11 and Node.js 20 or newer for host-side
 development and testing.
 
 ```bash
-uv sync --locked --extra rag --extra security --extra ai --extra llm
+uv sync --locked --extra rag --extra security --extra ai --extra llm --extra ocr --extra docgen --extra voice
 cd frontend
 npm ci
 cd ..
@@ -141,11 +143,10 @@ Run the checker on macOS:
 uv run python manage.py demo-check --ca-file /tmp/memberassist-root.crt
 ```
 
-Required acceptance: 7/7 PASS with successful agent and audit checks.
+Required acceptance: every line PASS, including the agent and audit checks.
 
-Current recorded result: 2/7 PASS without cloud LLM credentials.
-Login, attack prevention and audit integrity passed.
-Full live AI acceptance and fresh-machine verification remain pending.
+Recorded result so far: 2/7 PASS before cloud LLM credentials were set (login, attack
+prevention and audit integrity passed). The run with working keys is a Phase 18 TODO.
 
 ### 8. Stop and restart
 
@@ -168,6 +169,42 @@ Cloud LLM responses still require internet and valid credentials.
 
 ---
 
+## Quick start — local development (Windows, macOS, Linux)
+
+Needs uv, Python 3.11, Node.js 20+ and Docker Desktop (for PostgreSQL). The same commands work in
+Windows cmd and PowerShell. Run each line on its own.
+
+```
+uv sync --extra rag --extra security --extra ai --extra llm --extra ocr --extra docgen --extra voice
+cd frontend
+npm ci
+cd ..
+copy .env.example .env
+uv run python manage.py check-models
+uv run python manage.py db-up
+uv run python manage.py db-wait
+uv run python manage.py seed
+uv run python manage.py fetch-kb
+uv run python manage.py build-index
+```
+
+On macOS/Linux use `cp .env.example .env`. List **every** extra each time you run `uv sync`;
+extras you leave out are removed.
+
+Then, in two windows:
+
+```
+uv run python manage.py api
+```
+
+```
+uv run python manage.py web
+```
+
+Open <http://localhost:5173> and sign in as `M10234` with `DEMO_PASSWORD` from `.env`.
+
+---
+
 ## Commands
 
 Everything runs through `manage.py`, a Typer task runner (not `make`, so Windows works the same).
@@ -185,7 +222,6 @@ uv run python manage.py --help
 | `lint` / `lint --fix` | ruff on the backend, ESLint on the frontend |
 | `typecheck` | mypy on `app/gateway` and `app/tools` |
 | `db-up` / `db-wait` | Start and wait for PostgreSQL |
-
 | `check-models` | Verify configured language models |
 | `download-models` | Download and verify local AI models |
 | `seed` | Prepare demo data |
@@ -195,6 +231,13 @@ uv run python manage.py --help
 | `demo-check` | Verify the live demo |
 | `latency` | Measure chat latency |
 | `db-stats` | Inspect database row counts |
+| `eval` | Live evaluation: 70 questions, attacks, benign, PII, RAGAS (needs `--group eval`) |
+| `eval-retrieval` / `eval-retrieval --calibrate` | Retrieval hit rate and the "I don't know" threshold sweep |
+| `ask-index "<question>"` | Show the top chunks with their scores |
+| `make-statements` | Write the 5 synthetic claim statements for the upload demo |
+| `demo-facts` | Print the demo scenario's real numbers |
+| `fetch-plans` / `fetch-prices` / `fetch-providers` / `verify-mappings` / `make-data` | Individual data-pipeline steps (`seed` runs them all) |
+| `verify-plans` | Cross-check plans against the CMS Marketplace API (needs its key) |
 
 ---
 
@@ -207,8 +250,8 @@ Seeded in Phase 1. All accounts and all their data are synthetic.
 | `M10234` | member | Hero member for the demo: knee osteoarthritis, part of the deductible used |
 | `M10555` | member | The "other member" used by the cross-member access attack tests |
 | `agent` | agent | Receives human handoffs; sees the 3-line summary and the transcript |
-| `admin` | admin | AI stack status page (and the insights dashboard from Phase 17) |
-| `provider` | provider | Provider portal (Phase 11) |
+| `admin` | admin | AI stack status page and the Insights dashboard (Phase 17) |
+| `provider` | provider | Provider portal: PA status and pre-fill (Phase 11) |
 
 Passwords come from `DEMO_PASSWORD` in `.env`, or are generated at seed time and printed once.
 
@@ -232,14 +275,14 @@ SecureGateway — every message, every time
      │
 Tools: RAG (Chroma + BM25 + reranker) · claims & benefits (PostgreSQL)
        · cost estimator (Python + CMS prices) · code explainer (Clinical Tables, MedlinePlus)
-       · human handoff
+       · human handoff · statements · appeals · PA · find a doctor · refills
 ```
 
 **Rules go to RAG, personal facts go to tools.** "Is a knee MRI covered?" is answered from plan
 documents with a citation. "What is my claim status?" is answered by a tool that queries
 PostgreSQL behind the gateway. Member data never enters the vector index.
 
-See [Deployment architecture](docs/architecture.md).
+See [docs/architecture.md](docs/architecture.md) for Mermaid diagrams of the system, the message pipeline and every week-2 feature.
 
 ---
 
@@ -251,23 +294,24 @@ lists what each provider actually offers our keys and writes the IDs to `.env`.
 
 | Model / service | Runs | Job |
 | --- | --- | --- |
-| Gemini Flash (newest stable) | Cloud | Main reasoning: tool calling, grounded cited answers, explanations |
+| Gemini Flash (3.5 Flash today) | Cloud | Main reasoning: tool calling, grounded cited answers, explanations, appeal grounds |
 | Gemini Flash-Lite | Cloud | Backup for auxiliary tasks |
-| Groq, large Llama-class | Cloud | First fallback for main reasoning; RAGAS judge |
-| Groq, small fast model | Cloud | Follow-up rewriting, handoff summaries, borderline-injection judge |
+| Groq large model (gpt-oss-120b today) | Cloud | First fallback for main reasoning |
+| Groq fast model (gpt-oss-20b today) | Cloud | Follow-up rewriting, handoff summaries, borderline-injection judge |
 | OpenRouter free model | Cloud | Second fallback |
-| Ollama tool-calling model | Laptop | Optional privacy mode — every LLM task stays local |
+| Ollama tool-calling model | Laptop | Optional privacy mode; not available on the 13.7 GB demo laptop |
 | BAAI/bge-small-en-v1.5 | Local | RAG embeddings; features for the intent classifier |
 | BAAI/bge-reranker-base | Local | Cross-encoder reranking |
 | spaCy `en_core_web_lg` in Microsoft Presidio | Local | PII/PHI detection |
 | protectai/deberta-v3-base-prompt-injection-v2 | Local | Prompt-injection classifier |
-| Logistic regression on bge-small embeddings (trained by us) | Local | Intent classification and safety pre-routing |
+| Intent classifier (logistic regression on bge-small) | Local | Planned, **not trained yet**; the LLM planner picks tools today |
 | j-hartmann/emotion-english-distilroberta-base | Local | Frustration signal for handoff and sentiment |
-| faster-whisper | Local | Voice input (Phase 14) |
+| faster-whisper base.en int8 | Local | Voice input (Phase 14, **pending PR #14**) |
 | RapidOCR | Local | Text from uploaded claim images (Phase 9) |
-| RAGAS (Gemini or Groq as judge) | Eval only | Faithfulness, answer relevancy, context precision |
+| RAGAS (Gemini or Groq as judge) | Eval only | Faithfulness, in `manage.py eval` |
 
-See [evaluation.md](docs/evaluation.md) and PROGRESS.md for verified results.
+Licences, sizes and measured latency: [docs/ai_stack.md](docs/ai_stack.md). Results:
+[docs/evaluation.md](docs/evaluation.md).
 
 ---
 
@@ -295,7 +339,7 @@ Eight layers, applied to **every** message:
 payloads contain zero raw identifiers, and `backend/tests/test_architecture.py` enforces that only
 the LLM router may import an LLM SDK.
 
-See MASTER_PROMPT.md for the full security requirements.
+Threat model, measured results and the data-use note: [docs/security.md](docs/security.md).
 
 ---
 
@@ -310,6 +354,8 @@ See MASTER_PROMPT.md for the full security requirements.
 - Prior-authorization **decisions are made by humans**. MemberAssist only checks readiness and
   lists missing documentation.
 - English only. Multilingual replies are out of scope.
+- Drug coverage lookups (RxNav, openFDA, CMS) are not built; refills use synthetic schedules.
+- Document questions are slower than the 5 s target on CPU (PR #15 works on it).
 - No payments, and no connection to any live insurer system.
 
 ---
@@ -319,7 +365,7 @@ See MASTER_PROMPT.md for the full security requirements.
 Every source is recorded with its URL, licence and retrieval date in `docs/data_sources.md`.
 
 - **CMS Marketplace API** and the CMS Exchange Public Use Files — plans, benefits and cost sharing.
-- **CMS "Medicare Physician & Other Practitioners — by Geography and Service"** — price benchmarks.
+- **CMS Physician Fee Schedule** and **Clinical Laboratory Fee Schedule** — price benchmarks.
 - **NLM Clinical Tables** (ICD-10-CM, HCPCS) and **MedlinePlus Connect** — plain-language code
   explanations.
 - **NPI Registry (CMS)** — real provider names and NPIs.
@@ -327,17 +373,27 @@ Every source is recorded with its URL, licence and retrieval date in `docs/data_
 - **Medicare NCD 220.2** and the **Medicare Benefit Policy Manual** — coverage and
   prior-authorization criteria (public domain).
 - **Synthea** (MITRE) — the synthetic patient population, re-homed to the chosen county.
-- **openFDA**, **RxNav** (NLM) — drug labels and name normalisation (Phase 15).
 
 MemberAssist uses its own brand and colours. No Evernorth or Cigna logos or branding are used.
 
 
 ---
 
+## Documentation
+
+| Doc | What's in it |
+| --- | --- |
+| [docs/architecture.md](docs/architecture.md) | System and pipeline diagrams, features by phase |
+| [docs/security.md](docs/security.md) | 8 layers, threat model, measured results, data-use note |
+| [docs/ai_stack.md](docs/ai_stack.md) | Every model: job, licence, size, latency |
+| [docs/data_sources.md](docs/data_sources.md) | Every real source with URL and date; synthetic-data rules |
+| [docs/evaluation.md](docs/evaluation.md) | Latest metrics, history, how to run |
+| [docs/demo_script.md](docs/demo_script.md) | The demo with real numbers |
+| [docs/demo_rehearsal.md](docs/demo_rehearsal.md) | Windows rehearsal checklist and what's left for Phase 18 |
+| [docs/report_material.md](docs/report_material.md) | Short versions for the report and slides |
+| [docs/report_outline.md](docs/report_outline.md) | Report and slide outline |
+
 ## Demo screenshots
 
-Frontend integration testing screenshots are available in
-[docs/screenshots](docs/screenshots/).
-
-These screenshots document the synthetic-data interface and
-integration testing before cloud LLM configuration.
+[docs/screenshots](docs/screenshots/) holds the frontend integration run from before live AI keys.
+Final screenshots with live AI are listed in [docs/report_material.md](docs/report_material.md).

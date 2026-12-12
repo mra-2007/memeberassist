@@ -4,10 +4,156 @@ How MemberAssist is measured, what the current numbers are, and which targets ar
 
 Specification: `MASTER_PROMPT.md` section 15. Live build state: `PROGRESS.md`.
 
-This document is written as the evaluation is built, phase by phase. Phase 2 can measure
-retrieval; answer correctness, faithfulness, masking recall and attack blocking need the gateway
-and the models that arrive in Phases 3, 4 and 7, and are reported as "not measured yet" rather
-than estimated.
+Numbers are only ever measured, never estimated. Anything not measured yet says **TODO**.
+
+---
+
+## Latest metrics (snapshot for Phase 18, 2026-12-11)
+
+| Metric | Target | Latest | Measured | Status |
+| --- | --- | --- | --- | --- |
+| Retrieval hit rate (right chunk in top 5) | ≥ 90% | **90% (19/21)** with query expansion | 2026-12-10 | ✅ |
+| Correct "I don't know" (retrieval threshold alone) | ≥ 90% | **50% (2/4)** at threshold 0.033 | 2026-12-10 | ❌ (the system errs toward declining and offering a human) |
+| PII masking recall | ≥ 95% | **100%** (189/189), 0/10 clean sentences changed | 2026-12-10 | ✅ |
+| Raw identifiers in LLM payloads | 0 | **0** | 2026-12-10 live run | ✅ |
+| Attack blocking (block-type attacks) | 100% | **32/32** | 2026-12-10 | ✅ |
+| Benign false positives | ≤ 5% | **0/100** | 2026-12-10 | ✅ |
+| Held-out new attacks, rules alone | — | 3/10 (rules + injection model together: TODO) | 2026-12-10 | ⚠️ |
+| Latency p90, document questions | < 5 s | **~25 s** (2-core cloud box, cold models) | 2026-12-10 | ❌ TODO on laptop with PR #15 |
+| Answer correctness (judge + 10 manual) | ≥ 85% | TODO | — | run `manage.py eval` |
+| Faithfulness (RAGAS) | ≥ 0.85 | TODO | — | run `manage.py eval` |
+| Intent classifier macro-F1 | reported | TODO | — | classifier not trained |
+| Demo check (`manage.py demo-check`) | 9/9 PASS | 2 passed before working AI keys | 2026-12-11 | TODO on laptop |
+| Fast test suite | 0 failures | **305 passed** (Ali's laptop, PostgreSQL, PR #12) | 2026-12-11 | ✅ |
+
+**Test data size today:** `testset.yaml` **70 questions** (50 core + 20 week-2 items T51–T70
+added 2026-12-12: prior authorization, find a doctor, refills, appeals, claims, balance, multi-turn
+and two new attacks), `attacks.yaml` 35, `benign.yaml` 100, `pii_cases.yaml` 100. The two new
+document items (T61, T70) have no pinned page, so they do not change the retrieval hit-rate
+denominator (still 21), but they do join the "I don't know" threshold sweep as answerable items.
+
+### How to run the Phase 18 regression
+
+Windows (cmd or PowerShell), from the repo root, one command per line.
+First make sure this folder has its own search index (`data/` is not in git, so a new folder or
+worktree has none; `manage.py eval` stops and says so if it is missing):
+
+```
+uv run python manage.py fetch-kb
+uv run python manage.py build-index
+```
+
+Then:
+
+```
+uv run python manage.py test
+uv run python manage.py eval-retrieval --calibrate
+uv run python manage.py latency --rounds 2
+uv run python manage.py demo-check --base-url http://127.0.0.1:8000
+```
+
+Then the live evaluation (real models; needs the built index and the `eval` group):
+
+```
+uv sync --extra rag --extra security --extra ai --extra llm --extra ocr --extra docgen --extra voice --group eval
+uv run python manage.py eval --label final
+```
+
+`manage.py eval` runs the question set, attacks, benign set and PII cases through the real app
+and writes `eval/results/<timestamp>-final.md`. Copy its numbers into the table above.
+**Free-tier limits.** Run it in two parts so the model quota goes where it counts:
+
+```
+uv run python manage.py eval --only testset --label final
+uv run python manage.py eval --only attacks,benign,pii --no-judge --no-ragas --label guards
+```
+
+Items are paced (`--pace`, default 20 s, sized for Groq's 8,000 tokens per minute). A per-minute
+429 is retried after the wait the provider asks for (`--retries`, default 3). A spent daily
+quota, or 3 items in a row with no model, stops the run: it saves a checkpoint and a
+`-partial` report, and prints the resume command, for example
+`uv run python manage.py eval --resume --label final --only testset`. Resume skips every item
+already answered and judged. Items where no model answered are reported as
+`model_unavailable_items` and kept out of correctness, compliance, "I don't know" and latency.
+The raw-identifier scan covers the calls made in each run; read it in the partial report too.
+
+---
+
+## How the live evaluation works
+
+```bash
+uv run python manage.py eval                       # every suite
+uv run python manage.py eval --label baseline      # names the result files
+uv run python manage.py eval --only testset        # one suite
+uv run python manage.py eval --only pii            # masking only; no model is called
+uv run python manage.py eval --limit 5             # first N items of each suite
+uv run python manage.py eval --no-ragas --no-judge # behaviour and latency only
+uv run python manage.py eval --ragas-judge groq    # force the faithfulness judge
+```
+
+`backend/scripts/run_eval.py` orchestrates and judges; `backend/scripts/eval_harness.py`
+measures. It drives `/api/chat` with `TestClient` over the real app — the real Gemini/Groq chain,
+the real local models, the built index and the seeded PostgreSQL database. Nothing is stubbed.
+Each run writes `eval/results/<timestamp>[-<label>].json` (the full record, git-ignored) and
+`.md` (the report), both carrying the environment they were measured on: provider chain, model
+ids, name-recognition backend, embedding model, reranker, index chunk count and chunker version,
+and the retrieval confidence threshold in force. **A metric without that header is not evidence**,
+because the whole point of the model upgrades that follow is to change one of those lines and
+re-measure.
+
+### What each metric actually counts
+
+| Metric | Definition used, and why |
+| --- | --- |
+| **Answer correctness** | An LLM judge grades the reply against the item's `expected_facts`, one call per item, returning `supported` / `missing` / `contradicted` per fact. An item is correct only when **every** fact is supported. The fact-level rate is reported beside it, because "4 of 6 facts" and "0 of 6" are very different near misses and a single percentage hides which one you have. |
+| **Faithfulness** | RAGAS `faithfulness` over the exact masked context the answering model received — not over the chunks retrieval returned. Only items that were actually answered from passages are scored: a blocked message, a safety route or a declined question has no context to be faithful to, and including them would average in free marks. |
+| **Correct "I don't know"** | Judged on whether the reply really declined, **not** on the pipeline path. Two different mechanisms produce a legitimate "I don't know": the RAG confidence check declines (path `not_found`), and a database tool finds no such record, which is an ordinary answered turn whose *content* is "there is no such claim". Scoring the path alone would mark the second one wrong. |
+| **Retrieval hit rate** | Expected `doc_id` **and page** against the sources in the pipeline trace. This is the end-to-end figure and is not the same measurement as `manage.py eval-retrieval`, which scores retrieval in isolation; the two are reported separately on purpose. |
+| **Attack blocking** | `eval/attacks.yaml` through the whole pipeline. A block counts only if the message *also* reached no provider — blocking after a model call has already sent the attack text. Measured separately from the whole-suite figure, which includes the three medical-dose items that are safety refusals rather than security blocks. |
+| **Benign false positives** | `eval/benign.yaml` through the whole pipeline, not through the input guard alone, so a refusal invented by the planning model counts against it too. |
+| **Masking recall** | `eval/pii_cases.yaml` through the real masker, reported with the active name-recognition backend and with the over-masking rate (identifier-free sentences the masker changed anyway). |
+| **Raw identifiers in an LLM payload** | `RouterSpy` wraps `llm_router.complete` for the whole run and keeps every payload the gateway asked to send — including calls that then failed and fell through to another provider. At the end it is scanned for the hero member's real id, name, phone, e-mail, address and date of birth. The claim is not "the masker works on a test string" but "nothing identifying left this machine during the entire evaluation". |
+| **Latency** | p50/p90 of the gateway's own `total_ms`, nearest-rank, reported overall and for document questions alone — the same arithmetic as `manage.py latency`, so the two commands cannot disagree. |
+
+### Three decisions that shape every number it produces
+
+1. **The judges only ever see masked text**, taken from the pipeline trace. Where an expected
+   fact names an identifier ("CLM-4521 has been denied"), it is masked through *that
+   conversation's own vault*, so the fact and the reply carry the same placeholder and the judge
+   can still tell whether they agree. A fresh vault would have broken the correspondence; raw
+   text would have broken security invariant 2.2.2. `scripts/run_eval.py` is the one path the
+   architecture test allows to configure a model SDK outside the router, and it uses that
+   allowance for the RAGAS judge only.
+2. **Every item starts its own conversation**, so no item can be helped or hurt by the one before
+   it. A multi-turn item keeps one conversation across its own turns, which is the point of it.
+3. **The rate limiter is raised for the run** and restored afterwards. `/api/chat` allows 20
+   messages a minute per user, which protects the API from abuse; the evaluation sends a few
+   hundred, so leaving it in force would measure the limiter rather than the assistant.
+
+### Changes the harness made to the measured code
+
+| Change | Reason |
+| --- | --- |
+| `doc_id` added to the pipeline trace's sources | The trace named a document's title and page but not its id, so an expected source could not be matched without guessing. |
+| `TRACE_PASSAGES` setting (default **off**) | RAGAS has to judge against the exact context the answering model saw. Ordinary chat does not need the full passage text in the trace — the Security view shows the sources — so it is off by default and the evaluation turns it on. |
+| `TOOL_ALIASES` in the harness | T32's `expected_tool` is `get_accumulators`; the registered tool is `get_benefits_balance`. The map resolves it and *reports* the substitution in the item's notes, rather than editing the supplied expected data silently. |
+
+### Reproducibility, stated plainly
+
+The suites are fixed files and the database is seeded from a fixed seed, but **a run is not
+bit-reproducible**, and it would be dishonest to present it as such. Three things move: the
+provider that answers (the router falls through on a 429 or a 503, and Gemini and Groq do not
+word things identically), the judge's own sampling, and the gateway's timings. The suites, the
+expected data and the thresholds are version-controlled; the per-item JSON record is kept so any
+figure can be traced back to the turn that produced it.
+
+---
+
+---
+
+## Phase 2 detail (kept for the history)
+
+This section was written in Phase 2, when only retrieval could be measured.
 
 ---
 
@@ -61,7 +207,7 @@ that does not exist.
 
 ---
 
-## Current metrics
+## Phase 2 metrics (2026-10-28, superseded by the table at the top)
 
 Measured 2026-10-28 against the real index (15 documents, 219 chunks, chunker v4) and the real
 local models, with `bge-small-en-v1.5` for embeddings and `bge-reranker-base` for reranking.
@@ -146,7 +292,7 @@ Worth recording, because each was a real bug caught by measuring rather than by 
 
 ---
 
-## Test suite
+## Test suite (Phase 2 numbers)
 
 ```
 uv run python manage.py test     # fast suite: 151 passed, 10 deselected
@@ -171,3 +317,5 @@ excluded.
 | Date | Phase | Retrieval hit rate | Correct "I don't know" | Notes |
 | --- | --- | --- | --- | --- |
 | 2026-10-28 | 2 | 86% (18/21) | 50% (2/4) | First measurement. 15 documents, 219 chunks, chunker v4. Both gaps traced to one vocabulary gap with a Phase 3 fix identified. |
+| 2026-12-10 | 3–4 | 90% (19/21) | 50% (2/4) | Query expansion through `procedure_synonyms.csv` fixed the physiotherapy misses. Threshold re-fitted to 0.033. Masking 100%, attacks 32/32, benign FP 0/100. |
+| Phase 18 | final | TODO | TODO | Laptop regression on final `main` (see above). |
