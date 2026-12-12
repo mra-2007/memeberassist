@@ -401,6 +401,9 @@ def run_eval(
     label: str = typer.Option("", help="Suffix for the result file names."),
     pace: float = typer.Option(20.0, help="Seconds between items (free-tier rate limits)."),
     retries: int = typer.Option(3, help="Retries for an item that hit a per-minute limit."),
+    reseed: bool = typer.Option(
+        False, "--reseed", help="Reset synthetic demo data before evaluation."
+    ),
     resume: bool = typer.Option(
         False, "--resume", help="Continue a stopped run with the same --label."
     ),
@@ -408,6 +411,8 @@ def run_eval(
 ) -> None:
     """Live evaluation against the real models (Phase 7 done-check)."""
     extra = ["--only", only, "--pace", str(pace), "--retries", str(retries)]
+    if reseed:
+        extra.append("--reseed")
     if resume:
         extra.append("--resume")
     if limit:

@@ -53,6 +53,19 @@ def isolated_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         join_transaction_mode="create_savepoint",
     )
     monkeypatch.setattr(db_session, "get_session_factory", lambda: factory)
+
+    # Streaming chat holds a directly imported reference to the factory.
+    from app.api import chat as chat_api
+
+    def streaming_factory():
+        # Authentication may retain a read-only SAVEPOINT until streaming ends.
+        # Release it before opening the streaming session.
+        nested = connection.get_nested_transaction()
+        if nested is not None and nested.is_active:
+            nested.commit()
+        return factory
+
+    monkeypatch.setattr(chat_api, "get_session_factory", streaming_factory)
     try:
         yield
     finally:

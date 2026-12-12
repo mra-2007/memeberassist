@@ -81,7 +81,7 @@ CALM = [
 
 
 @pytest.fixture
-def scripted(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Any:
+def scripted(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, isolated_db: None) -> Any:
     """The chat API with the emotion model replaced by a lookup table."""
     from app.ai import signals
 

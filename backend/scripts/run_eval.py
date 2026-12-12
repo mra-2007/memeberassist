@@ -527,6 +527,8 @@ def run_testset(
     if outcome is None:
         outcome = TestsetOutcome(runs={}, behaviour={}, judgements={}, items=items)
     streak = 0
+    previous_calls = checkpoint.router_calls if checkpoint else 0
+    initial_calls = client.spy.calls
     for number, item in enumerate(items, start=1):
         item_id = str(item["id"])
         turns = [str(t) for t in item["turns"]]
@@ -542,12 +544,25 @@ def run_testset(
             f"[dim]{number:>3}/{len(items)}[/dim] {item_id} "
             f"[dim]{item['category']}[/dim] {turns[0][:62]}"
         )
+        from datetime import date
+
+        item_date = date.today().isoformat()
         run = run_item(client, limits, item_id, turns)
+        if checkpoint is not None:
+            checkpoint.item_dates[item_id] = item_date
         outcome.runs[item_id] = run
         outcome.behaviour[item_id] = score_behaviour(item, run)
         if checkpoint is not None:
             checkpoint.testset_runs[item_id] = _run_to_dict(run)
             checkpoint.conversation_ids[item_id] = run.conversation_id
+            checkpoint.router_calls = previous_calls + client.spy.calls - initial_calls
+            checkpoint.leaks = [
+                {"label": label, "excerpt": "<<<FOUND>>>"}
+                for label in sorted({
+                    leak["label"]
+                    for leak in checkpoint.leaks + client.spy.leaks(member_secrets())
+                })
+            ]
             checkpoint.save()
         if not run.ok:
             console.print(f"      [red]{'; '.join(run.errors)}[/red]")
@@ -1045,13 +1060,19 @@ def write_results(
     masking: MaskingResult | None,
     faithfulness: FaithfulnessResult | None,
     leaks: list[dict[str, str]],
+    seed_metadata: dict[str, Any] | None = None,
 ) -> tuple[Any, Any]:
     """Save the JSON record and the Markdown report. Returns both paths."""
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     name = f"{stamp}-{label}" if label else stamp
 
     payload: dict[str, Any] = {
-        "run": {"timestamp": stamp, "label": label, "member": HERO},
+        "run": {
+            "timestamp": stamp,
+            "label": label,
+            "member": HERO,
+            "seed": seed_metadata,
+        },
         "environment": _environment(),
         "targets": TARGETS,
         "metrics": {
@@ -1136,6 +1157,7 @@ def _markdown(
         "| Setting | Value |",
         "| --- | --- |",
         f"| Member | {run['member']} |",
+        f"| Seed date | {(run.get('seed') or {}).get('seed_date', '-')} |",
         f"| Main provider chain | {', '.join(env['main_chain'])} |",
         f"| Gemini model | {env['gemini_main_model'] or '-'} |",
         f"| Groq model | {env['groq_main_model'] or '-'} |",
@@ -1149,6 +1171,9 @@ def _markdown(
         f"| Database | {env['database_backend']} |",
         "",
         "## Metrics",
+        "",
+        "Evaluation latency is indicative and includes evaluation-specific overhead. "
+        "Use `uv run python manage.py latency` for the dedicated latency benchmark.",
         "",
         "| Metric | Measured | Target | Status | Detail |",
         "| --- | --- | --- | --- | --- |",
@@ -1287,6 +1312,10 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="continue the stopped run with the same --label, skipping finished items",
     )
+    parser.add_argument(
+        "--reseed", action="store_true",
+        help="Reset synthetic demo data before evaluation",
+    )
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
     setup_logging(args.verbose)
@@ -1321,6 +1350,14 @@ def main(argv: list[str] | None = None) -> int:
             console.print("  uv run python manage.py fetch-kb")
             console.print("  uv run python manage.py build-index")
             return 2
+
+    if args.reseed and args.resume:
+        console.print("[red]--reseed and --resume cannot be combined.[/red]")
+        return 2
+
+    if args.reseed and not wanted.intersection({"testset", "attacks", "benign"}):
+        console.print("[red]Reseeding is unnecessary for masking-only evaluation.[/red]")
+        return 2
 
     def trim(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return items[: args.limit] if args.limit else items
@@ -1363,6 +1400,37 @@ def main(argv: list[str] | None = None) -> int:
 
     limits = Limits(pace_s=args.pace, retries=args.retries)
     checkpoint_path = RESULTS_DIR / f"checkpoint-{args.label or 'unlabelled'}.json"
+    from scripts.eval_data import reseed_database, validate_database
+
+    seed_path = checkpoint_path.with_suffix(".seed.json")
+
+    try:
+        if args.resume:
+            if not checkpoint_path.exists() or not seed_path.exists():
+                raise ValueError("Missing checkpoint or seed metadata.")
+
+        seed_metadata = (
+            reseed_database() if args.reseed else validate_database(resume=args.resume)
+        )
+
+        if args.resume:
+            previous_seed = json.loads(seed_path.read_text())
+            if previous_seed != seed_metadata:
+                raise ValueError("Checkpoint belongs to a different dataset.")
+        else:
+            if checkpoint_path.exists():
+                checkpoint_path.unlink()
+            seed_path.parent.mkdir(parents=True, exist_ok=True)
+            temporary_seed = seed_path.with_suffix(".tmp")
+            temporary_seed.write_text(json.dumps(seed_metadata, indent=2))
+            temporary_seed.replace(seed_path)
+
+        console.print(f"Dataset seed date: {seed_metadata['seed_date']}")
+
+    except ValueError as error:
+        console.print(f"[red]Evaluation refused: {error}[/red]")
+        return 2
+
     if not args.resume and checkpoint_path.exists():
         checkpoint_path.unlink()
     checkpoint = Checkpoint.load(checkpoint_path)
@@ -1372,6 +1440,7 @@ def main(argv: list[str] | None = None) -> int:
             f"{len(checkpoint.judgements)} judged earlier."
         )
     stopped = ""
+    previous_calls = checkpoint.router_calls
 
     with EvalClient() as client:
         console.print(f"\nModels warm after {client.warm_seconds:.0f} s. Logged in as {HERO}.")
@@ -1388,6 +1457,22 @@ def main(argv: list[str] | None = None) -> int:
                     runs={}, behaviour={}, judgements={}, items=trim(load_yaml(TESTSET))
                 )
                 run_testset(client, testset.items, limits, checkpoint, testset)
+
+                from datetime import date
+                from scripts.eval_dates import resolve_expected_facts
+
+                testset.items = [
+                    resolve_expected_facts(
+                        [item],
+                        seed_metadata["seed_date"],
+                        date.fromisoformat(
+                            checkpoint.item_dates.get(
+                                str(item["id"]), date.today().isoformat()
+                            )
+                        ),
+                    )[0]
+                    for item in testset.items
+                ]
                 if not args.no_judge:
                     console.print("\n[bold]Answer correctness[/bold] — LLM judge on masked text")
                     judge_testset(testset, limits, checkpoint)
@@ -1397,6 +1482,9 @@ def main(argv: list[str] | None = None) -> int:
             if "benign" in wanted:
                 console.print("\n[bold]Benign set[/bold] — eval/benign.yaml through /api/chat")
                 benign = run_benign(client, trim(load_yaml(BENIGN)))
+        except KeyboardInterrupt:
+            stopped = "Evaluation interrupted by user."
+            console.print("[yellow]Interrupted; preserving checkpoint.[/yellow]")
         except QuotaExhaustedError as error:
             stopped = str(error)
             console.print(f"\n[red]Stopped: the model quota is spent.[/red] [dim]{stopped}[/dim]")
@@ -1413,8 +1501,18 @@ def main(argv: list[str] | None = None) -> int:
                     f"  faithfulness {faithfulness.score:.3f} over {faithfulness.samples}"
                 )
 
-        leaks = client.spy.leaks(member_secrets())
-        router_calls = client.spy.calls
+        leaks = [
+            {"label": label, "excerpt": "<<<FOUND>>>"}
+            for label in sorted({
+                leak["label"]
+                for leak in checkpoint.leaks + client.spy.leaks(member_secrets())
+            })
+        ]
+        router_calls = previous_calls + client.spy.calls
+        checkpoint.router_calls = router_calls
+        checkpoint.leaks = leaks
+        checkpoint.save()
+        console.print(f"Total router calls across evaluation sessions: {router_calls}")
 
     metrics = compute_metrics(testset, attacks, benign, masking, faithfulness, leaks, router_calls)
     console.print()
@@ -1428,7 +1526,8 @@ def main(argv: list[str] | None = None) -> int:
 
     label = f"{args.label}-partial" if stopped else args.label
     json_path, md_path = write_results(
-        stamp, label, metrics, testset, attacks, benign, masking, faithfulness, leaks
+        stamp, label, metrics, testset, attacks, benign, masking,
+        faithfulness, leaks, seed_metadata=seed_metadata,
     )
     console.print(f"\nSaved {json_path.relative_to(json_path.parents[2])}")
     console.print(f"Saved {md_path.relative_to(md_path.parents[2])}")

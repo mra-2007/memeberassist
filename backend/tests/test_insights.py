@@ -124,7 +124,7 @@ def _seeded() -> bool:
 
 
 @pytest.fixture
-def admin_data() -> Iterator[dict[str, Any]]:
+def admin_data(isolated_db: None) -> Iterator[dict[str, Any]]:
     if not _seeded():
         pytest.skip("database not seeded")
     from fastapi.testclient import TestClient

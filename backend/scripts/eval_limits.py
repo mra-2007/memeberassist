@@ -159,6 +159,7 @@ class Checkpoint:
     #: an item skipped because it is already in `testset_runs` made no call in
     #: *this* process, but its call was counted and its payload scanned by the
     #: invocation that actually ran it, and that count must not be lost.
+    item_dates: dict[str, str] = field(default_factory=dict)
     router_calls: int = 0
     leaks: list[dict[str, str]] = field(default_factory=list)
 
@@ -175,6 +176,7 @@ class Checkpoint:
             judgements=data.get("judgements", {}),
             attacks=data.get("attacks", {}),
             benign=data.get("benign", {}),
+            item_dates=data.get("item_dates", {}),
             router_calls=data.get("router_calls", 0),
             leaks=data.get("leaks", []),
         )

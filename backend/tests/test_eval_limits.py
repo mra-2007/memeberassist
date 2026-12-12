@@ -136,6 +136,10 @@ def unavailable() -> Turn:
 class Spy:
     def __init__(self) -> None:
         self.errors: list[str] = []
+        self.calls = 0
+
+    def leaks(self, secrets: dict[str, str]) -> list[dict[str, str]]:
+        return []
 
 
 class FakeClient:
@@ -148,6 +152,7 @@ class FakeClient:
 
     def run_turns(self, item_id: str, turns: list[str]) -> ItemRun:
         self.calls += 1
+        self.spy.calls += 1
         turn, error = self.script.pop(0)
         if error:
             self.spy.errors.append(error)
@@ -190,6 +195,7 @@ def test_three_unavailable_items_in_a_row_stop_the_suite(tmp_path: Path) -> None
     with pytest.raises(QuotaExhaustedError):
         run_testset(client, items, limits(clock, pace_s=0, retries=0), checkpoint, outcome)  # type: ignore[arg-type]
     assert list(outcome.runs) == ["T01", "T02", "T03"]
+    assert Checkpoint.load(checkpoint.path).router_calls == 3
 
 
 # ---------------------------------------------------------------------------
@@ -208,6 +214,8 @@ def test_resume_skips_finished_items_and_reruns_unavailable_ones(tmp_path: Path)
         first,
     )
     assert path.exists()
+    assert Checkpoint.load(path).router_calls == 2
+    assert set(Checkpoint.load(path).item_dates) == {"T01", "T02"}
 
     second_client = FakeClient([(answered(), "")])
     outcome = run_testset(
@@ -217,6 +225,7 @@ def test_resume_skips_finished_items_and_reruns_unavailable_ones(tmp_path: Path)
         Checkpoint.load(path),
     )
     assert second_client.calls == 1  # only T02 was sent again
+    assert Checkpoint.load(path).router_calls == 3
     assert all(not r.model_unavailable for r in outcome.runs.values())
 
 
