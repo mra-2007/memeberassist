@@ -66,8 +66,10 @@ export default function StatementUpload({ conversationId, disabled, onAsk }: Sta
       {shown && (
         <div
           role={shown.error ? 'alert' : 'status'}
-          className={`absolute bottom-full right-0 z-10 mb-3 flex w-72 items-start gap-2 rounded-xl p-3 text-xs shadow-md ${
-            shown.error ? 'bg-red-50 text-red-700' : 'bg-teal-50 text-teal-800'
+          className={`absolute bottom-full right-0 z-10 mb-3 flex w-72 items-start gap-2 rounded-xl border p-3 text-xs shadow-[0_20px_50px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl ${
+            shown.error
+              ? 'border-ember-400/30 bg-abyss-900/95 text-ember-300'
+              : 'border-kelp-400/30 bg-abyss-900/95 text-kelp-300'
           }`}
         >
           {shown.error && <AlertCircle size={16} className="shrink-0" />}
@@ -97,9 +99,9 @@ export default function StatementUpload({ conversationId, disabled, onAsk }: Sta
         title="Upload a claim statement or EOB (PDF, PNG or JPG, up to 5 MB)"
         disabled={disabled || uploading}
         onClick={() => inputRef.current?.click()}
-        className="rounded-xl bg-slate-100 p-3 text-teal-700 transition hover:bg-teal-100 disabled:opacity-40"
+        className="rounded-xl border border-white/[0.07] bg-white/[0.04] p-3 text-tide-300 transition hover:border-tide-300/40 hover:bg-tide-400/10 disabled:opacity-40"
       >
-        {uploading ? <LoaderCircle size={20} className="animate-spin" /> : <Paperclip size={20} />}
+        {uploading ? <LoaderCircle size={19} className="animate-spin" /> : <Paperclip size={19} />}
       </button>
     </div>
   )

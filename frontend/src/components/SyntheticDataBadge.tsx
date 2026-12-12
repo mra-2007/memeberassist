@@ -4,11 +4,14 @@ import { FlaskConical } from 'lucide-react'
  * Always-visible reminder that every member, claim and amount in this
  * deployment is synthetic. Required by the project's honesty rules.
  */
-export function SyntheticDataBadge() {
+export function SyntheticDataBadge({ compact = false }: { compact?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-500/10 px-2.5 py-1 text-xs font-medium text-warn-500 ring-1 ring-warn-500/25 ring-inset">
+    <span
+      className="chip border-signal-400/30 bg-signal-400/10 text-signal-300"
+      title="Every member, claim and amount here is synthetic"
+    >
       <FlaskConical aria-hidden="true" className="size-3.5" />
-      Synthetic demo data
+      {compact ? 'Synthetic' : 'Synthetic demo data'}
     </span>
   )
 }

@@ -1,3 +1,7 @@
+import { motion } from 'motion/react'
+import { MapPin, Phone, Stethoscope } from 'lucide-react'
+import { trackSpotlight } from './ui/spotlight'
+
 export interface ProviderResult {
   name: string
   specialty: string
@@ -12,40 +16,65 @@ interface Props {
 
 export default function ProviderCards({ providers }: Props) {
   return (
-    <section className="mt-3 space-y-3">
-      <h3 className="text-sm font-semibold text-slate-700">Matching providers</h3>
+    <section className="mt-4 space-y-3">
+      <h3 className="eyebrow !text-[0.62rem]">Matching providers</h3>
 
-      <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+      <p className="rounded-xl border border-signal-400/25 bg-signal-400/[0.08] p-3 text-xs leading-relaxed text-signal-200">
         Provider details are sourced from the CMS NPI Registry. Network membership is simulated.
         Confirm actual coverage with your insurer.
       </p>
 
       {providers.length === 0 && (
-        <p className="text-sm text-slate-500">No matching providers found.</p>
+        <p className="text-sm text-ink-400">No matching providers found.</p>
       )}
 
-      {providers.slice(0, 5).map((provider, index) => (
-        <article
-          key={`${provider.name}-${index}`}
-          className="rounded-xl border border-slate-200 bg-white p-4"
-        >
-          <h4 className="font-semibold text-slate-800">{provider.name}</h4>
-
-          <p className="mt-1 text-sm text-slate-600">{provider.specialty}</p>
-
-          <p className="mt-2 text-xs text-slate-500">Location: {provider.city}</p>
-
-          <p className="mt-1 text-xs text-slate-500">Phone: {provider.phone || 'Not available'}</p>
-
-          <span
-            className={`mt-3 inline-block rounded-full px-3 py-1 text-xs font-medium ${
-              provider.in_network ? 'bg-teal-50 text-teal-700' : 'bg-slate-100 text-slate-600'
-            }`}
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        {providers.slice(0, 5).map((provider, index) => (
+          <motion.article
+            key={`${provider.name}-${index}`}
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 + index * 0.07, duration: 0.45 }}
+            whileHover={{ y: -3 }}
+            onPointerMove={trackSpotlight}
+            className="panel spotlight p-4"
           >
-            {provider.in_network ? 'In-network (simulated)' : 'Out-of-network (simulated)'}
-          </span>
-        </article>
-      ))}
+            <div className="flex items-start gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-tide-400/10 text-tide-300">
+                <Stethoscope size={17} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h4 className="font-semibold text-ink-50">{provider.name}</h4>
+                <p className="mt-0.5 text-sm text-ink-300">{provider.specialty}</p>
+              </div>
+            </div>
+
+            <p className="mt-3 flex items-center gap-1.5 text-xs text-ink-300">
+              <MapPin size={13} aria-hidden="true" className="text-ink-400" />
+              Location: {provider.city}
+            </p>
+
+            <p className="mt-1 flex items-center gap-1.5 font-mono text-xs text-ink-300">
+              <Phone size={13} aria-hidden="true" className="text-ink-400" />
+              Phone: {provider.phone || 'Not available'}
+            </p>
+
+            <span
+              className={`chip mt-3 ${
+                provider.in_network
+                  ? 'border-kelp-400/35 bg-kelp-500/10 text-kelp-300'
+                  : 'border-white/10 bg-white/[0.04] text-ink-300'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`size-1.5 rounded-full ${provider.in_network ? 'bg-kelp-400' : 'bg-ink-500'}`}
+              />
+              {provider.in_network ? 'In-network (simulated)' : 'Out-of-network (simulated)'}
+            </span>
+          </motion.article>
+        ))}
+      </div>
     </section>
   )
 }

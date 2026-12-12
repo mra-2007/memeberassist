@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import {
   ResponsiveContainer,
   BarChart,
@@ -12,6 +13,8 @@ import {
   Legend,
 } from 'recharts'
 import type { ChartData } from '../../types/admin'
+import { AXIS, OTHER, SERIES, TOOLTIP_ITEM, chartMotion } from '../../lib/theme'
+import { ChartCard, EmptyChart } from './ui'
 
 interface AnalyticsChartProps {
   title: string
@@ -20,7 +23,17 @@ interface AnalyticsChartProps {
   variant?: 'bar' | 'donut'
 }
 
-const COLORS = ['#0f766e', '#14b8a6', '#0284c7', '#6366f1', '#d97706', '#e11d48', '#64748b']
+/**
+ * A donut never shows more than four colours: the rest fold into "Other" so
+ * every slice stays distinguishable. The exact-values list keeps every row.
+ */
+function foldForDonut(data: ChartData[]): ChartData[] {
+  if (data.length <= SERIES.length) return data
+  const sorted = [...data].sort((a, b) => b.value - a.value)
+  const head = sorted.slice(0, SERIES.length)
+  const rest = sorted.slice(SERIES.length).reduce((sum, item) => sum + item.value, 0)
+  return [...head, { name: 'Other', value: rest }]
+}
 
 export default function AnalyticsChart({
   title,
@@ -29,38 +42,49 @@ export default function AnalyticsChart({
   variant = 'bar',
 }: AnalyticsChartProps) {
   const total = data.reduce((sum, item) => sum + item.value, 0)
+  const gradientId = useId().replaceAll(':', '')
+  const motion = chartMotion()
+  const slices = foldForDonut(data)
 
   return (
-    <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5">
-      <h3 className="font-bold text-slate-900">{title}</h3>
-
-      {description && <p className="mt-1 text-xs text-slate-500">{description}</p>}
-
+    <ChartCard title={title} {...(description ? { description } : {})}>
       {data.length === 0 || total === 0 ? (
-        <div className="flex h-64 items-center justify-center text-sm text-slate-500">
-          No activity recorded yet.
-        </div>
+        <EmptyChart />
       ) : (
         <>
-          <div className="mt-5 h-72 w-full">
+          <div className="relative mt-5 h-64 w-full">
+            {variant === 'donut' && (
+              <div className="pointer-events-none absolute inset-x-0 top-[38%] -translate-y-1/2 text-center">
+                <p className="display text-2xl font-bold text-ink-50">{total.toLocaleString()}</p>
+                <p className="eyebrow !text-[0.58rem]">Total</p>
+              </div>
+            )}
             <ResponsiveContainer width="100%" height="100%">
               {variant === 'donut' ? (
                 <PieChart>
                   <Pie
-                    data={data}
+                    data={slices}
                     dataKey="value"
                     nameKey="name"
-                    innerRadius="45%"
-                    outerRadius="75%"
-                    paddingAngle={3}
+                    cy="42%"
+                    innerRadius="56%"
+                    outerRadius="80%"
+                    paddingAngle={2}
+                    cornerRadius={4}
+                    stroke="#141415"
+                    strokeWidth={2}
+                    {...motion}
                   >
-                    {data.map((item, index) => (
-                      <Cell key={item.name} fill={COLORS[index % COLORS.length] ?? '#0f766e'} />
+                    {slices.map((item, index) => (
+                      <Cell
+                        key={item.name}
+                        fill={item.name === 'Other' ? OTHER : (SERIES[index] ?? OTHER)}
+                      />
                     ))}
                   </Pie>
 
-                  <Tooltip />
-                  <Legend />
+                  <Tooltip itemStyle={TOOLTIP_ITEM} />
+                  <Legend iconType="circle" iconSize={8} itemSorter={null} />
                 </PieChart>
               ) : (
                 <BarChart
@@ -68,54 +92,70 @@ export default function AnalyticsChart({
                   margin={{
                     top: 10,
                     right: 10,
-                    bottom: 45,
+                    bottom: 0,
                     left: 0,
                   }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                  <defs>
+                    <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0" stopColor="#35d08a" />
+                      <stop offset="1" stopColor={SERIES[0]} stopOpacity={0.55} />
+                    </linearGradient>
+                  </defs>
+
+                  <CartesianGrid strokeDasharray="3 6" vertical={false} stroke={AXIS.grid} />
 
                   <XAxis
                     dataKey="name"
-                    tick={{ fontSize: 10 }}
+                    tick={{ ...AXIS.tick, fontSize: 10 }}
                     angle={-25}
                     textAnchor="end"
                     interval={0}
                     height={60}
+                    axisLine={false}
+                    tickLine={false}
                   />
 
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} width={35} />
+                  <YAxis
+                    allowDecimals={false}
+                    tick={AXIS.tick}
+                    width={35}
+                    axisLine={false}
+                    tickLine={false}
+                  />
 
-                  <Tooltip />
+                  <Tooltip cursor={AXIS.cursor} itemStyle={TOOLTIP_ITEM} />
 
                   <Bar
                     dataKey="value"
                     name="Count"
-                    fill="#0f766e"
-                    radius={[6, 6, 0, 0]}
-                    maxBarSize={48}
+                    fill={`url(#${gradientId})`}
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={44}
+                    {...motion}
                   />
                 </BarChart>
               )}
             </ResponsiveContainer>
           </div>
 
-          <details className="mt-3 border-t border-slate-100 pt-3">
-            <summary className="cursor-pointer text-xs font-semibold text-teal-800">
+          <details className="group mt-3 border-t border-white/[0.06] pt-3">
+            <summary className="cursor-pointer text-xs font-semibold text-tide-300 transition hover:text-tide-200">
               View exact values
             </summary>
 
-            <dl className="mt-3 space-y-2">
+            <dl className="mt-3 space-y-1.5">
               {data.map((item) => (
                 <div key={item.name} className="flex justify-between gap-4 text-sm">
-                  <dt className="text-slate-600">{item.name}</dt>
+                  <dt className="capitalize text-ink-300">{item.name}</dt>
 
-                  <dd className="font-semibold text-slate-900">{item.value}</dd>
+                  <dd className="font-mono font-semibold text-ink-50">{item.value}</dd>
                 </div>
               ))}
             </dl>
           </details>
         </>
       )}
-    </section>
+    </ChartCard>
   )
 }
