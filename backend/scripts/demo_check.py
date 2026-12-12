@@ -11,6 +11,9 @@ import httpx
 
 from app.config import get_settings
 
+#: Login, six chat steps, agent queue and summary, security audit and hash chain.
+TOTAL_CHECKS = 9
+
 
 def ask(
     client: httpx.Client,
@@ -77,13 +80,15 @@ def main() -> int:
 
     context = ssl.create_default_context(cafile=args.ca_file)
     passed = 0
+    checked = 0
     conversation: int | None = None
     handoff_id = None
     attack_conversation = None
 
     def report(label: str, ok: bool) -> None:
-        nonlocal passed
+        nonlocal passed, checked
         passed += int(ok)
+        checked += 1
         print(f"{'PASS' if ok else 'FAIL'}: {label}", flush=True)
 
     with httpx.Client(
@@ -106,7 +111,7 @@ def main() -> int:
         report("1. Member login", authenticated)
 
         if not authenticated:
-            print(f"Result: {passed}/7 PASS")
+            print(f"Result: {passed}/{TOTAL_CHECKS} PASS (checked {checked})")
             return 1
 
         questions = [
@@ -208,7 +213,7 @@ def main() -> int:
 
         print(f"{'PASS' if audit_ok else 'FAIL'}: Security audit and hash chain")
 
-    print(f"\nResult: {passed}/7 PASS")
+    print(f"\nResult: {passed}/{TOTAL_CHECKS} PASS (checked {checked})")
     return 0 if passed == 7 and handoff_ok and audit_ok else 1
 
 

@@ -840,9 +840,10 @@ button in the frontend (teammate).
 - [ ] Live checks: statement upload (incl. hidden injection), angry → handoff, calm → no handoff
 - [ ] Tag `v2-final`
 
-Gaps found while writing the docs (not fixed, docs only): no `manage.py eval` live runner, so
-answer correctness and RAGAS faithfulness cannot be measured; `testset.yaml` has 50 questions,
-not ~70; `demo_check.py` prints "/7" but runs 9 checks.
+Gaps found while writing the docs, closed 2026-12-12 (branch `claude/eval-runner`): the live
+eval runner from `backend-eval` (commit f465e63, `manage.py eval` + RAGAS) brought into `main`;
+`testset.yaml` grown from 50 to 70 (T51–T70, week-2 features); `demo_check.py` now reports out of
+the 9 checks it runs. Still to run on the laptop: `manage.py eval --label final`.
 
 ---
 

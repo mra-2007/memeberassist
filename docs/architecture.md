@@ -86,7 +86,7 @@ The `done` event carries: reply, sources, path (`answered`, `blocked`, `safety_r
 |---|---|---|---|
 | 1–5 | Coverage with citations, claim status/denial, cost estimate, code explainer, handoff, memory, safety routes | `app/gateway/`, `app/tools/`, `app/rag/`, `app/services/` | Built; live answers verified 2026-12-10 |
 | 6 | React app: member chat, Security view, agent console, admin AI-stack page, audit view | `frontend/src/` | Built |
-| 8 | Docker Compose: db + backend + frontend behind Caddy HTTPS; models packaged offline | `docker-compose.yml`, `Caddyfile` | Built; `demo-check` 2/7 before keys, 7/7 TODO |
+| 8 | Docker Compose: db + backend + frontend behind Caddy HTTPS; models packaged offline | `docker-compose.yml`, `Caddyfile` | Built; `demo-check` 2 passed before keys, 9/9 TODO |
 | 9 | Explain-my-claim upload: PDF text / RapidOCR, instruction filter, masking, `explain_statement` | `api/uploads.py`, `services/statements.py`, `ai/ocr.py` | Merged (#5); live check TODO |
 | 10 | Appeal letter: server writes facts, model writes 2 cited grounds paragraphs, rule-based review, PDF/DOCX/TXT | `services/appeals.py`, `tools/appeals.py`, `api/appeals.py` | Merged (#11, #16) |
 | 11 | Provider mode: PA status, eligibility, PA pre-fill from masked notes, Python readiness check | `api/provider.py`, `services/pa.py`, `tools/pa.py` | Merged |

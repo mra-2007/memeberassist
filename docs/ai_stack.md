@@ -57,7 +57,7 @@ laptop. Models 1–4 are packaged in the backend Docker image and load with the 
 | Item | Status |
 |---|---|
 | Intent classifier (logistic regression on bge-small embeddings) | Not trained. The LLM planner picks tools today. Accuracy / macro-F1: TODO |
-| RAGAS faithfulness (Gemini/Groq judge) | No live eval runner (`manage.py eval`) on `main` yet. TODO |
+| RAGAS faithfulness (Gemini/Groq judge) | Built into `manage.py eval`; final score TODO |
 | MedGemma 4B PA-extraction comparison | Optional; needs a Colab GPU (blocker B6) |
 | GLiNER PII, bge-reranker-v2-m3, Llama Prompt Guard 2, Llama Guard | Listed upgrades; to be kept only if they beat the baseline. Not started |
 

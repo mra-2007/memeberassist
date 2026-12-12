@@ -29,7 +29,7 @@ As of 2026-12-11:
 - **Phase 18 (final):** docs done; laptop regression, `demo-check` and tag `v2-final` still to do.
   Checklist: [docs/demo_rehearsal.md](docs/demo_rehearsal.md).
 - Fast test suite: 305 passed on the laptop (PostgreSQL), 2026-12-11.
-- Known gaps: intent classifier not trained; live eval runner (RAGAS) not built; latency above
+- Known gaps: intent classifier not trained; final live eval (`manage.py eval`) not run yet; latency above
   target on document questions. See [docs/evaluation.md](docs/evaluation.md).
 
 See [PROGRESS.md](PROGRESS.md) for evidence and blockers,
@@ -231,6 +231,7 @@ uv run python manage.py --help
 | `demo-check` | Verify the live demo |
 | `latency` | Measure chat latency |
 | `db-stats` | Inspect database row counts |
+| `eval` | Live evaluation: 70 questions, attacks, benign, PII, RAGAS (needs `--group eval`) |
 | `eval-retrieval` / `eval-retrieval --calibrate` | Retrieval hit rate and the "I don't know" threshold sweep |
 | `ask-index "<question>"` | Show the top chunks with their scores |
 | `make-statements` | Write the 5 synthetic claim statements for the upload demo |
@@ -307,7 +308,7 @@ lists what each provider actually offers our keys and writes the IDs to `.env`.
 | j-hartmann/emotion-english-distilroberta-base | Local | Frustration signal for handoff and sentiment |
 | faster-whisper base.en int8 | Local | Voice input (Phase 14, **pending PR #14**) |
 | RapidOCR | Local | Text from uploaded claim images (Phase 9) |
-| RAGAS (Gemini or Groq as judge) | Eval only | Faithfulness; runner not built yet |
+| RAGAS (Gemini or Groq as judge) | Eval only | Faithfulness, in `manage.py eval` |
 
 Licences, sizes and measured latency: [docs/ai_stack.md](docs/ai_stack.md). Results:
 [docs/evaluation.md](docs/evaluation.md).

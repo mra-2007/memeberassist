@@ -32,6 +32,19 @@ uv run python manage.py download-models
 - [ ] Gemini and Groq both say ok
 - [ ] Every local model loads (Whisper too, if PR #14 is merged)
 
+## B2. Build the search index (every new folder or worktree)
+
+`data/` is not in git, so each folder needs its own index. Skip `fetch-kb` only if
+`data/kb/files` already exists.
+
+```
+uv run python manage.py fetch-kb
+uv run python manage.py build-index
+uv run python manage.py eval-retrieval
+```
+
+- [ ] `eval-retrieval` shows about 19/21 hits. If it shows 0, the index is missing.
+
 ## C. Start the app (three windows)
 
 Window 1:
@@ -67,8 +80,7 @@ Window 3:
 uv run python manage.py demo-check --base-url http://127.0.0.1:8000
 ```
 
-- [ ] Every line says PASS (note: the script prints "/7" but runs 9 checks, so a full pass prints
-      "9/7 PASS"; read the lines, not the total)
+- [ ] Ends with `Result: 9/9 PASS (checked 9)`
 - [ ] If a chat step fails with a language-service error, wait 1 minute (free-tier limit) and run
       it again
 
@@ -109,11 +121,18 @@ uv run python manage.py demo-check --base-url http://127.0.0.1:8000
    uv run python manage.py test
    uv run python manage.py eval-retrieval --calibrate
    uv run python manage.py latency --rounds 2
+   uv sync --extra rag --extra security --extra ai --extra llm --extra ocr --extra docgen --extra voice --group eval
+   uv run python manage.py eval --only testset --label final
+   uv run python manage.py eval --only attacks,benign,pii --no-judge --no-ragas --label guards
    ```
 
+   If the quota runs out, the run stops and prints a `--resume` command; run it after the quota
+   resets.
+
+   `manage.py eval` runs all 70 questions, the 35 attacks, 100 benign and 100 PII cases with
+   real models, plus RAGAS faithfulness. Make sure `data/index/bm25.pkl` exists first (run
+   `manage.py build-index` if not); eval stops and says so if it is missing.
    Paste the numbers into `docs/evaluation.md` (top table) and `PROGRESS.md`.
-   Note: the spec's ~70-question live eval with RAGAS needs a `manage.py eval` runner, which does
-   not exist on `main` yet. The test set has 50 questions today.
 2. **demo-check all PASS** with working AI keys (section D).
 3. **Live checks:** statement upload (including statement 3), angry → handoff, calm → no handoff.
 4. **Tag the release:**

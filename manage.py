@@ -379,6 +379,42 @@ def eval_retrieval(
     _script("eval_retrieval", extra)
 
 
+@app.command("eval")
+def run_eval(
+    only: str = typer.Option("testset,attacks,benign,pii", help="Comma-separated suites to run."),
+    limit: int = typer.Option(0, help="Only the first N items of each suite."),
+    no_ragas: bool = typer.Option(False, "--no-ragas", help="Skip RAGAS faithfulness."),
+    no_judge: bool = typer.Option(False, "--no-judge", help="Skip the correctness judge."),
+    ragas_judge: str = typer.Option(
+        "auto", help="Faithfulness judge: auto (gemini, then groq), gemini or groq."
+    ),
+    label: str = typer.Option("", help="Suffix for the result file names."),
+    pace: float = typer.Option(20.0, help="Seconds between items (free-tier rate limits)."),
+    retries: int = typer.Option(3, help="Retries for an item that hit a per-minute limit."),
+    resume: bool = typer.Option(
+        False, "--resume", help="Continue a stopped run with the same --label."
+    ),
+    verbose: bool = typer.Option(False, "-v", "--verbose"),
+) -> None:
+    """Live evaluation against the real models (Phase 7 done-check)."""
+    extra = ["--only", only, "--pace", str(pace), "--retries", str(retries)]
+    if resume:
+        extra.append("--resume")
+    if limit:
+        extra += ["--limit", str(limit)]
+    if no_ragas:
+        extra.append("--no-ragas")
+    if no_judge:
+        extra.append("--no-judge")
+    if ragas_judge != "auto":
+        extra += ["--ragas-judge", ragas_judge]
+    if label:
+        extra += ["--label", label]
+    if verbose:
+        extra.append("-v")
+    _script("run_eval", extra)
+
+
 @app.command()
 def verify_plans(
     apply: bool = typer.Option(False, "--apply", help="Correct the fields that differ."),
