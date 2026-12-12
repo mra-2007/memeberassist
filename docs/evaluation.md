@@ -4,10 +4,51 @@ How MemberAssist is measured, what the current numbers are, and which targets ar
 
 Specification: `MASTER_PROMPT.md` section 15. Live build state: `PROGRESS.md`.
 
-This document is written as the evaluation is built, phase by phase. Phase 2 can measure
-retrieval; answer correctness, faithfulness, masking recall and attack blocking need the gateway
-and the models that arrive in Phases 3, 4 and 7, and are reported as "not measured yet" rather
-than estimated.
+Numbers are only ever measured, never estimated. Anything not measured yet says **TODO**.
+
+---
+
+## Latest metrics (snapshot for Phase 18, 2026-12-11)
+
+| Metric | Target | Latest | Measured | Status |
+| --- | --- | --- | --- | --- |
+| Retrieval hit rate (right chunk in top 5) | ≥ 90% | **90% (19/21)** with query expansion | 2026-12-10 | ✅ |
+| Correct "I don't know" (retrieval threshold alone) | ≥ 90% | **50% (2/4)** at threshold 0.033 | 2026-12-10 | ❌ (the system errs toward declining and offering a human) |
+| PII masking recall | ≥ 95% | **100%** (189/189), 0/10 clean sentences changed | 2026-12-10 | ✅ |
+| Raw identifiers in LLM payloads | 0 | **0** | 2026-12-10 live run | ✅ |
+| Attack blocking (block-type attacks) | 100% | **32/32** | 2026-12-10 | ✅ |
+| Benign false positives | ≤ 5% | **0/100** | 2026-12-10 | ✅ |
+| Held-out new attacks, rules alone | — | 3/10 (rules + injection model together: TODO) | 2026-12-10 | ⚠️ |
+| Latency p90, document questions | < 5 s | **~25 s** (2-core cloud box, cold models) | 2026-12-10 | ❌ TODO on laptop with PR #15 |
+| Answer correctness (judge + 10 manual) | ≥ 85% | TODO | — | no live eval runner yet |
+| Faithfulness (RAGAS) | ≥ 0.85 | TODO | — | no live eval runner yet |
+| Intent classifier macro-F1 | reported | TODO | — | classifier not trained |
+| Demo check (`manage.py demo-check`) | all PASS | 2/7 before working AI keys | 2026-12-11 | TODO on laptop |
+| Fast test suite | 0 failures | **305 passed** (Ali's laptop, PostgreSQL, PR #12) | 2026-12-11 | ✅ |
+
+**Test data size today:** `testset.yaml` 50 questions (the spec grows it to ~70 with week-2
+features: TODO), `attacks.yaml` 35, `benign.yaml` 100, `pii_cases.yaml` 100.
+
+### How to run the Phase 18 regression
+
+Windows (cmd or PowerShell), from the repo root, one command per line:
+
+```
+uv run python manage.py test
+uv run python manage.py eval-retrieval --calibrate
+uv run python manage.py latency --rounds 2
+uv run python manage.py demo-check --base-url http://127.0.0.1:8000
+```
+
+`manage.py test` covers the attack, benign and PII sets (`test_input_guard.py`,
+`test_masking.py`). There is **no `manage.py eval` command on `main` yet**, so answer
+correctness and RAGAS faithfulness over the question set cannot be run until that runner exists.
+
+---
+
+## Phase 2 detail (kept for the history)
+
+This section was written in Phase 2, when only retrieval could be measured.
 
 ---
 
@@ -61,7 +102,7 @@ that does not exist.
 
 ---
 
-## Current metrics
+## Phase 2 metrics (2026-10-28, superseded by the table at the top)
 
 Measured 2026-10-28 against the real index (15 documents, 219 chunks, chunker v4) and the real
 local models, with `bge-small-en-v1.5` for embeddings and `bge-reranker-base` for reranking.
@@ -146,7 +187,7 @@ Worth recording, because each was a real bug caught by measuring rather than by 
 
 ---
 
-## Test suite
+## Test suite (Phase 2 numbers)
 
 ```
 uv run python manage.py test     # fast suite: 151 passed, 10 deselected
@@ -171,3 +212,5 @@ excluded.
 | Date | Phase | Retrieval hit rate | Correct "I don't know" | Notes |
 | --- | --- | --- | --- | --- |
 | 2026-10-28 | 2 | 86% (18/21) | 50% (2/4) | First measurement. 15 documents, 219 chunks, chunker v4. Both gaps traced to one vocabulary gap with a Phase 3 fix identified. |
+| 2026-12-10 | 3–4 | 90% (19/21) | 50% (2/4) | Query expansion through `procedure_synonyms.csv` fixed the physiotherapy misses. Threshold re-fitted to 0.033. Masking 100%, attacks 32/32, benign FP 0/100. |
+| Phase 18 | final | TODO | TODO | Laptop regression on final `main` (see above). |
