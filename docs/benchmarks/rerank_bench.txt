@@ -1,0 +1,20 @@
+$ uv run python -m scripts.bench_reranker --speed-questions 4
+Fetching candidates for every test question...
+21 questions. Step 1 of 2: accuracy per engine.
+  torch...
+  onnx...
+  onnx-int8...
+  openvino-cpu...
+  openvino-gpu...
+    Step 1: accuracy and speed per engine (default threads)     
++--------------------------------------------------------------+
+| Engine       | Hit rate | Median s/question | Max s/question |
+|--------------+----------+-------------------+----------------|
+| torch        | 20/21    | 10.10             | 11.20          |
+| onnx         | 20/21    | 7.35              | 34.77          |
+| onnx-int8    | 19/21    | 15.55             | 20.68          |
+| openvino-cpu | 20/21    | 20.97             | 27.90          |
+| openvino-gpu | 20/21    | 1.07              | 1.26           |
++--------------------------------------------------------------+
+Step 2 of 2: speed with [4, 6, 8, 10, 12, 20] threads on 4 questions, for torch, onnx, openvino-cpu, openvino-gpu.
+  torch, 4 threads: 19.77 s
