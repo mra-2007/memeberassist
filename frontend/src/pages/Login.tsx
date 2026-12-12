@@ -29,6 +29,8 @@ const PHRASES = [
   'reach a real person.',
 ]
 
+const HEADLINE = ['One', 'secure', 'place', 'to']
+
 const PROMISES: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: BookOpenCheck,
@@ -71,13 +73,19 @@ function RotatingPhrase() {
         <motion.span
           key={index}
           aria-hidden="true"
-          className="text-tideline block"
+          className="block"
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -12 }}
           transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
         >
-          {PHRASES[index]}
+          <span className="text-tideline">{PHRASES[index]}</span>
+          <motion.span
+            className="gold-rule mt-2 w-40 sm:w-56"
+            initial={{ scaleX: 0, opacity: 0 }}
+            animate={{ scaleX: 1, opacity: 1 }}
+            transition={{ delay: 0.25, duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+          />
         </motion.span>
       </AnimatePresence>
     </span>
@@ -94,9 +102,10 @@ function Promises() {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.5 + index * 0.08, duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-          className="panel p-4"
+          whileHover={{ y: -4 }}
+          className="panel interactive group p-4"
         >
-          <span className="flex size-9 items-center justify-center rounded-full bg-tide-400/10 text-tide-300">
+          <span className="flex size-9 items-center justify-center rounded-full bg-tide-400/10 text-tide-300 transition duration-500 group-hover:-rotate-6 group-hover:scale-110 group-hover:bg-tide-300 group-hover:text-abyss-850">
             <Icon size={17} aria-hidden="true" />
           </span>
           <p className="mt-3 text-sm font-semibold text-ink-50">{title}</p>
@@ -194,7 +203,20 @@ export default function Login({ signIn, error }: LoginProps) {
             animate="show"
             className="display mt-5 text-4xl font-bold leading-[1.05] text-ink-50 sm:text-5xl xl:text-6xl"
           >
-            One secure place to
+            <span className="sr-only">One secure place to</span>
+            <span aria-hidden="true">
+              {HEADLINE.map((word, index) => (
+                <motion.span
+                  key={word}
+                  className="mr-[0.25em] inline-block"
+                  initial={{ opacity: 0, y: '0.45em' }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.2 + index * 0.07, duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+                >
+                  {word}
+                </motion.span>
+              ))}
+            </span>
             <span className="block min-h-[2.2em] sm:min-h-[1.1em]">
               <RotatingPhrase />
             </span>
@@ -226,7 +248,7 @@ export default function Login({ signIn, error }: LoginProps) {
           initial={{ opacity: 0, y: 30, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ delay: 0.25, duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-          className="panel spotlight w-full max-w-md p-7 sm:p-9"
+          className="panel spotlight card-hairline w-full max-w-md p-7 sm:p-9"
           onPointerMove={trackSpotlight}
         >
           <div className="mb-8">
@@ -311,7 +333,7 @@ export default function Login({ signIn, error }: LoginProps) {
               ) : (
                 <>
                   Sign in
-                  <ArrowRight size={18} />
+                  <ArrowRight size={18} className="nudge" />
                 </>
               )}
             </button>
@@ -340,12 +362,20 @@ export default function Login({ signIn, error }: LoginProps) {
                     whileTap={{ scale: 0.97 }}
                     className={`group relative flex items-center gap-3 overflow-hidden rounded-xl border p-3 text-left transition-colors ${
                       picked
-                        ? 'border-tide-300/60 bg-tide-400/10'
+                        ? 'border-tide-300/60'
                         : 'border-white/[0.07] bg-white/[0.02] hover:border-tide-300/35'
                     }`}
                   >
+                    {picked && (
+                      <motion.span
+                        layoutId="picked-account"
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-tide-400/10"
+                        transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                      />
+                    )}
                     <span
-                      className={`flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                      className={`relative flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
                         picked
                           ? 'bg-tide-300 text-abyss-950'
                           : 'bg-white/[0.05] text-tide-300 group-hover:bg-tide-400/15'
@@ -353,7 +383,7 @@ export default function Login({ signIn, error }: LoginProps) {
                     >
                       <Icon size={16} aria-hidden="true" />
                     </span>
-                    <span className="min-w-0">
+                    <span className="relative min-w-0">
                       <span className="block truncate text-[0.8rem] font-semibold text-ink-100">
                         {account.display_name}
                       </span>

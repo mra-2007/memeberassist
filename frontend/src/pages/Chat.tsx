@@ -252,9 +252,12 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                       transition={{ duration: 0.8, ease }}
                       className="relative mx-auto flex size-28 items-center justify-center"
                     >
-                      <span className="absolute inset-2 rounded-full bg-gradient-to-b from-tide-400/[0.12] to-signal-400/[0.08]" />
+                      <span className="halo-breathe absolute inset-2 rounded-full bg-gradient-to-b from-tide-400/[0.12] to-signal-400/[0.08]" />
+                      <span className="halo-breathe-delayed absolute inset-2 rounded-full border border-tide-400/20" />
                       <span className="absolute inset-2 rounded-full border border-tide-400/15" />
-                      <LogoMark size={56} />
+                      <span className="float-gentle relative">
+                        <LogoMark size={56} />
+                      </span>
                     </motion.div>
 
                     <motion.p
@@ -265,6 +268,13 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                     >
                       Hello, {firstName}
                     </motion.p>
+                    <motion.span
+                      aria-hidden="true"
+                      className="gold-rule mx-auto mt-3 w-16"
+                      initial={{ scaleX: 0, opacity: 0 }}
+                      animate={{ scaleX: 1, opacity: 1 }}
+                      transition={{ delay: 0.5, duration: 0.9, ease }}
+                    />
 
                     <motion.h2
                       initial={{ opacity: 0, y: 14 }}
@@ -306,11 +316,11 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                             initial={{ opacity: 0, y: 18 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: 0.38 + index * 0.07, duration: 0.6, ease }}
-                            whileHover={{ y: -2 }}
+                            whileHover={{ y: -3 }}
                             whileTap={{ scale: 0.98 }}
-                            className="panel spotlight group flex items-center gap-3.5 p-4 text-left text-sm text-ink-200 disabled:opacity-50"
+                            className="panel spotlight interactive group flex items-center gap-3.5 p-4 text-left text-sm text-ink-200 disabled:opacity-50"
                           >
-                            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-tide-300/20 bg-tide-400/10 text-tide-300 transition group-hover:scale-110 group-hover:bg-tide-300 group-hover:text-abyss-950">
+                            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-tide-300/20 bg-tide-400/10 text-tide-300 transition duration-500 group-hover:-rotate-6 group-hover:scale-110 group-hover:bg-tide-300 group-hover:text-abyss-850">
                               <Icon size={18} aria-hidden="true" />
                             </span>
                             <span className="flex-1">{text}</span>

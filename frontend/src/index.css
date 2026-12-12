@@ -606,6 +606,12 @@ body {
   --color-ember-500: #b9482c;
 
   color: var(--color-ink-100);
+  background-color: #f5f1e9;
+}
+
+/* Overscroll and long mobile pages show the body, so it follows the theme too. */
+body:has(.theme-customer) {
+  background-color: #f5f1e9;
 }
 
 .theme-customer ::selection {
@@ -639,14 +645,6 @@ body {
 }
 .theme-customer .spotlight::after {
   display: none;
-}
-
-.theme-customer .text-tideline {
-  background: linear-gradient(100deg, #0f4d38 0%, #11845c 55%, #b3862a 100%);
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  animation: none;
 }
 
 .theme-customer .btn-primary {
@@ -776,4 +774,175 @@ body {
   font-variation-settings: normal;
   letter-spacing: -0.025em;
   font-weight: inherit;
+}
+
+/* ---------------------------------------------------------------------------
+   Customer details: small, slow, quiet motion. Every loop ends where it starts,
+   so the reduced-motion block above leaves each element at rest.
+   --------------------------------------------------------------------------- */
+
+/* Light slowly travels across gradient headline words. */
+.theme-customer .text-tideline {
+  background: linear-gradient(
+    100deg,
+    #0f4d38 0%,
+    #11845c 40%,
+    #c39a3c 50%,
+    #11845c 60%,
+    #0f4d38 100%
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: ink-sheen 7s ease-in-out infinite;
+}
+@keyframes ink-sheen {
+  0%,
+  100% {
+    background-position: 100% 0;
+  }
+  50% {
+    background-position: 0% 0;
+  }
+}
+
+/* Gold hairline that draws in from the centre. */
+.gold-rule {
+  display: block;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #c39a3c 20%,
+    #e3c27a 50%,
+    #c39a3c 80%,
+    transparent
+  );
+  transform-origin: center;
+}
+
+/* Card top edge: a thin evergreen-to-gold line that draws on arrival. */
+.theme-customer .card-hairline {
+  position: relative;
+}
+.theme-customer .card-hairline::after {
+  content: '';
+  display: block;
+  inset: auto;
+  opacity: 1;
+  padding: 0;
+  -webkit-mask: none;
+  mask: none;
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 2px;
+  border-radius: 0 0 999px 999px;
+  background: linear-gradient(90deg, transparent, #11845c 30%, #c39a3c 70%, transparent);
+  transform: scaleX(0);
+  animation: hairline-draw 1.2s 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes hairline-draw {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Interactive cards deepen their shadow and pick up an evergreen edge. */
+.theme-customer .panel.interactive {
+  transition:
+    box-shadow 0.35s ease,
+    border-color 0.35s ease;
+}
+.theme-customer .panel.interactive:hover {
+  border-color: rgb(17 132 92 / 0.28);
+  box-shadow:
+    0 1px 2px rgb(20 35 28 / 0.05),
+    0 22px 44px -22px rgb(15 77 56 / 0.35);
+}
+
+/* Soft breathing halo behind the welcome logo. */
+.halo-breathe {
+  animation: halo-breathe 5s ease-in-out infinite;
+}
+.halo-breathe-delayed {
+  animation: halo-breathe 5s 2.5s ease-in-out infinite;
+}
+@keyframes halo-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.45;
+  }
+}
+
+/* The welcome logo floats a few pixels. */
+.float-gentle {
+  animation: float-gentle 6s ease-in-out infinite;
+}
+@keyframes float-gentle {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+/* Arrow inside a button nudges forward on hover. */
+.btn-primary .nudge {
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.btn-primary:hover:not(:disabled) .nudge {
+  transform: translateX(3px);
+}
+
+/* Two slow-drifting pools of warm light on the ivory backdrop. */
+.backdrop-ivory::before,
+.backdrop-ivory::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(60px);
+}
+.backdrop-ivory::before {
+  width: 520px;
+  height: 520px;
+  top: -140px;
+  right: 8%;
+  background: rgb(17 132 92 / 0.08);
+  animation: pool-drift-a 26s ease-in-out infinite;
+}
+.backdrop-ivory::after {
+  width: 460px;
+  height: 460px;
+  bottom: -160px;
+  left: 6%;
+  background: rgb(195 154 60 / 0.1);
+  animation: pool-drift-b 32s ease-in-out infinite;
+}
+@keyframes pool-drift-a {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-90px, 70px);
+  }
+}
+@keyframes pool-drift-b {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(110px, -60px);
+  }
 }
