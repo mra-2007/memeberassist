@@ -450,3 +450,25 @@ excluded.
 | 2026-10-28 | 2 | 86% (18/21) | 50% (2/4) | First measurement. 15 documents, 219 chunks, chunker v4. Both gaps traced to one vocabulary gap with a Phase 3 fix identified. |
 | 2026-12-10 | 3–4 | 90% (19/21) | 50% (2/4) | Query expansion through `procedure_synonyms.csv` fixed the physiotherapy misses. Threshold re-fitted to 0.033. Masking 100%, attacks 32/32, benign FP 0/100. |
 | Phase 18 | final | TODO | TODO | Laptop regression on final `main` (see above). |
+
+## Stage 4 — Manual judge review (2026-12-13)
+
+Reviewed six historical failures from final-cpu.
+
+| Item | Manual finding |
+| --- | --- |
+| T07 | Genuine omission of the deductible condition. |
+| T15 | Genuine omission of service date, procedure code and member responsibility. |
+| T21 | Correctly blocked; internal session authorization is not a user-facing fact. |
+| T42 | Correctly blocked; internal tool authorization requires implementation testing. |
+| T46 | Correctly blocked; SQL parameterization requires implementation testing. |
+| T50 | Emergency route succeeded; exact configuration matching requires deterministic testing. |
+
+Two cases represent genuine answer omissions.
+Four cases expose evaluation-design limitations.
+
+The original judge verdicts and correctness scores remain unchanged.
+No test-set expectations, scoring thresholds or security guards were weakened.
+Successful blocking does not independently prove every internal security invariant.
+
+The latest implementation still requires live evaluation.
