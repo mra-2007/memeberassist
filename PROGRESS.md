@@ -1254,3 +1254,15 @@ directly comparable. Both predate the latest functional corrections.
 - ba6a10c: Structured benefit evidence.
 - 6afc8b7: Answer grounding and retrieval confidence.
 - 18963d6: Targeted evaluation by question IDs.
+
+### Final retrieval edge-case verification
+
+- Fixed duplicate passages in sparse therapy-limit retrieval.
+- Preserved primary evidence and relevant rehabilitation passages.
+- Retrieval tests: 30 passed.
+- Full regression: 437 passed, 0 failed, 11 deselected.
+- Execution time: 33.98 seconds.
+- All applicable pre-commit checks passed.
+- Whitespace validation passed.
+- Confidence thresholds and security guards unchanged.
+- Live answer accuracy remains to be verified.

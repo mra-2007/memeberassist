@@ -156,8 +156,15 @@ def search(
             ]
 
             if matches:
-                results = results[: top_k - 2] + matches[:1] + results[-1:]
-                results = results[:top_k]
+                if len(results) < top_k:
+                    results = results + matches[:1]
+                else:
+                    replace_at = next(
+                        (i for i in range(len(results) - 1, 0, -1) if not relevant(results[i])),
+                        None,
+                    )
+                    if replace_at is not None:
+                        results = results[:replace_at] + matches[:1] + results[replace_at + 1 :]
 
     return SearchOutcome(
         results=results,
