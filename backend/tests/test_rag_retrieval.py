@@ -259,13 +259,10 @@ class TestTokenizer:
 
 
 class TestVocabularyExpansion:
-
     def test_physiotherapy_expansion(self):
         from app.rag.answer import expand_query
 
-        expanded, benefits = expand_query(
-            "Is physiotherapy covered after a knee injury?"
-        )
+        expanded, benefits = expand_query("Is physiotherapy covered after a knee injury?")
         assert "Outpatient Rehabilitation Services" in expanded
         assert "Outpatient Rehabilitation Services" in benefits
 
@@ -289,10 +286,7 @@ class TestVocabularyExpansion:
     def test_fallback_preserves_plan_isolation(self, monkeypatch):
         from app.rag.answer import search
 
-        primary = [
-            make_result(make_chunk(str(i)), rerank=0.4)
-            for i in range(5)
-        ]
+        primary = [make_result(make_chunk(str(i)), rerank=0.4) for i in range(5)]
 
         correct = make_result(
             make_chunk(
@@ -333,11 +327,66 @@ class TestVocabularyExpansion:
         assert result.answerable
 
         # Strong fallback similarity must not override weak primary confidence.
-        primary[:] = [
-            make_result(make_chunk(str(i)), rerank=0.001)
-            for i in range(5)
-        ]
+        primary[:] = [make_result(make_chunk(str(i)), rerank=0.001) for i in range(5)]
         weak = search("Is physiotherapy covered?", plan_id=HERO_PLAN)
         assert weak.results[-1] == correct
         assert weak.top_score == 0.001
         assert not weak.answerable
+
+
+def test_combined_therapy_limit_retrieval(monkeypatch):
+    from app.rag.answer import search
+
+    primary = [make_result(make_chunk(str(i)), rerank=0.4) for i in range(5)]
+
+    rehab = make_result(
+        make_chunk(
+            "rehab",
+            plan_id=HERO_PLAN,
+            text="Rehabilitation services: 40% coinsurance",
+        ),
+        rerank=0.6,
+    )
+
+    limit = make_result(
+        make_chunk(
+            "limit",
+            plan_id=HERO_PLAN,
+            text="Chiropractic care: annual visits combined with other therapies.",
+        ),
+        rerank=0.7,
+    )
+
+    foreign = make_result(
+        make_chunk(
+            "foreign_limit",
+            plan_id=OTHER_PLAN,
+            text="Annual visits combined with other therapies.",
+        ),
+        rerank=0.99,
+    )
+
+    def fake_retrieve(query, **kwargs):
+        assert kwargs["plan_id"] == HERO_PLAN
+
+        if query == "Outpatient Rehabilitation Services":
+            return [rehab]
+
+        if query == "Therapy services combined annual visit limits":
+            return [foreign, limit]
+
+        return primary
+
+    monkeypatch.setattr("app.rag.retrieve.retrieve", fake_retrieve)
+
+    result = search(
+        "How many physical therapy visits are covered per year?",
+        plan_id=HERO_PLAN,
+    )
+
+    assert len(result.results) == 5
+    assert rehab in result.results
+    assert limit in result.results
+    assert foreign not in result.results
+    assert result.top_score == 0.4
+    assert result.answerable

@@ -88,6 +88,8 @@ def _claim_view(ctx: ToolContext, claim: Claim, *, detailed: bool) -> dict[str, 
     titles = icd10_titles()
     view.update(
         {
+            "claim_processed": claim.status in ("PAID", "DENIED"),
+            "eob_availability": "Not established by the claim record.",
             "setting": claim.place_of_service,
             "provider": provider.name if provider else "Provider on file",
             "provider_in_network": provider.in_network if provider else None,
@@ -114,11 +116,14 @@ def _claim_view(ctx: ToolContext, claim: Claim, *, detailed: bool) -> dict[str, 
 
     if claim.status == "DENIED" and claim.denial_code == "PA_MISSING":
         pending = ctx.db.scalars(
-            select(PaRequest).where(
+            select(PaRequest)
+            .where(
                 PaRequest.member_id == claim.member_id,
                 PaRequest.hcpcs_code == claim.hcpcs_code,
                 PaRequest.status == "PENDING",
-            ).order_by(PaRequest.submitted_at.desc()).limit(5)
+            )
+            .order_by(PaRequest.submitted_at.desc())
+            .limit(5)
         ).all()
 
         if pending:
@@ -137,6 +142,13 @@ def _claim_view(ctx: ToolContext, claim: Claim, *, detailed: bool) -> dict[str, 
             claim.denial_code or "",
             "You can file an internal appeal or ask to speak with a person.",
         )
+        if view.get("pending_authorizations_for_same_procedure"):
+            view["what_you_can_do"] = (
+                "Contact the ordering provider to complete the missing "
+                "documents on the existing pending authorization and confirm "
+                "whether it applies to this claim. Ask about retroactive "
+                "review or an internal appeal before the deadline."
+            )
         view["appeal_deadline"] = (
             "Internal appeals must generally be filed within 180 days of the denial notice."
         )

@@ -53,9 +53,7 @@ def expand_query(question: str, *, original_question: str = "") -> tuple[str, tu
         The expanded query and the benefit categories that were added.
     """
     benefits: list[str] = []
-    codes = list(dict.fromkeys(
-        match_procedures(question) + match_procedures(original_question)
-    ))
+    codes = list(dict.fromkeys(match_procedures(question) + match_procedures(original_question)))
     for code in codes:
         benefit = code_benefits()[code].benefit_name
         if benefit not in benefits:
@@ -85,9 +83,7 @@ def search(
     from app.rag.confidence import confidence_verdict
     from app.rag.retrieve import retrieve
 
-    expanded, benefits = expand_query(
-        question, original_question=original_question
-    )
+    expanded, benefits = expand_query(question, original_question=original_question)
     results = retrieve(expanded, plan_id=plan_id, top_k=top_k, bm25_index=bm25_index)
 
     # Confidence must use scores from the same question.
@@ -101,10 +97,7 @@ def search(
         phrase = benefit.lower().removeprefix("outpatient ")
 
         def relevant(hit, phrase=phrase):
-            return (
-                hit.chunk.plan_id == plan_id
-                and phrase in hit.chunk.text.lower()
-            )
+            return hit.chunk.plan_id == plan_id and phrase in hit.chunk.text.lower()
 
         if any(relevant(hit) for hit in results):
             continue
@@ -118,13 +111,53 @@ def search(
 
         existing = {hit.chunk.chunk_id for hit in results}
         matches = [
-            hit for hit in candidates
-            if relevant(hit)
-            and hit.chunk.chunk_id not in existing
+            hit for hit in candidates if relevant(hit) and hit.chunk.chunk_id not in existing
         ]
 
         if matches:
-            results = (results[:top_k - 1] + matches[:1])
+            results = results[: top_k - 1] + matches[:1]
+
+    # Therapy limits may be documented under a related benefit.
+    limit_question = f"{question} {original_question}".lower()
+
+    if (
+        plan_id
+        and plan_id != "ALL"
+        and top_k >= 3
+        and "Outpatient Rehabilitation Services" in benefits
+        and any(
+            word in limit_question
+            for word in ("limit", "visits", "sessions", "per year", "how many")
+        )
+    ):
+
+        def therapy_limit(hit):
+            text = hit.chunk.text.lower()
+            return (
+                hit.chunk.plan_id == plan_id
+                and "visit" in text
+                and "combined" in text
+                and "therap" in text
+            )
+
+        if not any(therapy_limit(hit) for hit in results):
+            candidates = retrieve(
+                "Therapy services combined annual visit limits",
+                plan_id=plan_id,
+                top_k=max(top_k, 10),
+                bm25_index=bm25_index,
+            )
+
+            existing = {hit.chunk.chunk_id for hit in results}
+            matches = [
+                hit
+                for hit in candidates
+                if therapy_limit(hit) and hit.chunk.chunk_id not in existing
+            ]
+
+            if matches:
+                results = results[: top_k - 2] + matches[:1] + results[-1:]
+                results = results[:top_k]
 
     return SearchOutcome(
         results=results,

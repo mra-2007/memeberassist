@@ -28,7 +28,7 @@ from sqlalchemy import select
 
 from app.db.models import PlanBenefit, ProcedurePrice
 from app.gateway.tool_registry import Tool, ToolContext, ToolResult, register
-from app.services.cost_sharing import BenefitRule, Settlement, settle
+from app.services.cost_sharing import Accumulators, BenefitRule, Settlement, settle
 from app.tools.benefits import load_balance
 from app.tools.reference import code_benefits, match_procedures
 
@@ -47,6 +47,13 @@ class EstimateArgs(BaseModel):
     )
     network: Literal["in_network", "out_of_network"] = Field(
         default="in_network", description='"in_network" or "out_of_network"'
+    )
+
+    quantity: int = Field(
+        default=1,
+        ge=1,
+        le=100,
+        description="Number of billable services or units requested",
     )
 
     @field_validator("network", mode="before")
@@ -107,6 +114,43 @@ def _settlement_view(result: Settlement) -> dict[str, Any]:
     }
 
 
+def _series_estimate(
+    price: Decimal,
+    rule: BenefitRule,
+    left: Accumulators,
+    quantity: int,
+) -> dict[str, Any]:
+    """Simulate repeated services without changing stored balances."""
+    total_member = Decimal("0.00")
+    total_plan = Decimal("0.00")
+    total_deductible = Decimal("0.00")
+
+    for _ in range(quantity):
+        result = settle(price, rule, left)
+        total_member += result.member_pays
+        total_plan += result.plan_pays
+        total_deductible += result.applied_to_deductible
+        left = Accumulators(
+            deductible_left=max(
+                Decimal("0.00"),
+                left.deductible_left - result.applied_to_deductible,
+            ),
+            oop_left=max(
+                Decimal("0.00"),
+                left.oop_left - result.member_pays,
+            ),
+        )
+
+    return {
+        "quantity": quantity,
+        "total_member_pays": _money(total_member),
+        "total_plan_pays": _money(total_plan),
+        "total_applied_to_deductible": _money(total_deductible),
+        "deductible_left_after": _money(left.deductible_left),
+        "out_of_pocket_left_after": _money(left.oop_left),
+    }
+
+
 def estimate_cost(ctx: ToolContext, args: EstimateArgs) -> ToolResult:
     """Estimate the member's share for one procedure."""
     if ctx.member is None:
@@ -132,7 +176,16 @@ def estimate_cost(ctx: ToolContext, args: EstimateArgs) -> ToolResult:
     if price is None:
         return ToolResult(ok=False, error="I don't have a benchmark price for that service.")
 
-    plan, _, _, left = load_balance(ctx, ctx.member)
+    try:
+        plan, _, _, left = load_balance(ctx, ctx.member)
+    except LookupError:
+        return ToolResult(
+            ok=False,
+            error=(
+                "A personalized estimate is unavailable because "
+                "the member's plan or current plan-year balance is missing."
+            ),
+        )
     row = ctx.db.scalar(
         select(PlanBenefit).where(
             PlanBenefit.plan_id == plan.plan_id,
@@ -152,9 +205,7 @@ def estimate_cost(ctx: ToolContext, args: EstimateArgs) -> ToolResult:
         "plan_benefit": mapping.benefit_name,
         "plan_rule": rule.display_text,
         "after_deductible": rule.after_deductible,
-        "coinsurance_fraction": (
-            str(rule.coinsurance) if rule.coinsurance is not None else None
-        ),
+        "coinsurance_fraction": (str(rule.coinsurance) if rule.coinsurance is not None else None),
         "covered": rule.is_covered,
         "deductible_left_before": _money(left.deductible_left),
         "out_of_pocket_left_before": _money(left.oop_left),
@@ -162,8 +213,28 @@ def estimate_cost(ctx: ToolContext, args: EstimateArgs) -> ToolResult:
         "price_basis": (f"Medicare average allowed amount, {price.data_year} ({price.source})"),
         "price_source_url": price.source_url,
         "prior_authorization_commonly_required": mapping.pa_commonly_required,
+        "authorization_note": (
+            "A general procedure flag is not confirmation of this plan's "
+            "authorization requirements."
+        ),
         "disclaimer": DISCLAIMER,
     }
+    if args.quantity > 1:
+        if args.network == "in_network" and rule.is_covered and rule.kind != "unpriced":
+            data["multiple_service_estimate"] = _series_estimate(
+                price.avg_allowed, rule, left, args.quantity
+            )
+            data["quantity_assumption"] = (
+                "Each requested service is assumed to use one benchmark "
+                "billing unit. A visit can contain multiple billing units, "
+                "especially timed therapy. The actual total may differ."
+            )
+        else:
+            data["quantity_note"] = (
+                "A reliable combined estimate is unavailable for this "
+                "coverage or network arrangement."
+            )
+
     if price.avg_submitted_charge is not None:
         high = settle(price.avg_submitted_charge, rule, left)
         data["high_estimate"] = _settlement_view(high)

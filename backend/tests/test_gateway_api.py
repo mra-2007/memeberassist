@@ -65,6 +65,24 @@ class StubModel:
                 ref = re.search(r"<CLAIM_\d+>", last)
                 args = {"claim_ref": ref.group(0)} if ref else {"which": "latest_denied"}
                 plan = {"intent": "claim", "tools": [{"name": "get_claim", "args": args}]}
+            elif "compare" in low and "cost" in low:
+                plan = {
+                    "intent": "cost",
+                    "tools": [
+                        {
+                            "name": "estimate_cost",
+                            "args": {"procedure": "knee MRI", "network": "In-Network"},
+                        },
+                        {
+                            "name": "estimate_cost",
+                            "args": {"procedure": "knee MRI", "network": "out_of_network"},
+                        },
+                        {
+                            "name": "estimate_cost",
+                            "args": {"procedure": "knee MRI", "network": "in_network"},
+                        },
+                    ],
+                }
             elif "cost" in low:
                 args = {"procedure": "knee MRI", "network": "In-Network", "setting": "hospital"}
                 plan = {"intent": "cost", "tools": [{"name": "estimate_cost", "args": args}]}
@@ -93,7 +111,7 @@ def api(isolated_db: None) -> Iterator[tuple[TestClient, StubModel]]:
     from app.rag import answer as rag_answer
     from app.rag.retrieve import Retrieved, bm25_search
 
-    def keyword_search(question: str, *, plan_id: str | None, original_question: str = '') -> Any:
+    def keyword_search(question: str, *, plan_id: str | None, original_question: str = "") -> Any:
         expanded, benefits = rag_answer.expand_query(question)
         try:
             hits = bm25_search(expanded, plan_id=plan_id, limit=5)
@@ -153,10 +171,7 @@ def test_cost_estimate_accepts_loose_argument_spellings(api) -> None:
     done = _chat(client, "How much will a knee MRI cost me?")
     tool = done["trace"]["tools"][0]
     assert tool["name"] == "estimate_cost" and tool["ok"], tool
-    assert "search_plan_documents" in [
-        t["name"] for t in done["trace"]["tools"]
-    ]
-
+    assert "search_plan_documents" in [t["name"] for t in done["trace"]["tools"]]
 
 
 def test_another_members_claim_is_not_found(api) -> None:
@@ -221,3 +236,35 @@ def test_members_cannot_open_the_agent_or_admin_views(api) -> None:
     client, _ = api
     assert client.get("/api/agent/handoffs").status_code == 403
     assert client.get("/api/admin/audit").status_code == 403
+
+
+def test_eob_question_adds_document_search(api):
+    client, _ = api
+    done = _chat(client, "Has my latest claim been processed and is my EOB available?")
+    names = [t["name"] for t in done["trace"]["tools"]]
+
+    assert "get_claim" in names
+    assert "search_plan_documents" in names
+
+
+def test_network_comparison_deduplicates_aliases(api):
+    client, stub = api
+    done = _chat(client, "Compare the cost of an in-network and out-of-network knee MRI.")
+    tools = [t for t in done["trace"]["tools"] if t["name"] == "estimate_cost"]
+
+    assert len(tools) == 2
+    assert all(t["ok"] for t in tools)
+
+    payloads = [
+        json.loads(message.split("<tool_results>", 1)[1].split("</tool_results>", 1)[0])
+        for message in stub.seen
+        if "<tool_results>" in message
+        and "</tool_results>" in message
+        and message.startswith("Member's question:")
+    ]
+
+    assert payloads
+    estimates = payloads[-1]["estimate_cost"]
+    assert isinstance(estimates, list)
+    assert len(estimates) == 2
+    assert {estimate["network"] for estimate in estimates} == {"in_network", "out_of_network"}

@@ -669,17 +669,49 @@ class _Run:
         ):
             question = (plan.standalone_question or self.masked)[:400]
             if len(question) >= 3:
-                requests.append({
-                    "name": "search_plan_documents",
-                    "args": {"question": question},
-                })
+                requests.append(
+                    {
+                        "name": "search_plan_documents",
+                        "args": {"question": question},
+                    }
+                )
                 self.trace["cost_document_search_added"] = True
+
+        question = (plan.standalone_question or self.masked)[:400]
+        eob_question = question.lower() + " " + self.masked.lower()
+
+        if (
+            plan.intent == "claim"
+            and "get_claim" in names
+            and "explain_statement" not in names
+            and "search_plan_documents" not in names
+            and len(requests) < MAX_TOOLS_PER_MESSAGE
+            and ("eob" in eob_question or "explanation of benefits" in eob_question)
+        ):
+            requests.append(
+                {
+                    "name": "search_plan_documents",
+                    "args": {"question": "What is an Explanation of Benefits (EOB)? Is it a bill?"},
+                }
+            )
+            self.trace["eob_document_search_added"] = True
 
         for request in requests:
             name = request["name"]
-            if name in seen:  # one call per tool keeps source labels unambiguous
+            key = name
+
+            if name == "estimate_cost" and plan.intent == "cost":
+                raw_args = request.get("args")
+                if isinstance(raw_args, dict):
+                    from app.tools.cost_estimator import EstimateArgs
+
+                    network = EstimateArgs._normalise_network(raw_args.get("network"))
+                    if network in ("in_network", "out_of_network"):
+                        key = f"{name}:{network}"
+
+            if key in seen:
                 continue
-            seen.add(name)
+            seen.add(key)
             yield {"type": "stage", "label": labels.get(name, "Working…")}
             args = request.get("args")
             if name == "draft_appeal_letter":
@@ -725,7 +757,14 @@ class _Run:
                 payload.pop("searched_for", None)
                 if execution.ok and not payload:
                     continue
-            results[execution.name] = payload
+            if execution.name == "estimate_cost" and execution.name in results:
+                previous = results[execution.name]
+                if isinstance(previous, list):
+                    previous.append(payload)
+                else:
+                    results[execution.name] = [previous, payload]
+            else:
+                results[execution.name] = payload
         parts = [f"Member's question: {question}"]
         if results:
             parts.append(
