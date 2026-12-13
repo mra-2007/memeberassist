@@ -472,3 +472,35 @@ No test-set expectations, scoring thresholds or security guards were weakened.
 Successful blocking does not independently prove every internal security invariant.
 
 The latest implementation still requires live evaluation.
+
+### Targeted quality evaluation — 2026-12-13
+
+| Metric | Initial targeted run | Latest targeted run | Target |
+|---|---:|---:|---:|
+| Answer correctness | 0/7 (0%) | 2/6 (33.3%) | 85% |
+| Fact-level support | 33.3% | 69.2% | - |
+| Retrieval hit rate | 57.1% | 71.4% | 90% |
+| Behaviour compliance | 42.9% | 57.1% | - |
+| P90 latency | 4.96s | 38.04s | <5s |
+| Raw identifier leaks | 0 | 0 | 0 |
+
+Latest report: 20261213T084850Z-targeted-quality-v3-cpu.
+
+T03 and T18 passed all expected facts. T32 could not be judged
+because the judge returned an unparsable response.
+
+Remaining limitations:
+- T04: combined therapy limit omitted despite retrieved evidence.
+- T19: EOB explanation incomplete.
+- T25: coinsurance condition and billing-unit assumption omitted.
+- T25: unsupported authorization statement requires attention.
+- T32: accumulator provenance omitted.
+- T33: specialist-referral evidence missing.
+- Gemini timeouts substantially increased response latency.
+
+Latest answer-prompt refinements passed regression testing but have
+not been live-evaluated. Groq-first routing with a 10-second timeout
+was configuration-tested only. Production defaults remain unchanged.
+
+The targeted sample is not a replacement for a full evaluation.
+Accuracy, retrieval and latency targets remain unmet.

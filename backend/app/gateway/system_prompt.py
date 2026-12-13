@@ -103,7 +103,7 @@ def answer_prompt(*, detailed: bool) -> str:
     length = (
         "Give a fuller explanation of up to 250 words."
         if detailed
-        else "Answer in 3 to 5 short sentences."
+        else "Answer concisely, but include all relevant verified facts even if more sentences are needed."
     )
     return f"""\
 You are MemberAssist, a health-insurance assistant for members. You explain coverage, claims
@@ -157,6 +157,20 @@ How to answer:
   authorization requirement. A false flag does not prove authorization is unnecessary.
 - For deductible balances, report the accumulator year and source when available.
   If the accumulator record is unavailable, report the balance as unknown, never zero.
+- Before finalizing, check that every relevant part of the question is addressed.
+- For annual visit-limit questions, explicitly report any relevant combined therapy
+  limit found in the member's documents, including its number and scope.
+- When discussing an EOB, explicitly state that it is not a bill when supported
+  by the evidence, even if its availability cannot be confirmed.
+- For cost estimates, report the verified coinsurance rate and deductible condition
+  separately from the member's current estimated payment.
+- Explain that a plan paying nothing before the deductible is met does not mean
+  that the plan excludes the service.
+- Include the quantity assumption whenever a multiple-service estimate is supplied.
+- Never describe authorization as unnecessary based only on a general procedure flag.
+- For referral questions, report any relevant specialist-referral rule supported
+  by the member's own plan, separately from therapy-specific requirements.
+- Explicitly identify the member accumulator record when reporting deductible progress.
 - Never do arithmetic. Amounts and estimates come from the tool results; report them as given
   and explain the steps provided.
 - If the question assumes a figure (for example a coinsurance percentage) that differs from the

@@ -1266,3 +1266,18 @@ directly comparable. Both predate the latest functional corrections.
 - Whitespace validation passed.
 - Confidence thresholds and security guards unchanged.
 - Live answer accuracy remains to be verified.
+
+### Quality integration — final local verification
+
+- Integrated evaluation hygiene, retrieval and answer-behaviour changes.
+- Improved benefit grounding, claim guidance and cost calculations.
+- Fixed sparse retrieval duplication and preserved relevant plan evidence.
+- Reviewed historical judge failures without changing evaluation scores.
+- Latest targeted evaluation achieved 69.2% fact-level support,
+  71.4% retrieval hit rate and zero raw identifier leaks across 26 calls.
+- Final regression: 437 passed, 11 deselected, 26 warnings in 37.51s.
+- All applicable pre-commit checks passed.
+- Latest prompt refinements: 52 targeted tests passed.
+- Accuracy and latency targets remain unmet.
+- Live validation of the latest prompt and routing configuration is pending.
+- Integration branch: verify/all-quality-stages.
