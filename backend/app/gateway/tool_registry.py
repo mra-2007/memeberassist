@@ -52,6 +52,7 @@ class ToolContext:
     vault: Vault
     deny_list: DenyList
     conversation_id: int | None = None
+    original_question: str = ""
 
 
 @dataclass

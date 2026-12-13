@@ -46,8 +46,9 @@ MEDICAL_ADVICE_REPLY = (
     "for example, whether a medicine or visit is covered."
 )
 OUT_OF_SCOPE_REPLY = (
-    "I can only help with your health plan: what's covered, your claims and your costs. "
-    "What would you like to know about those?"
+    "That isn't something your plan documents cover or that I can look up. I can help with "
+    "your health plan: what's covered, your claims and your costs. "
+    "Would you like me to connect you with a person who can help?"
 )
 
 
@@ -83,5 +84,5 @@ def screen(text: str) -> SafetyRoute | None:
             "When you're safe, I can explain how emergency care is covered by your plan.",
         )
     if _DOSE.search(text):
-        return SafetyRoute("medical_advice", MEDICAL_ADVICE_REPLY)
+        return SafetyRoute("medical_advice", MEDICAL_ADVICE_REPLY, offer_human=True)
     return None

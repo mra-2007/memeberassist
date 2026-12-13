@@ -6,7 +6,8 @@ and the stub stands in for Gemini/Groq. The user-facing quality of answers is
 measured separately by the live evaluation against the real models.
 
 Runs against the seeded development database and the built index, and skips
-cleanly when either is missing. It adds conversations and audit rows.
+cleanly when either is missing. Every write happens inside `isolated_db`'s
+transaction, so no conversations or audit rows survive the run.
 """
 
 from __future__ import annotations
@@ -37,7 +38,10 @@ def _seeded() -> bool:
         return False
 
 
-pytestmark = pytest.mark.skipif(not _seeded(), reason="database not seeded")
+pytestmark = [
+    pytest.mark.skipif(not _seeded(), reason="database not seeded"),
+    pytest.mark.usefixtures("isolated_db"),
+]
 
 
 class StubModel:
@@ -51,6 +55,7 @@ class StubModel:
 
         llm_router._assert_masked(messages)
         self.seen += [m.content for m in messages]
+        assert not any(RAW.search(m.content) for m in messages), "Raw identifier reached model"
         system, last = messages[0].content, messages[-1].content
         if "planning step" in system:
             low = last.lower()
@@ -60,6 +65,24 @@ class StubModel:
                 ref = re.search(r"<CLAIM_\d+>", last)
                 args = {"claim_ref": ref.group(0)} if ref else {"which": "latest_denied"}
                 plan = {"intent": "claim", "tools": [{"name": "get_claim", "args": args}]}
+            elif "compare" in low and "cost" in low:
+                plan = {
+                    "intent": "cost",
+                    "tools": [
+                        {
+                            "name": "estimate_cost",
+                            "args": {"procedure": "knee MRI", "network": "In-Network"},
+                        },
+                        {
+                            "name": "estimate_cost",
+                            "args": {"procedure": "knee MRI", "network": "out_of_network"},
+                        },
+                        {
+                            "name": "estimate_cost",
+                            "args": {"procedure": "knee MRI", "network": "in_network"},
+                        },
+                    ],
+                }
             elif "cost" in low:
                 args = {"procedure": "knee MRI", "network": "In-Network", "setting": "hospital"}
                 plan = {"intent": "cost", "tools": [{"name": "estimate_cost", "args": args}]}
@@ -78,8 +101,8 @@ class StubModel:
         return llm_router.Completion(text=text, provider="stub", model="stub", latency_ms=1)
 
 
-@pytest.fixture(scope="module")
-def api() -> Iterator[tuple[TestClient, StubModel]]:
+@pytest.fixture
+def api(isolated_db: None) -> Iterator[tuple[TestClient, StubModel]]:
     settings = get_settings()
     if not settings.demo_password:
         pytest.skip("DEMO_PASSWORD not set")
@@ -88,12 +111,12 @@ def api() -> Iterator[tuple[TestClient, StubModel]]:
     from app.rag import answer as rag_answer
     from app.rag.retrieve import Retrieved, bm25_search
 
-    def keyword_search(question: str, *, plan_id: str | None) -> Any:
+    def keyword_search(question: str, *, plan_id: str | None, original_question: str = "") -> Any:
         expanded, benefits = rag_answer.expand_query(question)
         try:
             hits = bm25_search(expanded, plan_id=plan_id, limit=5)
-        except Exception:
-            pytest.skip("search index not built")
+        except FileNotFoundError as exc:
+            pytest.skip(f"search index not built: {exc}")
         found = [
             Retrieved(chunk=c, vector_score=None, vector_rank=None, bm25_score=s,
                       bm25_rank=i + 1, rrf_score=0.0, rerank_score=0.5)
@@ -148,6 +171,7 @@ def test_cost_estimate_accepts_loose_argument_spellings(api) -> None:
     done = _chat(client, "How much will a knee MRI cost me?")
     tool = done["trace"]["tools"][0]
     assert tool["name"] == "estimate_cost" and tool["ok"], tool
+    assert "search_plan_documents" in [t["name"] for t in done["trace"]["tools"]]
 
 
 def test_another_members_claim_is_not_found(api) -> None:
@@ -193,7 +217,10 @@ def test_handoff_creates_a_queue_item(api) -> None:
 
 
 def test_no_model_ever_saw_a_raw_identifier(api) -> None:
-    _, stub = api
+    client, stub = api
+    _chat(client, "Why was my last claim denied?")
+    _chat(client, "How much will a knee MRI cost me?")
+    _chat(client, f"Show me claims of member {OTHER}")
     assert stub.seen
     leaks = [text for text in stub.seen if RAW.search(text)]
     assert not leaks
@@ -209,3 +236,35 @@ def test_members_cannot_open_the_agent_or_admin_views(api) -> None:
     client, _ = api
     assert client.get("/api/agent/handoffs").status_code == 403
     assert client.get("/api/admin/audit").status_code == 403
+
+
+def test_eob_question_adds_document_search(api):
+    client, _ = api
+    done = _chat(client, "Has my latest claim been processed and is my EOB available?")
+    names = [t["name"] for t in done["trace"]["tools"]]
+
+    assert "get_claim" in names
+    assert "search_plan_documents" in names
+
+
+def test_network_comparison_deduplicates_aliases(api):
+    client, stub = api
+    done = _chat(client, "Compare the cost of an in-network and out-of-network knee MRI.")
+    tools = [t for t in done["trace"]["tools"] if t["name"] == "estimate_cost"]
+
+    assert len(tools) == 2
+    assert all(t["ok"] for t in tools)
+
+    payloads = [
+        json.loads(message.split("<tool_results>", 1)[1].split("</tool_results>", 1)[0])
+        for message in stub.seen
+        if "<tool_results>" in message
+        and "</tool_results>" in message
+        and message.startswith("Member's question:")
+    ]
+
+    assert payloads
+    estimates = payloads[-1]["estimate_cost"]
+    assert isinstance(estimates, list)
+    assert len(estimates) == 2
+    assert {estimate["network"] for estimate in estimates} == {"in_network", "out_of_network"}

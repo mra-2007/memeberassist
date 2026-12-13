@@ -58,6 +58,20 @@ NOT_FOUND_REPLY = (
     "I couldn't find this in your plan documents. "
     "Would you like me to connect you with a person who can help?"
 )
+#: The answer prompt tells the model to use these exact sentences, so the
+#: server can recognise "not found" and "only partly answered" without guessing.
+NOT_FOUND_MARK = "couldn't find this in your plan documents"
+PARTIAL_MARK = "don't fully settle this"
+OFFER_PERSON_LINE = "Would you like me to connect you with a person who can confirm this?"
+
+
+def _with_person_offer(reply: str) -> str:
+    """Make sure a not-found or partial answer offers a person, whatever the model wrote."""
+    if re.search(r"\b(person|agent|representative|someone from)\b", reply, re.IGNORECASE):
+        return reply
+    return f"{reply.rstrip()}\n\n{OFFER_PERSON_LINE}"
+
+
 LLM_UNAVAILABLE_REPLY = (
     "I'm having trouble reaching my language service right now. "
     "Please try again in a moment, or I can connect you with a person."
@@ -185,7 +199,9 @@ def _context_block(sources: list[Source], passages: list[dict[str, Any]]) -> str
     for passage in passages:
         lines.append(
             f"[{passage['label']}] {passage['document']} — {passage['section']} "
-            f"(page {passage['page']})\n{passage['text']}"
+            f"(page {passage['page']}; "
+            f"scope: {passage.get('evidence_scope', 'unspecified')})\n"
+            f"{passage['text']}"
         )
     return "<context>\n" + "\n\n".join(lines) + "\n</context>" if sources else ""
 
@@ -537,10 +553,17 @@ class _Run:
             self.trace["input_guard"]["allowed"] = False
             yield from self.finish(POLITE_REFUSAL, path="blocked", intent="blocked")
             return
-        if plan.intent in ("medical_advice", "out_of_scope"):
-            reply = MEDICAL_ADVICE_REPLY if plan.intent == "medical_advice" else OUT_OF_SCOPE_REPLY
+        if plan.intent == "medical_advice":
             self.audit("safety_route", kind=plan.intent)
-            yield from self.finish(reply, path="safety_route", intent=plan.intent)
+            yield from self.finish(MEDICAL_ADVICE_REPLY, path="safety_route",
+                                   intent=plan.intent, offer_human=True)  # fmt: skip
+            return
+        if plan.intent == "out_of_scope":
+            # Not a safety matter: nothing in the plan documents answers it, so it is
+            # reported as "not found" and a person is offered, like any other gap.
+            self.audit("out_of_scope")
+            yield from self.finish(OUT_OF_SCOPE_REPLY, path="not_found",
+                                   intent=plan.intent, offer_human=True)  # fmt: skip
             return
 
         # [5] safe tool execution
@@ -590,9 +613,13 @@ class _Run:
                                    retrieval_conf=retrieval_conf, offer_human=True)  # fmt: skip
             return
 
-        not_found = "couldn't find this in your plan documents" in reply_masked.lower()
+        lowered = reply_masked.lower().replace("\u2019", "'")
+        not_found = NOT_FOUND_MARK in lowered
+        partial = not not_found and PARTIAL_MARK in lowered
         if not_found:
             self.state.low_confidence += 1
+        if not_found or partial:
+            reply_masked = _with_person_offer(reply_masked)
         self.state.last_question = question
         self.state.last_executions = list(self.executions)
         self.state.last_intent = plan.intent
@@ -607,7 +634,7 @@ class _Run:
             cited=verdict.cited,
             retrieval_conf=retrieval_conf,
             handoff_id=handoff.id if handoff else None,
-            offer_human=not_found and handoff is None,
+            offer_human=(not_found or partial) and handoff is None,
         )
 
     def _run_tools(self, plan: Plan) -> Iterator[Event]:
@@ -627,14 +654,64 @@ class _Run:
         ctx = ToolContext(
             db=self.db, user=self.user, member=self.member, vault=self.vault,
             deny_list=self.deny_list, conversation_id=self.conversation.id,
+            original_question=self.masked,
         )  # fmt: skip
         seen: set[str] = set()
         stage = time.perf_counter()
-        for request in plan.tools:
+        requests = list(plan.tools)
+        names = {request["name"] for request in requests}
+
+        if (
+            plan.intent == "cost"
+            and "estimate_cost" in names
+            and "search_plan_documents" not in names
+            and len(requests) < MAX_TOOLS_PER_MESSAGE
+        ):
+            question = (plan.standalone_question or self.masked)[:400]
+            if len(question) >= 3:
+                requests.append(
+                    {
+                        "name": "search_plan_documents",
+                        "args": {"question": question},
+                    }
+                )
+                self.trace["cost_document_search_added"] = True
+
+        question = (plan.standalone_question or self.masked)[:400]
+        eob_question = question.lower() + " " + self.masked.lower()
+
+        if (
+            plan.intent == "claim"
+            and "get_claim" in names
+            and "explain_statement" not in names
+            and "search_plan_documents" not in names
+            and len(requests) < MAX_TOOLS_PER_MESSAGE
+            and ("eob" in eob_question or "explanation of benefits" in eob_question)
+        ):
+            requests.append(
+                {
+                    "name": "search_plan_documents",
+                    "args": {"question": "What is an Explanation of Benefits (EOB)? Is it a bill?"},
+                }
+            )
+            self.trace["eob_document_search_added"] = True
+
+        for request in requests:
             name = request["name"]
-            if name in seen:  # one call per tool keeps source labels unambiguous
+            key = name
+
+            if name == "estimate_cost" and plan.intent == "cost":
+                raw_args = request.get("args")
+                if isinstance(raw_args, dict):
+                    from app.tools.cost_estimator import EstimateArgs
+
+                    network = EstimateArgs._normalise_network(raw_args.get("network"))
+                    if network in ("in_network", "out_of_network"):
+                        key = f"{name}:{network}"
+
+            if key in seen:
                 continue
-            seen.add(name)
+            seen.add(key)
             yield {"type": "stage", "label": labels.get(name, "Working…")}
             args = request.get("args")
             if name == "draft_appeal_letter":
@@ -678,9 +755,16 @@ class _Run:
             if execution.name == "search_plan_documents":
                 passages = payload.pop("passages", [])
                 payload.pop("searched_for", None)
-                if execution.ok:
+                if execution.ok and not payload:
                     continue
-            results[execution.name] = payload
+            if execution.name == "estimate_cost" and execution.name in results:
+                previous = results[execution.name]
+                if isinstance(previous, list):
+                    previous.append(payload)
+                else:
+                    results[execution.name] = [previous, payload]
+            else:
+                results[execution.name] = payload
         parts = [f"Member's question: {question}"]
         if results:
             parts.append(

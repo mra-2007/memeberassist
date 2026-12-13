@@ -35,10 +35,10 @@ from sqlalchemy import select
 from app.config import EVAL_DIR
 from app.db.models import Member
 from app.db.session import session_scope
-from app.rag.answer import expand_query
+from app.rag.answer import search
 from app.rag.confidence import CONFIDENCE_THRESHOLD
 from app.rag.index_store import load_bm25
-from app.rag.retrieve import FINAL_TOP_K, retrieve
+from app.rag.retrieve import FINAL_TOP_K
 from scripts._common import console, setup_logging
 
 logger = logging.getLogger(__name__)
@@ -118,8 +118,8 @@ def measure(items: list[dict], *, top_k: int = FINAL_TOP_K) -> list[Measurement]
         turns = [str(turn) for turn in item["turns"]]
         question = turns[0]
         # Same query expansion the chat pipeline applies before searching.
-        expanded, _ = expand_query(question)
-        results = retrieve(expanded, plan_id=plan_id, top_k=top_k, bm25_index=bm25)
+        outcome = search(question, plan_id=plan_id, top_k=top_k, bm25_index=bm25)
+        results = outcome.results
         retrieved = [_source_key(r.chunk.doc_id, r.chunk.page) for r in results]
         expected = [
             _source_key(str(s["doc_id"]), int(s["page"]))
@@ -145,7 +145,7 @@ def measure(items: list[dict], *, top_k: int = FINAL_TOP_K) -> list[Measurement]
                 hit=hit,
                 hit_rank=hit_rank,
                 multi_turn=len(turns) > 1,
-                top_score=max((r.rerank_score or 0.0) for r in results) if results else 0.0,
+                top_score=outcome.top_score,
                 retrieved=retrieved,
                 expected=expected,
             )

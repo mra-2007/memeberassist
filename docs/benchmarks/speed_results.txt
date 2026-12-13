@@ -3,7 +3,7 @@ $ uv run python -m scripts.measure_latency --rounds 2
 Waiting for local models to warm upà
 Models ready after 47 s.
 
-                                             Latency per question (ms)                                              
+                                             Latency per question (ms)
 +------------------------------------------------------------------------------------------------------------------+
 | Question                           | Path            | Total  | Plan | Tools+search | Answer | Providers         |
 |------------------------------------+-----------------+--------+------+--------------+--------+-------------------|
@@ -36,7 +36,7 @@ Waiting for local models to warm upà
 Models ready after 35 s.
 Reranker engine: torch
 
-                                             Latency per question (ms)                                              
+                                             Latency per question (ms)
 +------------------------------------------------------------------------------------------------------------------+
 | Question                            | Path            | Total | Plan | Tools | Search | Answer | Providers       |
 |-------------------------------------+-----------------+-------+------+-------+--------+--------+-----------------|
@@ -65,7 +65,7 @@ Reranker engine: torch
 Document questions: p50 12388 ms ╖ p90 14589 ms (6 answers) ╖ target p90 < 5000
 ===== EVAL-RETRIEVAL (onnx-int8) =====
 $ uv run python -m scripts.eval_retrieval
-                                     Retrieval hit rate (right chunk in top 5)                                     
+                                     Retrieval hit rate (right chunk in top 5)
 +-----------------------------------------------------------------------------------------------------------------+
 | Id  | Category             | Hit | At | Top rerank | Question                                                   |
 |-----+----------------------+-----+----+------------+------------------------------------------------------------|
@@ -97,10 +97,10 @@ Hit rate: 19/21 = 90%  (target >= 90%)
 
 Misses, with what was retrieved instead:
   T03: expected one of ['sbc_47501TX0040002:p3']
-       got ['medicare_bpm_ch15_therapy:p170', 'medicare_bpm_ch15_therapy:p174', 'cms_uniform_glossary:p3', 
+       got ['medicare_bpm_ch15_therapy:p170', 'medicare_bpm_ch15_therapy:p174', 'cms_uniform_glossary:p3',
 'cms_uniform_glossary:p2', 'sbc_47501TX0040002:p2']
   T31: expected one of ['hcgov_appeals_internal:p1']
-       got ['sbc_47501TX0040002:p2', 'sbc_47501TX0040002:p2', 'cms_uniform_glossary:p3', 
+       got ['sbc_47501TX0040002:p2', 'sbc_47501TX0040002:p2', 'cms_uniform_glossary:p3',
 'aetna_precertification_lists:p1', 'medicare_bpm_ch15_therapy:p158']
 ===== AFTER (onnx-int8) =====
 $ uv run python -m scripts.measure_latency --rounds 2
@@ -108,7 +108,7 @@ Waiting for local models to warm upà
 Models ready after 35 s.
 Reranker engine: onnx-int8
 
-                                             Latency per question (ms)                                              
+                                             Latency per question (ms)
 +------------------------------------------------------------------------------------------------------------------+
 | Question                          | Path            | Total | Plan | Tools | Search | Answer | Providers         |
 |-----------------------------------+-----------------+-------+------+-------+--------+--------+-------------------|

@@ -13,8 +13,9 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.db.models import Claim, ProcedurePrice, Provider
+from app.db.models import Claim, PaRequest, ProcedurePrice, Provider
 from app.gateway.tool_registry import Tool, ToolContext, ToolResult, register
+from app.services import pa
 from app.tools.reference import code_benefits, icd10_titles
 
 NOT_FOUND = "I couldn't find that claim on your account."
@@ -87,6 +88,8 @@ def _claim_view(ctx: ToolContext, claim: Claim, *, detailed: bool) -> dict[str, 
     titles = icd10_titles()
     view.update(
         {
+            "claim_processed": claim.status in ("PAID", "DENIED"),
+            "eob_availability": "Not established by the claim record.",
             "setting": claim.place_of_service,
             "provider": provider.name if provider else "Provider on file",
             "provider_in_network": provider.in_network if provider else None,
@@ -101,6 +104,37 @@ def _claim_view(ctx: ToolContext, claim: Claim, *, detailed: bool) -> dict[str, 
             "prior_authorization_on_file": claim.pa_id,
         }
     )
+    if claim.pa_id:
+        authorization = ctx.db.scalar(
+            select(PaRequest).where(
+                PaRequest.pa_id == claim.pa_id,
+                PaRequest.member_id == claim.member_id,
+            )
+        )
+        if authorization is not None:
+            view["related_prior_authorization"] = pa.pa_view(authorization)
+
+    if claim.status == "DENIED" and claim.denial_code == "PA_MISSING":
+        pending = ctx.db.scalars(
+            select(PaRequest)
+            .where(
+                PaRequest.member_id == claim.member_id,
+                PaRequest.hcpcs_code == claim.hcpcs_code,
+                PaRequest.status == "PENDING",
+            )
+            .order_by(PaRequest.submitted_at.desc())
+            .limit(5)
+        ).all()
+
+        if pending:
+            view["pending_authorizations_for_same_procedure"] = [
+                pa.pa_view(request) for request in pending
+            ]
+            view["authorization_relationship_note"] = (
+                "These pending requests concern the same procedure, "
+                "but are not necessarily linked to this denied claim."
+            )
+
     if claim.status == "DENIED":
         view["denial_code"] = claim.denial_code
         view["denial_reason"] = claim.denial_reason
@@ -108,6 +142,13 @@ def _claim_view(ctx: ToolContext, claim: Claim, *, detailed: bool) -> dict[str, 
             claim.denial_code or "",
             "You can file an internal appeal or ask to speak with a person.",
         )
+        if view.get("pending_authorizations_for_same_procedure"):
+            view["what_you_can_do"] = (
+                "Contact the ordering provider to complete the missing "
+                "documents on the existing pending authorization and confirm "
+                "whether it applies to this claim. Ask about retroactive "
+                "review or an internal appeal before the deadline."
+            )
         view["appeal_deadline"] = (
             "Internal appeals must generally be filed within 180 days of the denial notice."
         )

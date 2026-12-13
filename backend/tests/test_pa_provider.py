@@ -5,8 +5,9 @@ Done-when (specification 3.3 #3): a provider completes eligibility -> pre-fill
 model is stubbed for plumbing only (rule 2.1.7): the stub records exactly what a
 model would receive, and returns facts it reads from the masked notes.
 
-Runs against the seeded development database; skips when it is empty. It adds
-pa_requests and audit rows.
+Runs against the seeded development database; skips when it is empty. Every
+write happens inside `isolated_db`'s transaction, so no pa_requests or audit
+rows survive the run.
 """
 
 from __future__ import annotations
@@ -37,7 +38,10 @@ def _seeded() -> bool:
         return False
 
 
-pytestmark = pytest.mark.skipif(not _seeded(), reason="database not seeded")
+pytestmark = [
+    pytest.mark.skipif(not _seeded(), reason="database not seeded"),
+    pytest.mark.usefixtures("isolated_db"),
+]
 
 
 class ExtractionModel:

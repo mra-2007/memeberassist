@@ -7,7 +7,8 @@ writes a body from the placeholders it was given. The real models are checked
 by the live evaluation.
 
 Runs against the seeded development database and the built search index, and
-skips cleanly when either is missing. It adds appeal_letters and audit rows.
+skips cleanly when either is missing. Every write happens inside
+`isolated_db`'s transaction, so no appeal_letters or audit rows survive the run.
 """
 
 from __future__ import annotations
@@ -39,7 +40,10 @@ def _seeded() -> bool:
         return False
 
 
-pytestmark = pytest.mark.skipif(not _seeded(), reason="database not seeded")
+pytestmark = [
+    pytest.mark.skipif(not _seeded(), reason="database not seeded"),
+    pytest.mark.usefixtures("isolated_db"),
+]
 
 
 class LetterModel:
@@ -87,7 +91,7 @@ def stubs() -> Iterator[LetterModel]:
     from app.rag import answer as rag_answer
     from app.rag.retrieve import Retrieved, bm25_search
 
-    def keyword_search(question: str, *, plan_id: str | None) -> Any:
+    def keyword_search(question: str, *, plan_id: str | None, original_question: str = "") -> Any:
         expanded, benefits = rag_answer.expand_query(question)
         try:
             hits = bm25_search(expanded, plan_id=plan_id, limit=5)

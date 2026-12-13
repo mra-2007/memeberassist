@@ -1101,3 +1101,183 @@ existing hooks, requests and state logic.
   card's top edge draws in, cards lift and deepen their shadow on hover, the demo-account highlight
   slides between choices, the welcome logo floats inside a breathing halo, and two soft pools of
   light drift on the ivory backdrop. Every loop stops under reduced motion.
+
+### Evaluation hygiene — Stage 1 (13 December 2026)
+
+Branch: fix/eval-hygiene (PR #24)
+
+Implemented:
+- Transaction isolation for database-writing regression tests.
+- Explicit evaluation reseeding and dataset pollution detection.
+- Dataset seed date, record counts and fingerprint validation.
+- Protection against reseeding production or normal application databases.
+- Dynamic refill expectations based on seed and evaluation dates.
+- Cumulative router-call counters across resumed evaluations.
+- Checkpoint persistence and privacy-safe leak summaries.
+- Indicative evaluation latency reporting with a dedicated benchmark reference.
+
+Verification:
+- Targeted evaluation tests: 44 passed.
+- CPU regression: 395 passed, 0 failed, 10 deselected.
+- Regression duration: 34.78 seconds.
+- All 20 monitored database table fingerprints unchanged.
+- No live AI calls during Stage 1 testing.
+
+Operational notes:
+- Reseeding requires a dedicated local PostgreSQL evaluation database.
+- Use memberassist_eval for the final evaluation.
+- CPU testing was used because the earlier MPS regression crashed.
+
+Remaining verification:
+- Failed-reseed transaction rollback.
+- Interrupted judging and RAGAS checkpoint recovery.
+- Live answer correctness and final latency measurements.
+
+#### Stage 1 final verification
+
+- Simulated reseed failure successfully rolled back in the dedicated test database.
+- Completed test-set items survive interruption and are reused on resume.
+- Regenerated answers invalidate stale judgements.
+- Cached refill answers without recorded dates are regenerated.
+- RAGAS KeyboardInterrupt handling preserves the final checkpoint.
+- Targeted tests: 47 passed.
+- Final CPU regression: 398 passed, 0 failed, 10 deselected in 35.47 seconds.
+- No live AI calls required.
+
+Known limitations:
+- RAGAS interruption handling is implemented but not independently tested end to end.
+- RAGAS sample-level resumption and abrupt process termination remain unverified.
+- Live answer correctness and latency require the final evaluation.
+
+### 13 Dec 2026 - Combined quality-stage verification
+
+- Stage 1 evaluation hygiene, Stage 2 retrieval vocabulary improvements,
+  and Stage 3 answer behaviour integrated on a local verification branch.
+- Local retrieval hit rate improved from 20/21 (95.2%) to 21/21 (100%).
+- T03 physiotherapy retrieval corrected without new benchmark misses.
+- Retrieval unit tests: 29 passed.
+- Combined CPU regression: 424 passed, 11 deselected, zero failures,
+  26 warnings, 34.08 seconds, normal process shutdown.
+- Confidence calibration: 25/27 correct overall at fitted threshold 0.03366.
+- Correct refusal remains 2/4 (50%), below the 90% target.
+- Existing threshold 0.033 retained pending confidence verification.
+- Original masked question is preserved for vocabulary expansion.
+- Independent retrieval of both complete questions is not implemented.
+- Fallback retrieval introduces scores from different queries.
+- End-to-end answer correctness and latency remain to be measured.
+
+### 13 Dec 2026 - Targeted answer-quality corrections
+
+Initial targeted live evaluation:
+- Correctness: 0/7.
+- Fact support: 5/15 (33.3%).
+- Retrieval: 4/7 (57.1%).
+- Zero raw identifier leaks across 38 router calls.
+
+Corrections implemented:
+- Member-plan evidence distinguished from shared guidance.
+- Network-specific coverage interpretation strengthened.
+- Cost document retrieval enforced when a tool slot is available.
+- Pending authorization lookup restricted to the member and procedure.
+- Unlinked authorization requests explicitly distinguished.
+- Structured coinsurance and deductible conditions supplied.
+- Confidence calculated from primary-query scores only.
+- Calibration script aligned with runtime confidence scoring.
+
+Verification:
+- Combined CPU regression: 424 passed, zero failures.
+- Local retrieval: 21/21 (100%).
+- Calibration: 25/27 correct at fitted threshold 0.03366.
+- Existing threshold 0.033 retained.
+- Correct refusal remains 50%, below target.
+- Live answer-quality improvement still requires verification.
+
+## Quality integration update — 2026-12-13
+
+Branch: verify/all-quality-stages
+
+### Implementation completed
+
+- Structured plan benefit evidence supplied to answer generation.
+- Therapy vocabulary expansion and combined-limit retrieval.
+- Missing accumulator balances reported as unknown rather than zero.
+- Personalized estimates prevented when required balances are unavailable.
+- Multiple-service cost calculations with explicit billing-unit assumptions.
+- Improved denial and pending authorization guidance.
+- EOB supporting-document retrieval.
+- Separate in-network and out-of-network estimates.
+- Duplicate network tool execution prevented.
+
+### Verification
+
+- Regression: 437 passed, 0 failed, 11 deselected.
+- Regression execution time: 35.64 seconds.
+- Gateway integration: 12 passed.
+- All applicable pre-commit checks passed.
+- Whitespace validation passed.
+- Actual therapy-limit retrieval verified against indexed SBC.
+- SBC page 3: rehabilitation coverage.
+- SBC page 4: chiropractic 35 visits/year combined with other therapies.
+- Retrieval confidence: 0.1480226218700409.
+- Retrieved chunks unique; plan isolation preserved.
+
+### Targeted live evaluation history
+
+Initial targeted run:
+- All-facts correctness: 0/7.
+- Individual facts: 5/15 (33.3%).
+- Retrieval: 4/7 (57.1%).
+
+Second targeted run:
+- All-facts correctness: 0/6 completed items.
+- Individual facts: 7/13 (53.8%).
+- Retrieval: 5/7 (71.4%).
+- One item unavailable due to provider quota limits.
+- Zero raw identifier leaks across 39 router calls.
+
+The two runs have different completed samples and are not
+directly comparable. Both predate the latest functional corrections.
+
+### Remaining limitations
+
+- Latest live answer accuracy has not been measured.
+- General Medicare passages remain in some retrieval results.
+- Sparse-result fallback deduplication needs an additional edge-case check.
+- Structured filing and SBC coverage discrepancies require careful handling.
+- Final latency measurements and reviewer approval remain pending.
+- Integration commits remain local; no push or merge performed.
+
+### Latest commits
+
+- ba15924: Benefit grounding, claim guidance and cost estimation.
+- bed5949: Formatting normalization.
+- ba6a10c: Structured benefit evidence.
+- 6afc8b7: Answer grounding and retrieval confidence.
+- 18963d6: Targeted evaluation by question IDs.
+
+### Final retrieval edge-case verification
+
+- Fixed duplicate passages in sparse therapy-limit retrieval.
+- Preserved primary evidence and relevant rehabilitation passages.
+- Retrieval tests: 30 passed.
+- Full regression: 437 passed, 0 failed, 11 deselected.
+- Execution time: 33.98 seconds.
+- All applicable pre-commit checks passed.
+- Whitespace validation passed.
+- Confidence thresholds and security guards unchanged.
+- Live answer accuracy remains to be verified.
+
+### Quality integration — final local verification
+
+- Integrated evaluation hygiene, retrieval and answer-behaviour changes.
+- Improved benefit grounding, claim guidance and cost calculations.
+- Fixed sparse retrieval duplication and preserved relevant plan evidence.
+- Reviewed historical judge failures without changing evaluation scores.
+- Latest targeted evaluation achieved 69.2% fact-level support,
+  71.4% retrieval hit rate and zero raw identifier leaks across 26 calls.
+- Final regression: 437 passed, 11 deselected, 26 warnings in 37.51s.
+- All applicable pre-commit checks passed.
+- Latest prompt refinements: 52 targeted tests passed.
+- Accuracy and latency targets remain unmet.
+- Live validation of the latest prompt and routing configuration is pending.
+- Integration branch: verify/all-quality-stages.
