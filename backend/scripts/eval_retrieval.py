@@ -118,9 +118,7 @@ def measure(items: list[dict], *, top_k: int = FINAL_TOP_K) -> list[Measurement]
         turns = [str(turn) for turn in item["turns"]]
         question = turns[0]
         # Same query expansion the chat pipeline applies before searching.
-        outcome = search(
-            question, plan_id=plan_id, top_k=top_k, bm25_index=bm25
-        )
+        outcome = search(question, plan_id=plan_id, top_k=top_k, bm25_index=bm25)
         results = outcome.results
         retrieved = [_source_key(r.chunk.doc_id, r.chunk.page) for r in results]
         expected = [

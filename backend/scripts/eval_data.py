@@ -1,37 +1,36 @@
 """Synthetic database preparation for reproducible evaluations."""
 
+import hashlib
+import json
 from datetime import date
 from typing import Any
 from uuid import uuid4
-import json
-import hashlib
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.engine import make_url
 
+from app.config import get_settings
 from app.db.models import (
     Accumulator,
-    AuditLog,
-    Conversation,
     AppealLetter,
-    Upload,
+    AuditLog,
     Claim,
+    Conversation,
     DataSource,
     Member,
     PaRequest,
     ProviderMemberLink,
     Refill,
+    Upload,
     User,
 )
 from app.db.session import session_scope
-from app.config import get_settings
+from scripts._common import record_source
 from scripts.make_synthetic_data import (
     POPULATION,
     check_demo_preconditions,
     run,
 )
-from scripts._common import record_source
-
 
 SEED_KEY = "evaluation_seed"
 
@@ -50,23 +49,18 @@ def assert_synthetic(session: Any) -> None:
     """Refuse destructive operations on non-synthetic records."""
     for model in SYNTHETIC_MODELS:
         count = session.scalar(
-            select(func.count())
-            .select_from(model)
-            .where(model.is_synthetic.is_not(True))
+            select(func.count()).select_from(model).where(model.is_synthetic.is_not(True))
         )
         if count:
             raise ValueError(
-                f"Unsafe database: {model.__tablename__} "
-                "contains non-synthetic records."
+                f"Unsafe database: {model.__tablename__} contains non-synthetic records."
             )
 
 
 def dataset_counts(session: Any) -> dict[str, int]:
     """Count the core synthetic records."""
     return {
-        model.__tablename__: int(
-            session.scalar(select(func.count()).select_from(model)) or 0
-        )
+        model.__tablename__: int(session.scalar(select(func.count()).select_from(model)) or 0)
         for model in SYNTHETIC_MODELS
     }
 
@@ -78,10 +72,7 @@ def dataset_fingerprint(session: Any) -> str:
     for model in SYNTHETIC_MODELS:
         table = model.__table__
         rows = session.execute(select(table)).mappings()
-        encoded = sorted(
-            json.dumps(dict(row), sort_keys=True, default=str)
-            for row in rows
-        )
+        encoded = sorted(json.dumps(dict(row), sort_keys=True, default=str) for row in rows)
         digest.update(table.name.encode())
         digest.update(json.dumps(encoded).encode())
 
@@ -98,7 +89,8 @@ def reseed_database() -> dict[str, Any]:
         settings.app_env != "development"
         or url.get_backend_name() != "postgresql"
         or url.host not in {"localhost", "127.0.0.1", "::1"}
-        or url.database not in {
+        or url.database
+        not in {
             "memberassist_eval",
             "memberassist_hygiene_test",
         }
@@ -142,14 +134,10 @@ def validate_database(*, resume: bool = False) -> dict[str, Any]:
     with session_scope() as session:
         assert_synthetic(session)
 
-        source = session.scalar(
-            select(DataSource).where(DataSource.key == SEED_KEY)
-        )
+        source = session.scalar(select(DataSource).where(DataSource.key == SEED_KEY))
 
         if source is None or not source.notes:
-            raise ValueError(
-                "No evaluation seed metadata. Run eval --reseed first."
-            )
+            raise ValueError("No evaluation seed metadata. Run eval --reseed first.")
 
         metadata = json.loads(source.notes)
 
@@ -169,9 +157,7 @@ def validate_database(*, resume: bool = False) -> dict[str, Any]:
 
         if not resume:
             for model in (Conversation, AppealLetter, Upload, AuditLog):
-                count = session.scalar(
-                    select(func.count()).select_from(model)
-                )
+                count = session.scalar(select(func.count()).select_from(model))
                 if count:
                     raise ValueError(
                         f"Database pollution: {model.__tablename__} "

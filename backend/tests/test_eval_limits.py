@@ -276,10 +276,7 @@ def test_interrupted_suite_resumes_completed_items(tmp_path, monkeypatch):
 
     monkeypatch.setattr(run_eval, "member_secrets", lambda: {})
 
-    items = [
-        {"id": f"T0{n}", "category": "c", "expect": "answer", "turns": ["q"]}
-        for n in (1, 2)
-    ]
+    items = [{"id": f"T0{n}", "category": "c", "expect": "answer", "turns": ["q"]} for n in (1, 2)]
 
     checkpoint = Checkpoint(path=tmp_path / "interrupt.json")
     client = FakeClient([(answered(), "")])
@@ -312,9 +309,7 @@ def test_rerun_invalidates_old_judgement(tmp_path, monkeypatch):
 
     monkeypatch.setattr(run_eval, "member_secrets", lambda: {})
 
-    items = [
-        {"id": "T01", "category": "c", "expect": "answer", "turns": ["q"]}
-    ]
+    items = [{"id": "T01", "category": "c", "expect": "answer", "turns": ["q"]}]
 
     checkpoint = Checkpoint(path=tmp_path / "stale.json")
 
@@ -339,9 +334,7 @@ def test_refill_checkpoint_without_date_is_rerun(tmp_path, monkeypatch):
 
     monkeypatch.setattr(run_eval, "member_secrets", lambda: {})
 
-    items = [
-        {"id": "T57", "category": "refills", "expect": "answer", "turns": ["q"]}
-    ]
+    items = [{"id": "T57", "category": "refills", "expect": "answer", "turns": ["q"]}]
 
     checkpoint = Checkpoint(path=tmp_path / "refill.json")
     run_testset(FakeClient([(answered(), "")]), items, checkpoint=checkpoint)

@@ -25,9 +25,7 @@ def test_refill_date_expectations(day, expected):
         {"id": "T58", "expected_facts": ["original"]},
     ]
 
-    result = resolve_expected_facts(
-        items, "2026-12-13", date(2026, 12, day)
-    )
+    result = resolve_expected_facts(items, "2026-12-13", date(2026, 12, day))
 
     assert expected in result[0]["expected_facts"][0]
     assert expected in result[1]["expected_facts"][0]

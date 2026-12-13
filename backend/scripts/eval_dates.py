@@ -26,8 +26,7 @@ def resolve_expected_facts(
     for item in resolved:
         if item["id"] == "T57":
             item["expected_facts"] = [
-                f"the earliest refill is {timing} "
-                f"(scheduled date {due_date.isoformat()})"
+                f"the earliest refill is {timing} (scheduled date {due_date.isoformat()})"
             ]
         elif item["id"] == "T58":
             if 0 <= days <= 7:
@@ -37,8 +36,7 @@ def resolve_expected_facts(
                 )
             elif days < 0:
                 fact = (
-                    f"identifies the scheduled refill as {timing}, "
-                    "rather than an upcoming refill"
+                    f"identifies the scheduled refill as {timing}, rather than an upcoming refill"
                 )
             else:
                 fact = "does not identify the scheduled refill as due within seven days"

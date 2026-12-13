@@ -89,8 +89,7 @@ def search_plan_documents(ctx: ToolContext, args: SearchArgs) -> ToolResult:
                 "rule": row.display_text,
                 "after_deductible": row.after_deductible,
                 "coinsurance_fraction": (
-                    str(row.coinsurance)
-                    if row.coinsurance is not None else None
+                    str(row.coinsurance) if row.coinsurance is not None else None
                 ),
                 "covered_in_filing": row.is_covered,
             }

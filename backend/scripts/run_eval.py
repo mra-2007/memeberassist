@@ -563,10 +563,12 @@ def run_testset(
             checkpoint.router_calls = previous_calls + client.spy.calls - initial_calls
             checkpoint.leaks = [
                 {"label": label, "excerpt": "<<<FOUND>>>"}
-                for label in sorted({
-                    leak["label"]
-                    for leak in checkpoint.leaks + client.spy.leaks(member_secrets())
-                })
+                for label in sorted(
+                    {
+                        leak["label"]
+                        for leak in checkpoint.leaks + client.spy.leaks(member_secrets())
+                    }
+                )
             ]
             checkpoint.save()
         if not run.ok:
@@ -1319,7 +1321,8 @@ def main(argv: list[str] | None = None) -> int:
         help="continue the stopped run with the same --label, skipping finished items",
     )
     parser.add_argument(
-        "--reseed", action="store_true",
+        "--reseed",
+        action="store_true",
         help="Reset synthetic demo data before evaluation",
     )
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -1352,14 +1355,10 @@ def main(argv: list[str] | None = None) -> int:
         if missing_ids:
             parser.error("Unknown question IDs: " + ", ".join(sorted(missing_ids)))
 
-        selected_items = [
-            item for item in selected_items
-            if str(item["id"]) in selected_ids
-        ]
+        selected_items = [item for item in selected_items if str(item["id"]) in selected_ids]
 
         console.print(
-            "Selected questions: "
-            + ", ".join(str(item["id"]) for item in selected_items)
+            "Selected questions: " + ", ".join(str(item["id"]) for item in selected_items)
         )
 
     if "testset" in wanted and not args.no_ragas:
@@ -1444,9 +1443,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.resume and (not checkpoint_path.exists() or not seed_path.exists()):
             raise ValueError("Missing checkpoint or seed metadata.")
 
-        seed_metadata = (
-            reseed_database() if args.reseed else validate_database(resume=args.resume)
-        )
+        seed_metadata = reseed_database() if args.reseed else validate_database(resume=args.resume)
 
         if args.resume:
             previous_seed = json.loads(seed_path.read_text())
@@ -1502,9 +1499,7 @@ def main(argv: list[str] | None = None) -> int:
                         [item],
                         seed_metadata["seed_date"],
                         date.fromisoformat(
-                            checkpoint.item_dates.get(
-                                str(item["id"]), date.today().isoformat()
-                            )
+                            checkpoint.item_dates.get(str(item["id"]), date.today().isoformat())
                         ),
                     )[0]
                     for item in testset.items
@@ -1543,10 +1538,9 @@ def main(argv: list[str] | None = None) -> int:
 
         leaks = [
             {"label": label, "excerpt": "<<<FOUND>>>"}
-            for label in sorted({
-                leak["label"]
-                for leak in checkpoint.leaks + client.spy.leaks(member_secrets())
-            })
+            for label in sorted(
+                {leak["label"] for leak in checkpoint.leaks + client.spy.leaks(member_secrets())}
+            )
         ]
         router_calls = previous_calls + client.spy.calls
         checkpoint.router_calls = router_calls
@@ -1566,8 +1560,16 @@ def main(argv: list[str] | None = None) -> int:
 
     label = f"{args.label}-partial" if stopped else args.label
     json_path, md_path = write_results(
-        stamp, label, metrics, testset, attacks, benign, masking,
-        faithfulness, leaks, seed_metadata=seed_metadata,
+        stamp,
+        label,
+        metrics,
+        testset,
+        attacks,
+        benign,
+        masking,
+        faithfulness,
+        leaks,
+        seed_metadata=seed_metadata,
     )
     console.print(f"\nSaved {json_path.relative_to(json_path.parents[2])}")
     console.print(f"Saved {md_path.relative_to(md_path.parents[2])}")
