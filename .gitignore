@@ -80,3 +80,6 @@ team_inputs/
 
 # ---- voice check (Phase 14): recordings made by manage.py voice-check --make-audio ----
 eval/voice/audio/
+
+# Claude Code: personal settings stay local
+.claude/settings.local.json
