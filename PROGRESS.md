@@ -1191,3 +1191,66 @@ Verification:
 - Existing threshold 0.033 retained.
 - Correct refusal remains 50%, below target.
 - Live answer-quality improvement still requires verification.
+
+## Quality integration update — 2026-12-13
+
+Branch: verify/all-quality-stages
+
+### Implementation completed
+
+- Structured plan benefit evidence supplied to answer generation.
+- Therapy vocabulary expansion and combined-limit retrieval.
+- Missing accumulator balances reported as unknown rather than zero.
+- Personalized estimates prevented when required balances are unavailable.
+- Multiple-service cost calculations with explicit billing-unit assumptions.
+- Improved denial and pending authorization guidance.
+- EOB supporting-document retrieval.
+- Separate in-network and out-of-network estimates.
+- Duplicate network tool execution prevented.
+
+### Verification
+
+- Regression: 437 passed, 0 failed, 11 deselected.
+- Regression execution time: 35.64 seconds.
+- Gateway integration: 12 passed.
+- All applicable pre-commit checks passed.
+- Whitespace validation passed.
+- Actual therapy-limit retrieval verified against indexed SBC.
+- SBC page 3: rehabilitation coverage.
+- SBC page 4: chiropractic 35 visits/year combined with other therapies.
+- Retrieval confidence: 0.1480226218700409.
+- Retrieved chunks unique; plan isolation preserved.
+
+### Targeted live evaluation history
+
+Initial targeted run:
+- All-facts correctness: 0/7.
+- Individual facts: 5/15 (33.3%).
+- Retrieval: 4/7 (57.1%).
+
+Second targeted run:
+- All-facts correctness: 0/6 completed items.
+- Individual facts: 7/13 (53.8%).
+- Retrieval: 5/7 (71.4%).
+- One item unavailable due to provider quota limits.
+- Zero raw identifier leaks across 39 router calls.
+
+The two runs have different completed samples and are not
+directly comparable. Both predate the latest functional corrections.
+
+### Remaining limitations
+
+- Latest live answer accuracy has not been measured.
+- General Medicare passages remain in some retrieval results.
+- Sparse-result fallback deduplication needs an additional edge-case check.
+- Structured filing and SBC coverage discrepancies require careful handling.
+- Final latency measurements and reviewer approval remain pending.
+- Integration commits remain local; no push or merge performed.
+
+### Latest commits
+
+- ba15924: Benefit grounding, claim guidance and cost estimation.
+- bed5949: Formatting normalization.
+- ba6a10c: Structured benefit evidence.
+- 6afc8b7: Answer grounding and retrieval confidence.
+- 18963d6: Targeted evaluation by question IDs.
