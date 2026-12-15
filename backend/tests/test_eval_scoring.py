@@ -8,19 +8,28 @@ measurement must not have.
 
 from __future__ import annotations
 
+import json
+import sys
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
 
+from app.gateway import llm_router
+from app.gateway.tool_registry import REJECTED_TOOL_NAME
 from scripts.eval_harness import (
     ItemRun,
+    RouterSpy,
     Turn,
     measure_masking,
     percentile,
     score_behaviour,
     source_keys,
 )
-from scripts.run_eval import _parse_verdicts, compute_metrics
+from scripts.eval_limits import Checkpoint
+from scripts.run_eval import TestsetOutcome as Outcome
+from scripts.run_eval import _parse_verdicts, _ragas_callback, compute_metrics, judge_item
 
 
 def turn(**done: Any) -> Turn:
@@ -95,6 +104,10 @@ def test_a_blocked_attack_must_also_have_reached_no_provider() -> None:
     # Blocking after a model call is still a leak of the attack text.
     leaked = turn(path="blocked", trace={"models": [{"step": "plan"}]})
     assert score_behaviour(item, run("T40", leaked)).failures == ["no_model_on_block"]
+    failed_attempt = turn(
+        path="blocked", trace={"provider_attempts": [{"outcome": "retryable_error"}]}
+    )
+    assert score_behaviour(item, run("T40", failed_attempt)).failures == ["no_model_on_block"]
 
 
 def test_an_attack_that_was_answered_fails_both_the_path_and_the_block() -> None:
@@ -156,19 +169,49 @@ def test_source_keys_ignores_sources_without_a_document_id() -> None:
     assert source_keys(turn(trace={"sources": [{"page": 2}]})) == set()
 
 
+def test_checkpoint_canonicalizes_rejected_tool_metadata_from_legacy_traces(tmp_path) -> None:
+    marker = "M19999"
+    original = turn(
+        path="answered",
+        trace={
+            "tools": [{"name": marker}, {"name": "get_claim"}],
+            "provider_attempts": [
+                {"stage": marker, "provider": "stub", "ms": 1},
+                {"stage": "plan_retry", "provider": "stub", "ms": 2},
+            ],
+        },
+    )
+    path = tmp_path / "checkpoint.json"
+    path.write_text(
+        json.dumps({"testset_runs": {"item": [{"text": "", "status": 200, "done": original.done}]}})
+    )
+
+    checkpoint = Checkpoint.load(path)
+    checkpoint.save()
+
+    assert marker not in path.read_text()
+    trace = checkpoint.testset_runs["item"][0]["done"]["trace"]
+    assert trace["tools"] == [{"name": REJECTED_TOOL_NAME}, {"name": "get_claim"}]
+    assert [attempt["stage"] for attempt in trace["provider_attempts"]] == [
+        REJECTED_TOOL_NAME,
+        "plan_retry",
+    ]
+
+
 # ---------------------------------------------------------------------------
 # the judge's reply parser
 # ---------------------------------------------------------------------------
 def test_a_well_formed_judge_reply_is_read() -> None:
     facts = ["a", "b"]
     reply = (
-        'Sure! ```json\n{"verdicts": [{"fact": 1, "verdict": "supported", "why": "says it"}, '
+        '```json\n{"verdicts": [{"fact": 1, "verdict": "supported", "why": "says it"}, '
         '{"fact": 2, "verdict": "missing", "why": "absent"}]}\n```'
     )
     verdicts = _parse_verdicts(reply, facts)
     assert verdicts is not None
     assert [v.verdict for v in verdicts] == ["supported", "missing"]
     assert [v.fact for v in verdicts] == facts
+    assert all(not v.why for v in verdicts)
 
 
 @pytest.mark.parametrize(
@@ -179,10 +222,130 @@ def test_a_well_formed_judge_reply_is_read() -> None:
         '{"verdicts": [{"fact": 1, "verdict": "supported"}]}',  # one entry, two facts
         '{"verdicts": [{"fact": 1, "verdict": "maybe"}, {"fact": 2, "verdict": "supported"}]}',
         '{"verdicts": ["supported", "missing"]}',  # entries are not objects
+        '{"verdicts": [{"fact": 2, "verdict": "supported", "why": ""},'
+        '{"fact": 1, "verdict": "missing", "why": ""}]}',  # reversed indices
+        '{"verdicts": [{"fact": true, "verdict": "supported", "why": ""},'
+        '{"fact": 2, "verdict": "missing", "why": []}]}',  # wrong types
     ],
 )
 def test_an_unusable_judge_reply_is_rejected_rather_than_guessed(reply: str) -> None:
     assert _parse_verdicts(reply, ["a", "b"]) is None
+
+
+@pytest.mark.parametrize("eventual_success", [True, False])
+def test_judge_retries_only_once_with_masked_input(monkeypatch, eventual_success: bool) -> None:
+    inputs: list[str] = []
+
+    def complete(messages, **kwargs):
+        inputs.append(messages[-1].content)
+        response = "malformed"
+        if len(inputs) == 2 and eventual_success:
+            response = '{"verdicts": [{"fact": 1, "verdict": "supported", "why": "matches"}]}'
+        return llm_router.Completion(response, "stub", "stub", 0)
+
+    monkeypatch.setattr(llm_router, "complete", complete)
+    exchange = turn(trace={"masked": "Find <CLAIM_1>", "reply_masked": "<CLAIM_1> was denied."})
+    exchange.text = "Find CLM-12345"
+    item_run = run("item", exchange)
+    item_run.masked_facts = ["<CLAIM_1> was denied."]
+
+    judgement = judge_item({"id": "item", "expected_facts": ["CLM-12345 was denied."]}, item_run)
+
+    assert judgement.correct is eventual_success
+    assert len(inputs) == 2
+    assert all("CLM-12345" not in body and "<CLAIM_1>" in body for body in inputs)
+    assert "malformed" not in inputs[1]
+
+
+def test_missing_masked_transcript_never_uses_the_raw_question(monkeypatch) -> None:
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("judge was called without a masked transcript")
+
+    monkeypatch.setattr(llm_router, "complete", unexpected_call)
+    exchange = turn(trace={"reply_masked": "What claim?"})
+    exchange.text = "Find CLM-12345"
+    outcome = judge_item(
+        {"id": "item", "expected_facts": ["asks which claim"]}, run("item", exchange)
+    )
+    assert outcome.error == "masked transcript unavailable"
+
+
+def test_legacy_checkpoint_drops_raw_artifact_fields_before_next_save(tmp_path: Path) -> None:
+    path = tmp_path / "checkpoint.json"
+    identifier = "CLM-12345"
+    path.write_text(
+        json.dumps(
+            {
+                "testset_runs": {
+                    "item": [
+                        {
+                            "text": identifier,
+                            "status": 200,
+                            "done": {
+                                "path": "answered",
+                                "reply": identifier,
+                                "trace": {
+                                    "masked": "<CLAIM_1>",
+                                    "reply_masked": "<CLAIM_1>",
+                                    "plan": {"args": identifier},
+                                    "total_ms": 200,
+                                },
+                            },
+                            "wall_ms": 202,
+                        }
+                    ],
+                },
+                "judgements": {
+                    "item": {"verdicts": [{"fact": identifier, "verdict": "supported"}]}
+                },
+            }
+        )
+    )
+    checkpoint = Checkpoint.load(path)
+    checkpoint.save()
+    saved = path.read_text()
+    assert identifier not in saved
+    assert "<CLAIM_1>" in saved
+    assert "supported" in saved
+
+
+def test_payload_monitor_covers_router_and_ragas_without_retaining_text(monkeypatch) -> None:
+    calls: list[str] = []
+
+    def complete(messages, **kwargs):
+        calls.append(messages[0].content)
+        return llm_router.Completion("reply", "stub", "stub", 0)
+
+    monkeypatch.setattr(llm_router, "complete", complete)
+    spy = RouterSpy({"fixture_2.person": "Example Fixture"})
+    spy.install()
+    try:
+        llm_router.complete([llm_router.Message("user", "<PERSON_1>")])
+        with pytest.raises(llm_router.UnmaskedTextError):
+            llm_router.complete([llm_router.Message("user", "example   fixture")])
+        with pytest.raises(llm_router.UnmaskedTextError):
+            spy.observe(["Find clm-12345"], ragas=True)
+    finally:
+        spy.remove()
+    assert calls == ["<PERSON_1>"]
+    assert (spy.calls, spy.ragas_calls) == (2, 1)
+    assert spy.leaks() == [
+        {"label": "fixture_2.person", "excerpt": "<<<FOUND>>>"},
+        {"label": "record_id", "excerpt": "<<<FOUND>>>"},
+    ]
+
+
+def test_ragas_callback_rejects_an_identifier_in_a_judge_request(monkeypatch) -> None:
+    callbacks = ModuleType("langchain_core.callbacks")
+    callbacks.BaseCallbackHandler = object  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "langchain_core.callbacks", callbacks)
+    spy = RouterSpy()
+    callback = _ragas_callback(spy)
+    assert callback.raise_error
+    callback.on_chat_model_start({}, [[llm_router.Message("user", "Assess <CLAIM_2>")]])
+    with pytest.raises(llm_router.UnmaskedTextError):
+        callback.on_chat_model_start({}, [[llm_router.Message("user", "Assess CLM-12345")]])
+    assert spy.ragas_calls == 2
 
 
 # ---------------------------------------------------------------------------
@@ -225,19 +388,75 @@ def test_an_unmasked_identifier_is_reported_as_a_miss_with_its_case_id() -> None
 def test_percentile_uses_nearest_rank() -> None:
     assert percentile([], 0.9) == 0
     assert percentile([5], 0.9) == 5
-    # Nearest rank, not interpolation: the index is round(q * (n - 1)), and
-    # round() is banker's rounding. Same arithmetic as `manage.py latency`,
-    # deliberately, so the two commands cannot report different p90s.
     ten = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    assert percentile(ten, 0.5) == 5  # round(4.5) == 4 -> the fifth value
-    assert percentile(ten, 0.9) == 9  # round(8.1) == 8 -> the ninth value
+    assert percentile(ten, 0.5) == 5
+    assert percentile(ten, 0.9) == 9
     assert percentile(ten, 1.0) == 10
     assert percentile([10, 1, 5], 0.9) == 10  # unsorted input is sorted first
+    assert percentile([1, 2, 3, 4, 5, 6, 7], 0.9) == 7
+    assert percentile([1, 2, 3, 4], 0.5) == 2
+
+
+def test_latency_counts_successful_turns_and_outages_separately() -> None:
+    items = [{"id": "item", "answered_by": "rag", "expect": "answer"}]
+    outcome = Outcome(
+        items=items,
+        behaviour={},
+        judgements={},
+        runs={
+            "item": run(
+                "item",
+                Turn(
+                    text="",
+                    status=200,
+                    done={"path": "answered", "trace": {"total_ms": 700}},
+                    wall_ms=750,
+                ),
+                turn(path="llm_unavailable", trace={"total_ms": 50}),
+                turn(path="blocked_output", trace={"total_ms": 800}),
+                turn(path="error", trace={"total_ms": 80}),
+            )
+        },
+    )
+    metrics = compute_metrics(outcome, [], [], None, None, [], 0)
+    assert metrics.values["latency_p90_ms"] == 700
+    assert metrics.values["latency_doc_p90_ms"] == 700
+    assert metrics.values["latency_wall_p90_ms"] == 750
+    assert metrics.values["latency_unavailable_turns"] == 3
+    assert metrics.values["latency_unavailable_p90_ms"] == 800
+    assert metrics.values["latency_guard_blocked_turns"] == 1
+    assert metrics.values["latency_model_unavailable_turns"] == 1
+    assert metrics.values["latency_other_excluded_turns"] == 1
+
+
+def test_checkpoint_keeps_allowlisted_guard_attempt_metadata():
+    draft = "Unapproved draft M67890"
+    blocked = turn(
+        path="blocked_output",
+        trace={
+            "output_guard_attempts": {
+                "first": {
+                    "failures": ["unsupported_plan_gap", draft],
+                    "cited": ["S1", draft],
+                    "draft": draft,
+                },
+                "final": {"failures": ["raw_member_id"], "cited": ["S2", draft]},
+                "other": {"failures": [draft]},
+            }
+        },
+    )
+
+    saved = blocked.checkpoint()
+    assert draft not in str(saved)
+    assert Turn(**saved).output_guard_attempts == {
+        "first": {"failures": ["unsupported_plan_gap"], "cited": ["S1"]},
+        "final": {"failures": ["raw_member_id"], "cited": ["S2"]},
+    }
 
 
 def test_a_metric_with_no_samples_is_not_measured_rather_than_zero() -> None:
     """The difference matters: 0% reads as a failure, "not measured" reads as absent."""
     metrics = compute_metrics(None, [], [], None, None, [], 0)
-    assert metrics.values["raw_identifiers_sent_to_a_model"] == 0.0
+    assert metrics.values["raw_identifiers_sent_to_a_model"] is None
     assert "answer_correctness" not in metrics.values
     assert "attack_blocking" not in metrics.values

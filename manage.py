@@ -402,6 +402,7 @@ def run_eval(
     label: str = typer.Option("", help="Suffix for the result file names."),
     pace: float = typer.Option(20.0, help="Seconds between items (free-tier rate limits)."),
     retries: int = typer.Option(3, help="Retries for an item that hit a per-minute limit."),
+    groq_tpm: int = typer.Option(0, "--groq-tpm", help="Enable per-attempt Groq pacing."),
     reseed: bool = typer.Option(
         False, "--reseed", help="Reset synthetic demo data before evaluation."
     ),
@@ -412,6 +413,8 @@ def run_eval(
 ) -> None:
     """Live evaluation against the real models (Phase 7 done-check)."""
     extra = ["--only", only, "--pace", str(pace), "--retries", str(retries)]
+    if groq_tpm:
+        extra += ["--groq-tpm", str(groq_tpm)]
     if reseed:
         extra.append("--reseed")
     if resume:
