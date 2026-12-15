@@ -16,13 +16,17 @@ exists for a named failure:
 * **links and images** — a markdown image or a link to a domain outside the
   source allowlist is how data is exfiltrated through a rendered reply;
 * **citations** — every ``[S#]`` must name a source that was actually
-  retrieved, and an answer drawn from documents must cite at least one.
+  retrieved, and an answer drawn from documents must cite at least one;
+* **grounding** — every dollar amount, percentage and number of days in the
+  reply must appear in the evidence the model was given (tool results, cited
+  passages, the member's own words). A figure found nowhere was invented.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from urllib.parse import urlparse
 
 from app.gateway.vault import Vault
@@ -73,6 +77,106 @@ PROMPT_FINGERPRINTS = (
 )
 
 
+# -- grounding: figures in the reply must come from the evidence --------------
+# Only figures with a unit are checked (money, percentages, days). Bare numbers
+# such as dates, years, list numbering, citation labels ([S1]) and placeholders
+# (<CLAIM_1>) are not facts this check can judge, so they are left alone.
+_AMOUNT = r"(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
+_MONEY = re.compile(
+    r"\$\s?" + _AMOUNT + r"(?:\s?([kK])\b)?"
+    r"|\b" + _AMOUNT + r"\s?(?:dollars?|USD)\b",
+    re.IGNORECASE,
+)
+_PERCENT = re.compile(r"(?<![\w.])" + _AMOUNT + r"\s?(?:%|percent\b|per cent\b)", re.IGNORECASE)
+_DAYS = re.compile(
+    r"(?<![\w.$])" + _AMOUNT + r"(?:\s|-)(?:(?:business|calendar|working)[\s-])?days?\b",
+    re.IGNORECASE,
+)
+#: Any number in the evidence: "1,500", "1500.00", "0.2", "180".
+_EVIDENCE_NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
+#: Evidence wording that grounds "$0", "0%" and "100%" without a digit.
+_NO_CHARGE = re.compile(
+    r"\bno (?:charge|cost|copay(?:ment)?|coinsurance)\b|\bfree of charge\b"
+    r"|\bcovered in full\b|\bfully covered\b|\$0\b|\bnot charged\b",
+    re.IGNORECASE,
+)
+_CENT = Decimal("0.01")
+
+
+def _number(text: str) -> Decimal | None:
+    try:
+        return Decimal(text.replace(",", "")).quantize(_CENT, rounding=ROUND_HALF_UP)
+    except InvalidOperation:
+        return None
+
+
+def _evidence_values(evidence: str) -> set[Decimal]:
+    """Every number in the evidence, rounded to cents (``1,500`` == ``1500.00``)."""
+    values = {_number(match) for match in _EVIDENCE_NUMBER.findall(evidence)}
+    return {value for value in values if value is not None}
+
+
+def _money_grounded(value: Decimal, known: set[Decimal]) -> bool:
+    if value in known:
+        return True
+    # "$1,235" for an evidence amount of 1234.56: rounding to whole dollars is
+    # reporting, not inventing. Anything further off is a different number.
+    return value == value.to_integral_value() and any(abs(k - value) < 1 for k in known)
+
+
+def _percent_grounded(value: Decimal, known: set[Decimal]) -> bool:
+    hundred = Decimal(100)
+    # 20% may be stored as 0.2 (a fraction); "the plan pays 80%" restates a 20%
+    # coinsurance from the other side, so the complement counts as grounded.
+    candidates = {value, value / hundred, hundred - value, (hundred - value) / hundred}
+    return any(c.quantize(_CENT, rounding=ROUND_HALF_UP) in known for c in candidates)
+
+
+def ungrounded_figures(reply: str, evidence: str) -> list[str]:
+    """Dollar amounts, percentages and day counts in ``reply`` absent from ``evidence``.
+
+    Args:
+        reply: The model's reply, still masked.
+        evidence: Everything the model was given to answer from, apart from
+            the system prompt: tool results, retrieved passages, the member's
+            question and earlier turns.
+
+    Returns:
+        The figures as written in the reply (for tests and debugging only;
+        never put them in the audit log or the trace).
+    """
+    known = _evidence_values(evidence)
+    no_charge = bool(_NO_CHARGE.search(evidence))
+    missing: list[str] = []
+
+    for match in _MONEY.finditer(reply):
+        value = _number(match.group(1) or match.group(3))
+        if value is None:
+            continue
+        if match.group(2):
+            value = (value * 1000).quantize(_CENT)
+        if value == 0 and no_charge:
+            continue
+        if not _money_grounded(value, known):
+            missing.append(match.group(0).strip())
+
+    for match in _PERCENT.finditer(reply):
+        value = _number(match.group(1))
+        if value is None:
+            continue
+        if value in (0, 100) and no_charge:
+            continue
+        if not _percent_grounded(value, known):
+            missing.append(match.group(0).strip())
+
+    for match in _DAYS.finditer(reply):
+        value = _number(match.group(1))
+        if value is not None and value not in known:
+            missing.append(match.group(0).strip())
+
+    return missing
+
+
 @dataclass(frozen=True)
 class OutputVerdict:
     """What the output guard decided.
@@ -112,6 +216,7 @@ def check_output(
     source_labels: list[str],
     source_urls: list[str],
     require_citation: bool,
+    evidence: str | None = None,
 ) -> OutputVerdict:
     """Validate a masked model reply.
 
@@ -123,6 +228,10 @@ def check_output(
         source_urls: URLs of those sources, which extend the link allowlist.
         require_citation: True when the answer was drawn from documents and
             must therefore cite at least one of them.
+        evidence: The masked text the model answered from (tool results,
+            passages, the member's words). When given, every dollar amount,
+            percentage and day count in the reply must appear in it. ``None``
+            skips this one check; every other rule still runs.
 
     Returns:
         The verdict. On failure the gateway sends ``SAFE_FALLBACK`` instead.
@@ -156,5 +265,7 @@ def check_output(
         failures.append("citation_not_retrieved")
     if require_citation and not cited:
         failures.append("missing_citation")
+    if evidence is not None and ungrounded_figures(reply, evidence):
+        failures.append("figure_not_in_sources")
 
     return OutputVerdict(not failures, tuple(failures), tuple(dict.fromkeys(cited)))

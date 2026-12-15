@@ -786,6 +786,9 @@ class _Run:
         base = [llm_router.Message(role="system", content=system), *self.history_messages()]
         user_message = llm_router.Message(role="user", content="\n\n".join(parts))
         labels = [s.label for s in self.sources]
+        # What the model answered from, minus the system prompt: figures in the
+        # reply must be found here (output guard "figure_not_in_sources").
+        evidence = "\n".join(m.content for m in [*base[1:], user_message])
         urls = [s.url for s in self.sources] + [
             str(v) for e in self.executions for v in _urls_in(e.result)
         ]
@@ -798,7 +801,7 @@ class _Run:
             )
             return check_output(
                 reply, vault=self.vault, canary=CANARY, source_labels=labels,
-                source_urls=urls, require_citation=needs_citation,
+                source_urls=urls, require_citation=needs_citation, evidence=evidence,
             )  # fmt: skip
 
         reply = self.llm("answer", [*base, user_message], kind="main", max_tokens=ANSWER_MAX_TOKENS)
@@ -811,7 +814,9 @@ class _Run:
                     "Your previous reply broke these rules: "
                     + ", ".join(verdict.failures)
                     + ". Rewrite it following every rule: use placeholders exactly as given, "
-                    "cite [S#] labels from <context> only, no medical advice, no links or images."
+                    "cite [S#] labels from <context> only, use only amounts, percentages and "
+                    "day counts that appear in the tool results or <context>, no medical advice, "
+                    "no links or images."
                 ),
             )
             self.trace["output_guard_first_attempt"] = list(verdict.failures)
