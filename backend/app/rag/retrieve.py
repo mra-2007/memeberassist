@@ -108,7 +108,10 @@ MAX_CHUNKS_PER_SHARED_DOC = 2
 #:   weight 6:          67/85, MRR 0.86, no item lost a hit
 #:   weight 10:         68/85, MRR 0.86, but appeal and EOB questions start to
 #:                      lose the shared guidance they need
-#: 4 is the middle of the range where nothing gets worse.
+#: 4 is the middle of the range where nothing gets worse. Confirmed end to end
+#: on the full search path (with PR #38's evidence selection): hit@1 42 -> 66 of
+#: 85, MRR 0.67 -> 0.85, hit@5 unchanged or better everywhere (rewordings 37 -> 38
+#: of 40), ``eval-retrieval`` still 21/21 and every answerability verdict unchanged.
 OWN_PLAN_RERANK_WEIGHT = 4.0
 
 #: ``plan_id`` of a document that applies to every member.
