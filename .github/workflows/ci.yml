@@ -1,0 +1,235 @@
+# Continuous integration for MemberAssist.
+#
+# Runs the same gates the team runs locally (CLAUDE.md "Commands" and SAFETY.md
+# section 3): ruff, mypy, the fast test suite, the gitleaks secret scan, and the
+# frontend lint + build. No repository secrets are used: the database password
+# and JWT secret below exist only inside the throwaway CI runner, and no LLM key
+# is ever configured, so nothing here can call Gemini, Groq or OpenRouter.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_PYTHON: "3.11"
+  # Keep model libraries quiet and offline-friendly; no test in the fast suite
+  # downloads weights (anything that does is marked `slow` or `live`).
+  OPENVINO_TELEMETRY_OPTOUT: "1"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  backend-lint:
+    name: Backend lint and types
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      # Lint and type checks import nothing heavy, so the base environment plus
+      # the dev group is enough; this keeps the job at about a minute.
+      - name: Install base environment
+        run: uv sync --locked
+
+      - name: ruff check
+        working-directory: backend
+        run: uv run ruff check .
+
+      - name: ruff format --check
+        working-directory: backend
+        run: uv run ruff format --check .
+
+      - name: ruff (manage.py)
+        run: |
+          uv run ruff check manage.py
+          uv run ruff format --check manage.py
+
+      # CLAUDE.md: "mypy must pass on app/gateway and app/tools". This is the gate.
+      - name: mypy (gateway and tools, required)
+        working-directory: backend
+        run: uv run mypy app/gateway app/tools
+
+      # The wider package list in backend/pyproject.toml is reported but not
+      # blocking yet: app/rag/answer.py has 3 untyped helpers on main today.
+      - name: mypy (all configured packages, report only)
+        working-directory: backend
+        continue-on-error: true
+        run: uv run mypy
+
+  # ---------------------------------------------------------------------------
+  backend-test:
+    name: Backend tests (Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: memberassist
+          POSTGRES_USER: memberassist
+          # Throwaway password for a container that lives only inside this job.
+          POSTGRES_PASSWORD: ci-only-throwaway
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U memberassist -d memberassist"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://memberassist:ci-only-throwaway@localhost:5432/memberassist
+      POSTGRES_PASSWORD: ci-only-throwaway
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      # Every extra, so the masking (Presidio/spaCy), reranker (torch, ONNX,
+      # OpenVINO), voice, OCR and letter-generation tests run instead of skipping.
+      # torch dominates the download (~2-3 min on a hosted runner); setup-uv's
+      # cache keeps the wheels that are slow to build, not the huge prebuilt ones.
+      - name: Install all extras
+        run: uv sync --locked --all-extras
+
+      - name: Apply migrations
+        run: uv run python manage.py migrate
+
+      # Same selection as `manage.py test`. On a migrated but unseeded database
+      # the seeded-data tests skip themselves (see tests/test_data_integrity.py).
+      - name: Fast test suite
+        working-directory: backend
+        run: uv run pytest -m "not live and not slow" -W ignore::DeprecationWarning -rs
+
+  # ---------------------------------------------------------------------------
+  # The job above runs on an empty database, so about 75 tests that need the
+  # seeded demo data skip. This job builds that data the way a laptop does
+  # (`manage.py seed`: real CMS plan/price files, NPI Registry, NLM Clinical
+  # Tables, then synthetic members and claims) and runs the suite again so those
+  # tests execute too. It depends on public government APIs being up, so it is
+  # informational: an outage there shows as a failed job but does not fail CI.
+  backend-test-seeded:
+    name: Backend tests on seeded data (best effort)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: memberassist
+          POSTGRES_USER: memberassist
+          POSTGRES_PASSWORD: ci-only-throwaway
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U memberassist -d memberassist"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://memberassist:ci-only-throwaway@localhost:5432/memberassist
+      POSTGRES_PASSWORD: ci-only-throwaway
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install all extras
+        run: uv sync --locked --all-extras
+
+      # Demo logins and the JWT signing key are generated per run and masked in
+      # the log; they never leave this runner.
+      - name: Generate throwaway demo password and JWT secret
+        run: |
+          demo="ci-$(openssl rand -hex 12)"
+          jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$demo"
+          echo "::add-mask::$jwt"
+          echo "DEMO_PASSWORD=$demo" >> "$GITHUB_ENV"
+          echo "JWT_SECRET=$jwt" >> "$GITHUB_ENV"
+
+      # Public-data downloads are cached so most runs don't hit CMS/NPI/NLM again.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            data/raw
+            data/cache
+          key: seed-data-${{ hashFiles('backend/scripts/fetch_*.py', 'backend/scripts/verify_mappings.py', 'backend/app/external/**') }}
+          restore-keys: seed-data-
+
+      - name: Seed the database
+        run: uv run python manage.py seed
+
+      - name: Fast test suite on seeded data
+        working-directory: backend
+        run: uv run pytest -m "not live and not slow" -W ignore::DeprecationWarning -rs
+
+  # ---------------------------------------------------------------------------
+  secret-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Same version as the pre-commit hook in .pre-commit-config.yaml.
+      GITLEAKS_VERSION: "8.21.2"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install gitleaks
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" version
+
+      # Scans every commit in the history, not only the working tree.
+      - name: Scan git history
+        run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose .'
+
+  # ---------------------------------------------------------------------------
+  frontend:
+    name: Frontend lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      # `tsc -b` (strict TypeScript) then `vite build`.
+      - run: npm run build
