@@ -7,6 +7,8 @@ import { getSafeUrl } from '../lib/safeUrl'
 interface SourcePanelProps {
   sources: ChatSource[]
   activeLabel: string | null
+  /** Part of the passage to mark, such as the lines proof mode matched. */
+  highlight?: string | null
   onSelect: (label: string) => void
   onClose: () => void
 }
@@ -17,7 +19,13 @@ const ease = [0.16, 1, 0.3, 1] as const
  * Side panel (bottom sheet on small screens) that shows the document passage
  * behind a citation, so a member can check the answer against its source.
  */
-export default function SourcePanel({ sources, activeLabel, onSelect, onClose }: SourcePanelProps) {
+export default function SourcePanel({
+  sources,
+  activeLabel,
+  highlight = null,
+  onSelect,
+  onClose,
+}: SourcePanelProps) {
   const source = sources.find((item) => item.label === activeLabel) ?? null
   const closeRef = useRef<HTMLButtonElement>(null)
   const open = source !== null
@@ -41,6 +49,8 @@ export default function SourcePanel({ sources, activeLabel, onSelect, onClose }:
   const wide = typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
   const offset = wide ? { x: 48, y: 0 } : { x: 0, y: 48 }
   const passage = source?.text?.trim()
+  const mark = highlight?.trim()
+  const at = passage && mark && mark !== passage ? passage.indexOf(mark) : -1
 
   return (
     <AnimatePresence>
@@ -125,7 +135,28 @@ export default function SourcePanel({ sources, activeLabel, onSelect, onClose }:
                   {passage ? (
                     <blockquote className="relative rounded-2xl border border-white/[0.07] border-l-tide-400 border-l-[3px] bg-abyss-900 px-4 py-4 text-[0.88rem] leading-relaxed text-ink-100">
                       <Quote size={16} aria-hidden="true" className="mb-2 text-signal-400" />
-                      <p className="whitespace-pre-wrap break-words">{passage}</p>
+                      <p className="whitespace-pre-wrap break-words">
+                        {at >= 0 && mark ? (
+                          <>
+                            {passage.slice(0, at)}
+                            <mark
+                              data-proof-evidence
+                              className="rounded-[4px] bg-tide-400/20 px-0.5 text-inherit shadow-[inset_0_-2px_0_rgb(23_176_114/0.55)]"
+                            >
+                              {mark}
+                            </mark>
+                            {passage.slice(at + mark.length)}
+                          </>
+                        ) : (
+                          passage
+                        )}
+                      </p>
+                      {at >= 0 && (
+                        <p className="mt-3 text-[0.7rem] text-tide-300">
+                          Highlighted: the lines proof mode found closest to the sentence you
+                          selected.
+                        </p>
+                      )}
                     </blockquote>
                   ) : (
                     <p className="rounded-2xl border border-dashed border-white/[0.12] px-4 py-4 text-xs leading-relaxed text-ink-400">

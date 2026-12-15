@@ -234,12 +234,19 @@ def passage_windows(passage: str, claim: str, *, limit: int = WINDOWS_PER_PASSAG
 
     NLI models are trained on short premises, and a long passage dilutes the
     one row that matters, so the passage is also cut into windows of two
-    consecutive sentences (or lines, for table rows). The ``limit`` windows
+    consecutive sentences (or lines, for table rows), each an exact slice of the
+    passage so the chat can highlight it. The ``limit`` windows
     sharing the most content words with the claim are kept, plus the whole
     passage, which catches facts spread across several sentences.
     """
-    units = [passage[a:b] for a, b in split_sentences(passage)]
-    windows = [" ".join(units[i : i + 2]) for i in range(max(1, len(units) - 1))]
+    spans = split_sentences(passage)
+    if not spans:
+        return [passage.strip()]
+    # Each window is an exact slice of the passage, so the chat can highlight it.
+    windows = [
+        passage[spans[i][0] : spans[min(i + 1, len(spans) - 1)][1]]
+        for i in range(max(1, len(spans) - 1))
+    ]
     windows = [w for w in dict.fromkeys(windows) if w.strip() and w.strip() != passage.strip()]
     words = _content_words(claim)
     ranked = sorted(windows, key=lambda w: -len(words & _content_words(w)))

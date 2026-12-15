@@ -52,6 +52,27 @@ export interface ChatSource {
   text?: string | null
 }
 
+/** Proof mode's verdict on one sentence of an answer. */
+export interface ProofSentence {
+  text: string
+  status: 'verified' | 'unsupported'
+  label: string | null
+  labels: string[]
+  entailment: number | null
+  reason: string
+  /** The slice of the cited passage that best matched the sentence. */
+  evidence: string
+}
+
+/** Proof mode: each cited sentence checked against its passage by a local model. */
+export interface ProofResult {
+  model: string
+  ms: number
+  checked: number
+  verified: number
+  sentences: ProofSentence[]
+}
+
 export interface DoneEvent {
   refills?: RefillResult[]
   providers?: ProviderResult[]
@@ -65,6 +86,7 @@ export interface DoneEvent {
   handoff_id: number | null
   offer_human: boolean
   can_expand: boolean
+  proof?: ProofResult | null
   trace: Record<string, unknown>
 }
 
