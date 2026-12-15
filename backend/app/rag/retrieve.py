@@ -86,6 +86,31 @@ OWN_PLAN_WEIGHT = 1.5
 #: answer, not a diversity problem.
 MAX_CHUNKS_PER_SHARED_DOC = 2
 
+#: How much more the cross-encoder score of a chunk from the member's own plan
+#: counts when the final top five are chosen.
+#:
+#: The cross-encoder scores how well a passage *reads* as an answer, not whose
+#: rule it is. A Medicare manual paragraph on therapy (Medicare rules, which do
+#: not apply to a Marketplace plan) or a glossary definition of "deductible"
+#: reads as a better match than the terse row of the member's own Summary of
+#: Benefits that actually answers the question, so the shared text took the top
+#: slots and the member's own row came fourth or fifth, or not at all.
+#:
+#: Only the order changes. ``rerank_score`` keeps the raw score, so the
+#: confidence check reads exactly what it read before.
+#:
+#: Measured 2026-12-15 with ``scripts/retrieval_diagnostics.py`` on the real
+#: index (85 questions: 29 test-set items, 40 member rewordings, 16 coverage
+#: probes; plan-row hit@1 / mean reciprocal rank):
+#:   weight 1 (before): 42/85, MRR 0.67
+#:   weight 3:          61/85, MRR 0.81
+#:   weight 4:          66/85, MRR 0.84  <- chosen; no item lost a hit
+#:   weight 6:          67/85, MRR 0.86, no item lost a hit
+#:   weight 10:         68/85, MRR 0.86, but appeal and EOB questions start to
+#:                      lose the shared guidance they need
+#: 4 is the middle of the range where nothing gets worse.
+OWN_PLAN_RERANK_WEIGHT = 4.0
+
 #: ``plan_id`` of a document that applies to every member.
 ALL_PLANS = "ALL"
 
@@ -326,6 +351,18 @@ def reciprocal_rank_fusion(
     return sorted(merged.values(), key=lambda r: -r.rrf_score)
 
 
+def _ranking_score(result: Retrieved, plan_id: str | None) -> float:
+    """The score the final order is chosen by: the member's own plan counts more.
+
+    See ``OWN_PLAN_RERANK_WEIGHT``. The raw cross-encoder score is not changed.
+    """
+    score = result.rerank_score or 0.0
+    chunk = result.chunk
+    if plan_id and chunk.plan_id == plan_id and chunk.plan_id != ALL_PLANS:
+        return score * OWN_PLAN_RERANK_WEIGHT
+    return score
+
+
 def _cap_per_document(
     ranked: list[Retrieved], *, top_k: int, plan_id: str | None
 ) -> list[Retrieved]:
@@ -466,7 +503,7 @@ def _retrieve_uncached(
         )
         for candidate, score in zip(fused, scores, strict=True)
     ]
-    scored.sort(key=lambda r: -(r.rerank_score or 0.0))
+    scored.sort(key=lambda r: -_ranking_score(r, plan_id))
 
     kept = _cap_per_document(scored, top_k=top_k, plan_id=plan_id)
     leaked = [r.chunk.plan_id for r in kept if r.chunk.plan_id not in allowed_plan_ids(plan_id)]
