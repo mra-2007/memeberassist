@@ -225,9 +225,13 @@ jobs:
             | tar -xz -C "$RUNNER_TEMP" gitleaks
           "$RUNNER_TEMP/gitleaks" version
 
-      # Scans every commit in the history, not only the working tree.
+      # Scans every commit reachable from the checked-out commit (for a PR, its
+      # merge with main), not only the working tree. `--log-opts=HEAD` keeps other
+      # branches out: fetch-depth 0 fetches them all, and gitleaks would otherwise
+      # fail main's run over a commit that only exists on an open PR. Rules and
+      # allowlists come from .gitleaks.toml, the same file the pre-commit hook reads.
       - name: Scan git history
-        run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose .'
+        run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose --log-opts=HEAD .'
 
   # ---------------------------------------------------------------------------
   frontend:
