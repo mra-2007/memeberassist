@@ -98,6 +98,7 @@ def test_passage_windows_keep_the_whole_passage_and_the_best_matching_rows() -> 
     windows = passage_windows(PASSAGES["S1"], "Out-of-network imaging is not covered", limit=1)
     assert windows[0] == PASSAGES["S1"]
     assert "Not covered" in windows[1]
+    assert all(window in PASSAGES["S1"] for window in windows)
 
 
 # -- verdicts -------------------------------------------------------------------

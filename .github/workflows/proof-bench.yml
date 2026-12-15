@@ -15,6 +15,21 @@ jobs:
   bench:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: memberassist
+          POSTGRES_USER: memberassist
+          POSTGRES_PASSWORD: ci-only-throwaway
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U memberassist -d memberassist"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://memberassist:ci-only-throwaway@localhost:5432/memberassist
+      POSTGRES_PASSWORD: ci-only-throwaway
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -22,6 +37,19 @@ jobs:
           enable-cache: true
           cache-dependency-glob: uv.lock
       - run: uv sync --locked --all-extras
+      - name: Throwaway demo password and JWT secret
+        run: |
+          demo="ci-$(openssl rand -hex 12)"; jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$demo"; echo "::add-mask::$jwt"
+          echo "DEMO_PASSWORD=$demo" >> "$GITHUB_ENV"; echo "JWT_SECRET=$jwt" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            data/raw
+            data/cache
+          key: proof-seed-${{ hashFiles('backend/scripts/fetch_*.py', 'backend/scripts/verify_mappings.py', 'backend/app/external/**') }}
+          restore-keys: proof-seed-
+      - run: uv run python manage.py seed
       - uses: actions/cache@v4
         with:
           path: |
