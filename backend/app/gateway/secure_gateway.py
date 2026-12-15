@@ -38,7 +38,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.ai import signals
+from app.ai import nli, signals
 from app.config import get_settings
 from app.db.models import Claim, Conversation, Member, Message, User
 from app.gateway import audit, llm_router
@@ -48,6 +48,7 @@ from app.gateway.output_guard import SAFE_FALLBACK, check_output
 from app.gateway.system_prompt import CANARY, INTENTS, answer_prompt, planner_prompt
 from app.gateway.tool_registry import Execution, Source, ToolContext, execute, tools_for_role
 from app.gateway.vault import Vault, vault_store
+from app.rag import proof
 from app.services import handoffs, sentiment, suggestions
 from app.services.pa import linked_member_ids
 from app.services.safety_routes import MEDICAL_ADVICE_REPLY, OUT_OF_SCOPE_REPLY, screen
@@ -225,6 +226,8 @@ class _Run:
         self.masked = ""
         self.sources: list[Source] = []
         self.executions: list[Execution] = []
+        self.passages: dict[str, str] = {}
+        self.proof: dict[str, Any] | None = None
 
     # -- helpers -------------------------------------------------------------
     def timed(self, stage: str, started: float) -> None:
@@ -385,9 +388,31 @@ class _Run:
             "downloads": self._downloads(),
             "can_expand": path in ("answered",) and bool(self.executions),
             "suggestions": [c.as_event() for c in chips],
+            "proof": self.proof,
             **self._cards(),
             "trace": self.trace,
         }
+
+    def _check_proof(self, reply_masked: str) -> None:
+        """Proof mode: label each cited sentence as supported by its passage or not.
+
+        Runs a local NLI model on the masked reply and masked passages; it never
+        changes or blocks the reply. Leaves ``self.proof`` as None when proof
+        mode is off or its model is unavailable, and the chat shows no marks.
+        """
+        settings = get_settings()
+        if not settings.proof_mode or not self.passages:
+            return
+        started = time.perf_counter()
+        result = proof.check_answer(
+            reply_masked, self.passages, nli.score_pairs, threshold=settings.proof_threshold
+        )
+        self.timed("proof", started)
+        if result is None:
+            self.trace["proof"] = {"model": nli.model_name(), "state": "unavailable"}
+            return
+        self.trace["proof"] = proof.as_trace(result, model=nli.model_name())
+        self.proof = proof.as_event(result, model=nli.model_name(), unmask=self.vault.unmask)
 
     def _cards(self) -> dict[str, list[dict[str, Any]]]:
         """Provider and refill results for the chat's cards.
@@ -628,6 +653,8 @@ class _Run:
         handoff = self._handoff("member_request") if handoff_reason else self._maybe_handoff()
         if handoff is not None:
             reply_masked = f"{reply_masked}\n\n{handoffs.HANDOFF_NOTICE}"
+        if not not_found and verdict.cited:
+            self._check_proof(reply_masked)
         yield from self.finish(
             reply_masked,
             path="not_found" if not_found else "answered",
@@ -774,6 +801,7 @@ class _Run:
                 + "\n</tool_results>"
             )
         context = _context_block(self.sources, passages)
+        self.passages = {str(p["label"]): str(p["text"]) for p in passages}
         if context:
             parts.append(context)
         if passages and get_settings().trace_passages:

@@ -1,6 +1,6 @@
 """Download and verify the local AI models required by MemberAssist."""
 
-from app.ai import stt
+from app.ai import nli, stt
 from app.ai.embeddings import get_embedder
 from app.ai.reranker import get_reranker
 from app.ai.signals import status, warm_up
@@ -23,6 +23,11 @@ def main() -> None:
         # Voice input is optional (uv sync --extra voice); the app runs without it.
         print(f"SKIP: speech-to-text: {error}", flush=True)
 
+    print("Loading proof-mode NLI model...", flush=True)
+    nli.warm_up()
+    proof = nli.status()
+    print(f"{'PASS' if proof['state'] == 'ready' else 'SKIP'}: {proof['name']} {proof['detail']}")
+
     print("Loading security classifiers...", flush=True)
     warm_up()
 
@@ -40,7 +45,7 @@ def main() -> None:
     if failed or len(classifiers) != 2:
         raise SystemExit("Required security models are unavailable.")
 
-    print("SUCCESS: All four local AI models are ready.", flush=True)
+    print("SUCCESS: All required local AI models are ready.", flush=True)
 
 
 if __name__ == "__main__":

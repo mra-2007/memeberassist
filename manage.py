@@ -361,6 +361,16 @@ def latency(
 
 
 @app.command()
+def proof_bench(
+    models: list[str] = typer.Option(None, "--model", help="NLI model id; repeat for several."),
+    verbose: bool = typer.Option(False, "-v", "--verbose"),
+) -> None:
+    """Measure proof mode's NLI models on the knowledge base and pick a threshold."""
+    extra = (["--models", *models] if models else []) + (["-v"] if verbose else [])
+    _script("proof_bench", extra)
+
+
+@app.command()
 def rerank_bench(
     speed_questions: int = typer.Option(4, help="Questions timed per thread count."),
     verbose: bool = typer.Option(False, "-v", "--verbose"),

@@ -111,6 +111,13 @@ class Settings(BaseSettings):
     #: their full text; on for ``manage.py eval``, whose RAGAS faithfulness
     #: judge needs the exact context the answering model saw.
     trace_passages: bool = False
+    #: Proof mode: check each cited answer sentence against its passage with a
+    #: local NLI model and show a tick on the ones the passage supports.
+    proof_mode: bool = True
+    #: The NLI cross-encoder proof mode runs (chosen with `manage.py proof-bench`).
+    proof_model: str = "cross-encoder/nli-deberta-v3-xsmall"
+    #: Entailment probability at or above which a sentence counts as supported.
+    proof_threshold: float = 0.5
     #: Injection-classifier score at or above which a message is blocked when
     #: the planning model also flags it. Not yet calibrated on this corpus.
     injection_block_threshold: float = 0.98

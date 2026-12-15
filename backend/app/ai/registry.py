@@ -13,7 +13,7 @@ import threading
 import time
 from typing import Any
 
-from app.ai import signals
+from app.ai import nli, signals
 from app.config import get_settings
 from app.gateway import llm_router
 from app.gateway.masking import ner_backend
@@ -89,6 +89,7 @@ def warm_up_in_background() -> None:
             search_warm.set()
         ner_backend()
         signals.warm_up()
+        nli.warm_up()
 
     threading.Thread(target=work, name="model-warm-up", daemon=True).start()
 
@@ -123,6 +124,7 @@ def status(*, probe: bool = False) -> dict[str, Any]:
 
     local.append(ocr.status())
     local.append(stt.status())
+    local.append(nli.status())
     local.append(
         {
             "name": "Name recognition for masking",

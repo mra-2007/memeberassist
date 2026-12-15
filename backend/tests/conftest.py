@@ -11,6 +11,18 @@ from sqlalchemy.orm import sessionmaker
 from app.main import create_app
 
 
+@pytest.fixture(autouse=True)
+def _proof_mode_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep proof mode's NLI model out of tests that don't ask for it.
+
+    It would download weights on first use; tests of proof mode stub the model
+    (`tests/test_proof.py`) or opt in to the real one (marked ``slow``).
+    """
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "proof_mode", False)
+
+
 @pytest.fixture
 async def client() -> AsyncIterator[AsyncClient]:
     """An HTTP client bound to the ASGI app, with no network involved."""

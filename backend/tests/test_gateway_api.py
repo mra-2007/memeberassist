@@ -277,3 +277,47 @@ def test_network_comparison_deduplicates_aliases(api):
     assert isinstance(estimates, list)
     assert len(estimates) == 2
     assert {estimate["network"] for estimate in estimates} == {"in_network", "out_of_network"}
+
+
+def test_proof_mode_marks_cited_sentences_in_the_done_event(api) -> None:
+    from app.ai import nli
+    from app.ai.nli import NliScore
+
+    client, _ = api
+    seen: list[tuple[str, str]] = []
+
+    def supported(pairs: list[tuple[str, str]]) -> list[NliScore]:
+        seen.extend(pairs)
+        return [NliScore(entailment=0.93, contradiction=0.02, neutral=0.05) for _ in pairs]
+
+    mp = pytest.MonkeyPatch()
+    mp.setattr(get_settings(), "proof_mode", True)
+    mp.setattr(nli, "score_pairs", supported)
+    try:
+        done = _chat(client, "Is a knee MRI covered?")
+    finally:
+        mp.undo()
+    proof = done["proof"]
+    assert proof and proof["checked"] >= 1 and proof["verified"] == proof["checked"], proof
+    for sentence in proof["sentences"]:
+        assert sentence["text"] in done["reply"]
+        assert sentence["status"] == "verified" and sentence["label"].startswith("S")
+    assert seen and not any(RAW.search(a) or RAW.search(b) for a, b in seen)
+    assert done["trace"]["proof"]["verified"] == proof["verified"]
+    assert "proof" in done["trace"]["timings"]
+
+
+def test_proof_mode_shows_nothing_when_its_model_is_unavailable(api) -> None:
+    from app.ai import nli
+
+    client, _ = api
+    mp = pytest.MonkeyPatch()
+    mp.setattr(get_settings(), "proof_mode", True)
+    mp.setattr(nli, "score_pairs", lambda pairs: None)
+    try:
+        done = _chat(client, "Is a knee MRI covered?")
+    finally:
+        mp.undo()
+    assert done["path"] == "answered"
+    assert done["proof"] is None
+    assert done["trace"]["proof"]["state"] == "unavailable"
