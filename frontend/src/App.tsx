@@ -11,6 +11,7 @@ const Chat = lazy(() => import('./pages/Chat'))
 const Agent = lazy(() => import('./pages/Agent'))
 const Admin = lazy(() => import('./pages/Admin'))
 const PlanGlance = lazy(() => import('./pages/PlanGlance'))
+const CostWhatIf = lazy(() => import('./pages/CostWhatIf'))
 import type { UserRole } from './types/auth'
 
 function getHomePath(role: UserRole): string {
@@ -117,6 +118,17 @@ function AppRoutes() {
                 element={
                   user && user.role === 'member' ? (
                     <PlanGlance key={user.username} user={user} signOut={auth.signOut} />
+                  ) : (
+                    <Navigate to={home} replace />
+                  )
+                }
+              />
+
+              <Route
+                path="/what-if"
+                element={
+                  user && user.role === 'member' ? (
+                    <CostWhatIf key={user.username} user={user} signOut={auth.signOut} />
                   ) : (
                     <Navigate to={home} replace />
                   )
