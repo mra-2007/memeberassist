@@ -68,6 +68,9 @@ jobs:
           restore-keys: diag-kb-
       - run: uv run python manage.py fetch-kb
       - run: uv run python manage.py build-index
+      - name: Fast test suite plus real-index retrieval tests
+        working-directory: backend
+        run: uv run pytest -m "not live" -W ignore::DeprecationWarning -q tests/ 2>&1 | tail -15
       - name: eval-retrieval --calibrate
         run: uv run python manage.py eval-retrieval --calibrate 2>&1 | tee eval-retrieval.txt
       - name: Retrieval diagnostics
