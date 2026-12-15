@@ -79,6 +79,8 @@ How to choose:
 - claim, about a statement the member uploaded (a claim statement, Explanation of Benefits,
   EOB or bill they "uploaded", "attached" or "sent") -> explain_statement. It already explains
   the codes on the statement.
+- planning a service ("I'm getting a knee MRI next week, what should I know?") -> before_visit
+  with the service, and provider_npi only if the member gave one (intent cost).
 - cost: what a service will cost -> estimate_cost, and search_plan_documents for the plan rule.
   This includes "what if" questions ("if I've met my deductible…", "with 20% coinsurance…") —
   estimate_cost uses the plan's real cost sharing. To compare in-network and out-of-network,
