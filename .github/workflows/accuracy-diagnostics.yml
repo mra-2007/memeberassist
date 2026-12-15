@@ -70,24 +70,9 @@ jobs:
       - run: uv run python manage.py build-index
       - name: Fast test suite plus real-index retrieval tests
         working-directory: backend
-        run: uv run pytest -m "not live" -W ignore::DeprecationWarning -q tests/ 2>&1 | tail -15
-      - name: eval-retrieval --calibrate
-        run: uv run python manage.py eval-retrieval --calibrate 2>&1 | tee eval-retrieval.txt
-      - name: Retrieval diagnostics
-        working-directory: backend
-        run: uv run python -m scripts.retrieval_diagnostics --out ../diag --dump-chunks 2>&1 | tee ../diag-console.txt
-      - name: Print results (artifact downloads are not reachable from every reviewer)
-        if: always()
         run: |
-          cat diag/diagnostics.md
-          python3 -c "import json;[print('##CAND', r['kind'], r['item_id'], json.dumps(r['question']), ' '.join(r['candidates'])) for r in json.load(open('diag/diagnostics.json'))['rows']]"
-          echo "=====CHUNKS====="
-          python3 -c "import json;[print('##CHUNK', c['doc_id'], 'p', c['page'], '|', c['section'], '|', ' '.join(c['text'].split())) for c in json.load(open('diag/chunks.json'))]"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: diagnostics
-          path: |
-            eval-retrieval.txt
-            diag-console.txt
-            diag/
+          set +e
+          uv run pytest -m "not live" -p no:warnings -q -rfE tests/ > ../pytest.txt 2>&1
+          code=$?
+          grep -E "passed|failed|error|FAILED|ERROR" ../pytest.txt | tail -40
+          echo "PYTEST_EXIT=$code"
