@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     plan_state: str = "TX"
     plan_county_fips: str = "48113"
     plan_year: int = 2026
+    #: GitHub repository whose CI results the admin Trust Center shows
+    #: (public REST API, no token). Blank turns the CI card off.
+    trust_ci_repo: str = "mra-2007/memeberassist"
 
     # ---- app security -----------------------------------------------------
     jwt_secret: str = ""
