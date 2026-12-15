@@ -1,0 +1,38 @@
+# Measurement only (branch measure/proof-mode, never merged): runs
+# `manage.py proof-bench` on the real knowledge base. No LLM keys, no secrets.
+name: Proof bench
+on:
+  push:
+    branches: ["measure/proof-mode"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  UV_PYTHON: "3.11"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  OPENVINO_TELEMETRY_OPTOUT: "1"
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --all-extras
+      - uses: actions/cache@v4
+        with:
+          path: |
+            data/kb/files
+            ~/.cache/huggingface
+          key: proof-kb-${{ hashFiles('data/kb/manifest.yaml', 'backend/scripts/fetch_kb.py', 'backend/app/config.py') }}
+          restore-keys: proof-kb-
+      - run: uv run python manage.py fetch-kb
+      - run: uv run python manage.py build-index
+      - name: Proof tests with the real model
+        working-directory: backend
+        run: uv run pytest tests/test_proof.py -m slow -rA
+      - name: proof-bench
+        run: uv run python manage.py proof-bench -v
