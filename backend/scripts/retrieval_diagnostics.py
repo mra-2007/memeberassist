@@ -98,6 +98,38 @@ PARAPHRASES: tuple[tuple[str, str], ...] = (
 )
 
 
+_SBC = "sbc_47501TX0040002"
+
+#: Wider coverage probes for member M10234's plan (Wellpoint Essential Bronze
+#: 4000 HSA), beyond the narrow topics of the test set. Expected pages were read
+#: from the indexed SBC text. ``None`` means the plan documents say nothing
+#: about it, so the right behaviour is "I couldn't find this".
+PROBES: tuple[tuple[str, str, tuple[str, ...] | None], ...] = (
+    ("P01", "Is acupuncture covered?", (f"{_SBC}:p4",)),
+    ("P02", "Are hearing aids covered by my plan?", (f"{_SBC}:p4",)),
+    ("P03", "Does my plan cover chiropractic care?", (f"{_SBC}:p4",)),
+    ("P04", "Is bariatric surgery covered?", (f"{_SBC}:p4",)),
+    ("P05", "Does the plan pay for a skilled nursing facility?", (f"{_SBC}:p3",)),
+    ("P06", "Is hospice care covered?", (f"{_SBC}:p3",)),
+    ("P07", "Is home health care covered and is there a visit limit?", (f"{_SBC}:p3",)),
+    ("P08", "Will my plan pay for an ambulance?", (f"{_SBC}:p3",)),
+    ("P09", "What does my plan cover if I'm pregnant?", (f"{_SBC}:p3",)),
+    ("P10", "Is infertility treatment covered?", (f"{_SBC}:p4",)),
+    ("P11", "Are weight loss programs covered?", (f"{_SBC}:p4",)),
+    ("P12", "What is my out-of-pocket maximum?", (f"{_SBC}:p1",)),
+    ("P13", "How much do generic drugs cost on my plan?", (f"{_SBC}:p2",)),
+    ("P14", "Is cosmetic surgery covered?", (f"{_SBC}:p4",)),
+    ("P15", "Are my kid's glasses covered?", (f"{_SBC}:p4",)),
+    ("P16", "Is outpatient mental health therapy covered?", (f"{_SBC}:p3",)),
+    ("P17", "Does my plan cover a gym membership?", None),
+    ("P18", "Will my plan reimburse vitamins and supplements?", None),
+    ("P19", "Is a 23andMe ancestry DNA kit covered?", None),
+    ("P20", "Can my plan pay for my car repairs after an accident?", None),
+    ("P21", "Does the plan cover a massage at a day spa?", None),
+    ("P22", "What time does the pharmacy on Main Street close?", None),
+)
+
+
 @dataclass
 class Row:
     """One question's retrieval result."""
@@ -112,6 +144,7 @@ class Row:
     first_rank: int | None
     all_expected_in_top5: bool
     in_pool: list[str] = field(default_factory=list)
+    candidates: list[str] = field(default_factory=list)
     expanded_query: str = ""
     answerable: bool = True
 
@@ -129,6 +162,25 @@ def _pool(question: str, plan_id: str | None, bm25) -> list[str]:
         plan_id=plan_id,
     )[:RERANK_CANDIDATES]
     return [_key(r.chunk.doc_id, r.chunk.page) for r in fused]
+
+
+def candidates(question: str, plan_id: str | None, bm25) -> list[str]:
+    """Every reranked candidate as doc:page:plan:score, for offline policy simulation."""
+    from app.ai.reranker import rerank
+    from app.rag.retrieve import rerank_passage
+
+    expanded, _ = expand_query(question)
+    fused = reciprocal_rank_fusion(
+        vector_search(expanded, plan_id=plan_id),
+        bm25_search(expanded, plan_id=plan_id, index=bm25),
+        plan_id=plan_id,
+    )[:RERANK_CANDIDATES]
+    scores = rerank(expanded, [rerank_passage(c.chunk) for c in fused])
+    ranked = sorted(zip(fused, scores, strict=True), key=lambda pair: -pair[1])
+    return [
+        f"{c.chunk.doc_id}:p{c.chunk.page}|{c.chunk.chunk_id}|{c.chunk.plan_id}|{float(s):.5f}"
+        for c, s in ranked
+    ]
 
 
 def measure_one(item_id: str, kind: str, question: str, expected: list[str], plan_id, bm25) -> Row:
@@ -149,6 +201,7 @@ def measure_one(item_id: str, kind: str, question: str, expected: list[str], pla
         in_pool=[e for e in expected if e in pool],
         expanded_query=outcome.expanded_query,
         answerable=bool(outcome.answerable),
+        candidates=candidates(question, plan_id, bm25),
     )
 
 
@@ -222,6 +275,11 @@ def main(argv: list[str] | None = None) -> int:
         rows.append(measure_one(item_id, "paraphrase", text, expected_of(item), plan(item["user"]), bm25))
         console.print(f"~{item_id} rank={rows[-1].first_rank} {text[:60]}")
 
+    for probe_id, text, expected in PROBES:
+        row = measure_one(probe_id, "probe", text, list(expected or ()), plan("M10234"), bm25)
+        rows.append(row)
+        console.print(f"~{probe_id} rank={row.first_rank} answerable={row.answerable} top={row.top_score} {text}")
+
     # Answerability: every rag/rag+tool first turn, as eval-retrieval calibrates.
     ans, unans = [], []
     verdicts = {"answerable_kept": 0, "answerable_n": 0, "unanswerable_refused": 0, "unanswerable_n": 0}
@@ -239,9 +297,16 @@ def main(argv: list[str] | None = None) -> int:
             verdicts["unanswerable_refused"] += not outcome.answerable
             console.print(f"unanswerable {item['id']} top={outcome.top_score:.4f}")
 
+    probe_ans = [r for r in rows if r.kind == "probe" and r.expected]
+    probe_unans = [r for r in rows if r.kind == "probe" and not r.expected]
+    verdicts["probe_answerable_kept"] = f"{sum(r.answerable for r in probe_ans)}/{len(probe_ans)}"
+    verdicts["probe_unanswerable_refused"] = (
+        f"{sum(not r.answerable for r in probe_unans)}/{len(probe_unans)}"
+    )
     report = {
         "testset": summarise([r for r in rows if r.kind == "testset"]),
         "paraphrase": summarise([r for r in rows if r.kind == "paraphrase"]),
+        "probe": summarise(probe_ans),
         "answerability": {**sweep(ans, unans), "search_verdicts": verdicts},
         "rows": [asdict(r) for r in rows],
     }
@@ -249,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
     (args.out / "diagnostics.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
 
     lines = ["# Retrieval diagnostics (no LLM)", ""]
-    for name in ("testset", "paraphrase"):
+    for name in ("testset", "paraphrase", "probe"):
         s = report[name]
         lines.append(f"**{name}**: " + ", ".join(f"{k} {v}" for k, v in s.items()))
     lines += ["", "**answerability**: " + json.dumps({k: v for k, v in report["answerability"].items() if not k.endswith("scores")}), ""]
