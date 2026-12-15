@@ -1,0 +1,83 @@
+# No-LLM accuracy measurement for measurement branches only (measure/**).
+# Builds the real seeded data and search index the way a laptop does, then runs
+# `manage.py eval-retrieval --calibrate` and scripts/retrieval_diagnostics.py.
+# No LLM key is configured, so nothing here can call Gemini, Groq or OpenRouter.
+name: Accuracy diagnostics
+
+on:
+  push:
+    branches: ["measure/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UV_PYTHON: "3.11"
+  OPENVINO_TELEMETRY_OPTOUT: "1"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+
+jobs:
+  retrieval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: memberassist
+          POSTGRES_USER: memberassist
+          POSTGRES_PASSWORD: ci-only-throwaway
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U memberassist -d memberassist"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://memberassist:ci-only-throwaway@localhost:5432/memberassist
+      POSTGRES_PASSWORD: ci-only-throwaway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --all-extras
+      - name: Throwaway demo password and JWT secret
+        run: |
+          demo="ci-$(openssl rand -hex 12)"; jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$demo"; echo "::add-mask::$jwt"
+          echo "DEMO_PASSWORD=$demo" >> "$GITHUB_ENV"; echo "JWT_SECRET=$jwt" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            data/raw
+            data/cache
+          key: diag-seed-${{ hashFiles('backend/scripts/fetch_*.py', 'backend/scripts/verify_mappings.py', 'backend/app/external/**') }}
+          restore-keys: diag-seed-
+      - run: uv run python manage.py seed
+      - uses: actions/cache@v4
+        with:
+          path: |
+            data/kb/files
+            ~/.cache/huggingface
+          key: diag-kb-${{ hashFiles('data/kb/manifest.yaml', 'backend/scripts/fetch_kb.py', 'backend/app/config.py') }}
+          restore-keys: diag-kb-
+      - run: uv run python manage.py fetch-kb
+      - run: uv run python manage.py build-index
+      - name: eval-retrieval --calibrate
+        run: uv run python manage.py eval-retrieval --calibrate 2>&1 | tee eval-retrieval.txt
+      - name: Retrieval diagnostics
+        working-directory: backend
+        run: uv run python -m scripts.retrieval_diagnostics --out ../diag --dump-chunks 2>&1 | tee ../diag-console.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diagnostics
+          path: |
+            eval-retrieval.txt
+            diag-console.txt
+            diag/
