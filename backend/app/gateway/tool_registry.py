@@ -68,6 +68,7 @@ class Source:
         doc_id: Knowledge-base document id.
         score: Reranker score, shown in the Security view.
         found_by: ``vector``, ``bm25`` or ``both``.
+        text: The passage text, shown to the member when they open a citation.
     """
 
     label: str
@@ -78,6 +79,7 @@ class Source:
     doc_id: str
     score: float | None = None
     found_by: str = ""
+    text: str = ""
 
 
 @dataclass

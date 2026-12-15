@@ -1,7 +1,9 @@
 import RefillCards from '../components/RefillCards'
 import ProviderCards from '../components/ProviderCards'
 import SourceCitation from '../components/SourceCitation'
-import { useEffect, useRef, useState } from 'react'
+import CitedText from '../components/CitedText'
+import SourcePanel from '../components/SourcePanel'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
@@ -65,6 +67,8 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
   const chat = useChat()
   const [input, setInput] = useState('')
   const [showSecurity, setShowSecurity] = useState(false)
+  const [citation, setCitation] = useState<{ messageId: string; label: string } | null>(null)
+  const closeCitation = useCallback(() => setCitation(null), [])
   const bottomRef = useRef<HTMLDivElement>(null)
 
   const busy = chat.loading || chat.actionPending
@@ -377,7 +381,18 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                         >
                           {message.text ? (
                             <>
-                              {message.text}
+                              {message.response ? (
+                                <CitedText
+                                  text={message.text}
+                                  sources={message.response.sources}
+                                  activeLabel={
+                                    citation?.messageId === message.id ? citation.label : null
+                                  }
+                                  onOpen={(label) => setCitation({ messageId: message.id, label })}
+                                />
+                              ) : (
+                                message.text
+                              )}
                               {streaming && (
                                 <span
                                   aria-hidden="true"
@@ -408,7 +423,15 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
 
                             <div className="flex flex-wrap gap-2">
                               {message.response.sources.map((source, index) => (
-                                <SourceCitation key={`${source.label}-${index}`} source={source} />
+                                <SourceCitation
+                                  key={`${source.label}-${index}`}
+                                  source={source}
+                                  active={
+                                    citation?.messageId === message.id &&
+                                    citation.label === source.label
+                                  }
+                                  onOpen={(label) => setCitation({ messageId: message.id, label })}
+                                />
                               ))}
                             </div>
                           </motion.div>
@@ -709,6 +732,16 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
           )}
         </AnimatePresence>
       </div>
+
+      <SourcePanel
+        sources={
+          chat.messages.find((message) => message.id === citation?.messageId)?.response?.sources ??
+          []
+        }
+        activeLabel={citation?.label ?? null}
+        onSelect={(label) => setCitation((current) => (current ? { ...current, label } : null))}
+        onClose={closeCitation}
+      />
     </main>
   )
 }

@@ -48,6 +48,8 @@ export interface ChatSource {
   section: string | null
   page: number | null
   url: string | null
+  /** The retrieved passage text, when the server sends it. */
+  text?: string | null
 }
 
 export interface DoneEvent {

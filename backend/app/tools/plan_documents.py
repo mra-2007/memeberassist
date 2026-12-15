@@ -46,6 +46,7 @@ def search_plan_documents(ctx: ToolContext, args: SearchArgs) -> ToolResult:
                 doc_id=chunk.doc_id,
                 score=hit.rerank_score,
                 found_by=hit.found_by,
+                text=chunk.text,
             )
         )
         passages.append(
