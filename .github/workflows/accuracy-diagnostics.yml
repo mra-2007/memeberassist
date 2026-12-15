@@ -77,6 +77,7 @@ jobs:
         if: always()
         run: |
           cat diag/diagnostics.md
+          python3 -c "import json;[print('##CAND', r['kind'], r['item_id'], json.dumps(r['question']), ' '.join(r['candidates'])) for r in json.load(open('diag/diagnostics.json'))['rows']]"
           echo "=====CHUNKS====="
           python3 -c "import json;[print('##CHUNK', c['doc_id'], 'p', c['page'], '|', c['section'], '|', ' '.join(c['text'].split())) for c in json.load(open('diag/chunks.json'))]"
       - uses: actions/upload-artifact@v4
