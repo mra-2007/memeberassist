@@ -944,7 +944,8 @@ class _Run:
             self.executions.append(search)
             self.audit("tool_call", tool=search.name, ok=search.ok, ms=search.ms,
                        error=search.error[:120])  # fmt: skip
-        if not search.ok:
+        if not search.ok or search.raw.answerable is False:
+            # Retrieval was not confident: quoting its top passage could mislead.
             return None
         passages = search.result.get("passages") or []
         top = next((p for p in passages if p.get("evidence_scope") == "member_plan"), None)

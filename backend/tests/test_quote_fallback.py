@@ -39,7 +39,14 @@ class StubAdapter:
         self.behaviour = behaviour
         self.calls = 0
 
-    def complete(self, messages: list[Any], *, temperature: float, max_tokens: int) -> Any:
+    def complete(
+        self,
+        messages: list[Any],
+        *,
+        temperature: float,
+        max_tokens: int,
+        timeout_seconds: float | None = None,
+    ) -> Any:
         from app.gateway import llm_router
 
         self.calls += 1
@@ -82,6 +89,7 @@ class StubSearch:
     def __init__(self) -> None:
         self.calls = 0
         self.plan_passage = True
+        self.answerable = True
         self.text = PLAN_TEXT
 
     def __call__(self, question: str, *, plan_id: str | None, original_question: str = "") -> Any:
@@ -101,7 +109,11 @@ class StubSearch:
                       bm25_rank=i + 1, rrf_score=0.0, rerank_score=0.9)
             for i, c in enumerate(chunks)
         ]  # fmt: skip
-        return rag_answer.SearchOutcome(found, True, 0.9, question, [])
+        # An unconfident search still returns facet-selected plan rows as passages.
+        selected = {} if self.answerable else {"imaging": found[-1].chunk.chunk_id}
+        return rag_answer.SearchOutcome(
+            found, self.answerable, 0.9, question, [], evidence_chunks=selected
+        )
 
 
 # -- fixtures ---------------------------------------------------------------------
@@ -249,6 +261,19 @@ def test_no_passage_from_the_members_own_plan_means_no_quote(
     from app.gateway.secure_gateway import LLM_UNAVAILABLE_REPLY
 
     search.plan_passage = False  # only shared guidance found
+    _providers(monkeypatch)
+    done = _ask(db)
+
+    assert done["reply"] == LLM_UNAVAILABLE_REPLY
+    assert done["sources"] == []
+
+
+def test_an_unconfident_search_means_no_quote(
+    db: Session, search: StubSearch, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.gateway.secure_gateway import LLM_UNAVAILABLE_REPLY
+
+    search.answerable = False  # below the relevance cutoff: the top passage may be off-topic
     _providers(monkeypatch)
     done = _ask(db)
 
