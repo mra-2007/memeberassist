@@ -68,7 +68,9 @@ function RotatingPhrase() {
   }, [reduce])
 
   return (
-    <span className="relative block" aria-label={PHRASES.join(' ')}>
+    <span className="relative block">
+      {/* A plain span can't carry aria-label; screen readers get every phrase once here. */}
+      <span className="sr-only">{PHRASES.join(' ')}</span>
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
           key={index}
