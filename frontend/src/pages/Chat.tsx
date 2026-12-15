@@ -3,6 +3,7 @@ import ProviderCards from '../components/ProviderCards'
 import SourceCitation from '../components/SourceCitation'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   Plus,
@@ -25,6 +26,7 @@ import {
   ScrollText,
   ChevronsDown,
   BadgeCheck,
+  Gauge,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useChat } from '../hooks/useChat'
@@ -66,6 +68,9 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
   const [input, setInput] = useState('')
   const [showSecurity, setShowSecurity] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const navigate = useNavigate()
+  const location = useLocation()
+  const askedFromPlan = useRef<string | null>(null)
 
   const busy = chat.loading || chat.actionPending
 
@@ -79,6 +84,19 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
       block: 'end',
     })
   }, [chat.messages, chat.stage])
+
+  // A "next step" on the plan-at-a-glance page opens the chat with its question.
+  // The timer lets React's development double-mount cancel the first attempt.
+  useEffect(() => {
+    const ask = (location.state as { ask?: unknown } | null)?.ask
+    if (typeof ask !== 'string' || !ask.trim() || askedFromPlan.current === location.key) return
+    const timer = window.setTimeout(() => {
+      askedFromPlan.current = location.key
+      navigate('/chat', { replace: true, state: null })
+      void chat.sendMessage(ask.slice(0, 8000))
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [location.state, location.key, navigate, chat])
 
   function send(text: string) {
     if (!text.trim() || busy) return
@@ -181,6 +199,17 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
             <Plus size={18} aria-hidden="true" />
             New conversation
           </button>
+
+          {user.role === 'member' && (
+            <button
+              type="button"
+              onClick={() => navigate('/plan')}
+              className="btn-ghost px-4 py-3 text-sm"
+            >
+              <Gauge size={18} aria-hidden="true" />
+              My plan at a glance
+            </button>
+          )}
 
           <div className="panel spotlight hidden p-4 lg:block" onPointerMove={trackSpotlight}>
             <p className="eyebrow flex items-center gap-2">

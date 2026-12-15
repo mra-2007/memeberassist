@@ -10,6 +10,7 @@ import { LogoMark } from './components/ui/Logo'
 const Chat = lazy(() => import('./pages/Chat'))
 const Agent = lazy(() => import('./pages/Agent'))
 const Admin = lazy(() => import('./pages/Admin'))
+const PlanGlance = lazy(() => import('./pages/PlanGlance'))
 import type { UserRole } from './types/auth'
 
 function getHomePath(role: UserRole): string {
@@ -105,6 +106,17 @@ function AppRoutes() {
                       signOut={auth.signOut}
                       error={auth.error}
                     />
+                  ) : (
+                    <Navigate to={home} replace />
+                  )
+                }
+              />
+
+              <Route
+                path="/plan"
+                element={
+                  user && user.role === 'member' ? (
+                    <PlanGlance key={user.username} user={user} signOut={auth.signOut} />
                   ) : (
                     <Navigate to={home} replace />
                   )
