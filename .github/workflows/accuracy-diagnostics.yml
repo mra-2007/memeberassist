@@ -73,6 +73,12 @@ jobs:
       - name: Retrieval diagnostics
         working-directory: backend
         run: uv run python -m scripts.retrieval_diagnostics --out ../diag --dump-chunks 2>&1 | tee ../diag-console.txt
+      - name: Print results (artifact downloads are not reachable from every reviewer)
+        if: always()
+        run: |
+          cat diag/diagnostics.md
+          echo "=====CHUNKS====="
+          python3 -c "import json;[print('##CHUNK', c['doc_id'], 'p', c['page'], '|', c['section'], '|', ' '.join(c['text'].split())) for c in json.load(open('diag/chunks.json'))]"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
