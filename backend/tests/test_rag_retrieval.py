@@ -60,7 +60,7 @@ def make_chunk(
     )
 
 
-def make_result(chunk: Chunk, *, rerank: float) -> Retrieved:
+def make_result(chunk: Chunk, *, rerank: float | None) -> Retrieved:
     """A reranked result, for cap tests."""
     return Retrieved(
         chunk=chunk,
@@ -273,6 +273,7 @@ class TestVocabularyExpansion:
             "Is this treatment covered?",
             original_question="Is physiotherapy covered?",
         )
+        assert "physiotherapy" in expanded
         assert "Outpatient Rehabilitation Services" in expanded
         assert benefits
 
@@ -306,13 +307,8 @@ class TestVocabularyExpansion:
             rerank=0.9,
         )
 
-        def fake_retrieve(query, **kwargs):
-            assert kwargs["plan_id"] == HERO_PLAN
-            if query == "Outpatient Rehabilitation Services":
-                return [foreign, correct]
-            return primary
-
-        monkeypatch.setattr("app.rag.retrieve.retrieve", fake_retrieve)
+        monkeypatch.setattr("app.rag.retrieve.retrieve", lambda *args, **kwargs: primary)
+        monkeypatch.setattr("app.rag.retrieve.plan_passages", lambda plan: [foreign, correct])
 
         result = search(
             "Is physiotherapy covered?",
@@ -332,6 +328,8 @@ class TestVocabularyExpansion:
         assert weak.results[-1] == correct
         assert weak.top_score == 0.001
         assert not weak.answerable
+        assert weak.usable
+        assert weak.evidence_chunks == {"Outpatient Rehabilitation Services": "correct"}
 
 
 def test_combined_therapy_limit_retrieval(monkeypatch):
@@ -365,19 +363,15 @@ def test_combined_therapy_limit_retrieval(monkeypatch):
         ),
         rerank=0.99,
     )
+    queries: list[str] = []
 
     def fake_retrieve(query, **kwargs):
         assert kwargs["plan_id"] == HERO_PLAN
-
-        if query == "Outpatient Rehabilitation Services":
-            return [rehab]
-
-        if query == "Therapy services combined annual visit limits":
-            return [foreign, limit]
-
+        queries.append(query)
         return primary
 
     monkeypatch.setattr("app.rag.retrieve.retrieve", fake_retrieve)
+    monkeypatch.setattr("app.rag.retrieve.plan_passages", lambda plan: [foreign, rehab, limit])
 
     result = search(
         "How many physical therapy visits are covered per year?",
@@ -390,6 +384,8 @@ def test_combined_therapy_limit_retrieval(monkeypatch):
     assert foreign not in result.results
     assert result.top_score == 0.4
     assert result.answerable
+    assert len(queries) == 1
+    assert result.evidence_chunks["therapy visit limits"] == "limit"
 
     # Verify sparse retrieval without duplicate passages.
     primary[:] = primary[:1]
@@ -419,3 +415,146 @@ def test_combined_therapy_limit_retrieval(monkeypatch):
     assert limit in full.results
     assert foreign not in full.results
     assert len({h.chunk.chunk_id for h in full.results}) == 5
+
+
+def test_home_health_cap_does_not_hide_wrapped_combined_therapy_limit(monkeypatch):
+    from app.rag.answer import search
+
+    misleading = make_result(
+        make_chunk(
+            "home",
+            plan_id=HERO_PLAN,
+            text=(
+                "Home health care: 60 visits per year.\nRehabilitation services: see row for cost sharing."
+            ),
+        ),
+        rerank=0.8,
+    )
+    combined = make_result(
+        make_chunk(
+            "combined",
+            plan_id=HERO_PLAN,
+            text=("Chiropractic care: 24 visits/year combined\nwith all other therapies."),
+        ),
+        rerank=None,
+    )
+    monkeypatch.setattr("app.rag.retrieve.retrieve", lambda *a, **k: [misleading])
+    monkeypatch.setattr("app.rag.retrieve.plan_passages", lambda plan: [combined])
+
+    result = search("Is there an annual physical therapy visit limit?", plan_id=HERO_PLAN)
+
+    assert result.evidence_chunks["therapy visit limits"] == "combined"
+    assert combined in result.results
+
+
+@pytest.mark.parametrize("score", [0.0, 0.98])
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Does my plan cover nutritional counselling?",
+        "Does my plan cover reconstructive surgery?",
+        "Does my plan cover home nursing?",
+    ],
+)
+def test_answerability_follows_retrieval_confidence(monkeypatch, score, question):
+    from app.rag.answer import search
+    from app.rag.confidence import confidence_verdict
+
+    own = make_result(
+        make_chunk(
+            "own",
+            plan_id=HERO_PLAN,
+            text="Services Your Plan Generally Does NOT Cover",
+        ),
+        rerank=score,
+    )
+    primary = [own]
+    monkeypatch.setattr("app.rag.retrieve.retrieve", lambda *a, **k: primary)
+    monkeypatch.setattr("app.rag.retrieve.plan_passages", lambda plan: [])
+
+    expected = confidence_verdict(primary)
+    result = search(question, plan_id=HERO_PLAN)
+
+    assert result.answerable == expected.answerable
+    assert result.top_score == expected.top_score
+    assert result.results == primary
+
+
+@pytest.mark.parametrize(
+    ("question", "topic", "text"),
+    [
+        ("Is an EOB available?", "EOB purpose", "An EOB is not necessarily a bill."),
+        (
+            "How do I appeal the denial?",
+            "internal appeal deadline",
+            "An internal appeal generally must be filed within 90 days.",
+        ),
+    ],
+)
+def test_selected_shared_claim_guidance_keeps_the_actual_source_text(
+    monkeypatch, question, topic, text
+):
+    from app.rag.answer import search
+
+    guidance = make_chunk("guidance", text=text)
+    monkeypatch.setattr("app.rag.retrieve.retrieve", lambda *a, **k: [])
+    monkeypatch.setattr("app.rag.retrieve.plan_passages", lambda plan: [])
+    monkeypatch.setattr("app.rag.retrieve.bm25_search", lambda *a, **k: [(guidance, 1)])
+    result = search(question, plan_id=HERO_PLAN)
+
+    assert result.evidence_chunks[topic] == "guidance"
+    assert result.results[0].chunk.text == text
+
+
+def test_referral_is_selected_separately_from_authorization(monkeypatch):
+    from app.rag.answer import search
+
+    rehab = make_result(
+        make_chunk("rehab", plan_id=HERO_PLAN, text="Rehabilitation services are covered."),
+        rerank=0.8,
+    )
+    referral = make_result(
+        make_chunk("referral", plan_id=HERO_PLAN, text="Specialists do not require a referral."),
+        rerank=None,
+    )
+    general_authorization = make_result(
+        make_chunk("general", text="Consider checking prior authorization."),
+        rerank=0.9,
+    )
+    monkeypatch.setattr(
+        "app.rag.retrieve.retrieve", lambda *args, **kwargs: [general_authorization, rehab]
+    )
+    monkeypatch.setattr("app.rag.retrieve.plan_passages", lambda plan: [referral])
+
+    result = search(
+        "Does physiotherapy need prior authorization?",
+        original_question="Do I need a referral as well?",
+        plan_id=HERO_PLAN,
+    )
+    assert referral in result.results
+    assert "prior authorization" in result.requested_evidence
+    assert result.evidence_chunks == {
+        "Outpatient Rehabilitation Services": "rehab",
+        "referrals": "referral",
+    }
+
+
+def test_network_exclusion_requires_the_same_benefit_and_verified_plan(monkeypatch):
+    from app.rag.answer import documented_network_exclusion
+
+    benefit = "Imaging (CT/PET Scans, MRIs)"
+    row = "Under the plan, for Imaging (CT/PET scans, MRIs) you pay: "
+    excluded = row + "In-Network Provider — 40%; Non-Network Provider — Not covered."
+    allowed = row + "In-Network Provider — 40%; Non-Network Provider — 100% coinsurance."
+    unrelated = excluded.replace("Imaging (CT/PET scans, MRIs)", "Labs")
+    passages = [
+        make_result(make_chunk("foreign", plan_id=OTHER_PLAN, text=excluded), rerank=None),
+        make_result(make_chunk("allowed", plan_id=HERO_PLAN, text=allowed), rerank=None),
+        make_result(make_chunk("unrelated", plan_id=HERO_PLAN, text=unrelated), rerank=None),
+    ]
+    monkeypatch.setattr("app.rag.retrieve.plan_passages", lambda plan: passages)
+    assert not documented_network_exclusion(HERO_PLAN, benefit)
+    passages.append(
+        make_result(make_chunk("excluded", plan_id=HERO_PLAN, text=excluded), rerank=None)
+    )
+    assert documented_network_exclusion(HERO_PLAN, benefit)
