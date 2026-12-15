@@ -784,6 +784,7 @@ class _Run:
                     "section": s.section,
                     "page": s.page,
                     "url": s.url,
+                    "text": s.text or None,
                 }
                 for s in shown_sources
             ],
