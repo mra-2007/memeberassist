@@ -5,6 +5,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import {
   askAnalytics,
   defaultValues,
+  errorMessage,
   formatCell,
   getTemplates,
   humanize,
@@ -151,7 +152,7 @@ function ReportCard({ template }: { template: ReportTemplate }) {
       })
       .catch((e: unknown) => {
         if (!controller.signal.aborted) {
-          setError(e instanceof Error ? e.message : 'Report failed to load.')
+          setError(errorMessage(e, 'This report failed to load. Try again.'))
         }
       })
     return () => controller.abort()
@@ -223,7 +224,7 @@ function AskPanel() {
     try {
       setAnswer(await askAnalytics(text))
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Something went wrong.')
+      setError(errorMessage(e, 'Something went wrong. Pick a report below instead.'))
     } finally {
       setBusy(false)
     }
@@ -300,7 +301,7 @@ export default function Analytics() {
       .then((r) => setTemplates(r.templates))
       .catch((e: unknown) => {
         if (!controller.signal.aborted) {
-          setError(e instanceof Error ? e.message : 'Reports failed to load.')
+          setError(errorMessage(e, 'Reports failed to load. Try again.'))
         }
       })
     return () => controller.abort()

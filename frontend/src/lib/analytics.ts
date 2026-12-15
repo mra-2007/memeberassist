@@ -1,4 +1,4 @@
-import { apiGet } from './api'
+import { ApiError, apiGet } from './api'
 import { apiPost } from './auth'
 import type {
   AskResponse,
@@ -88,4 +88,15 @@ export function formatCell(value: ReportValue, kind: ColumnKind): string {
     default:
       return n.toLocaleString('en-US')
   }
+}
+
+/** A message an admin can act on, instead of "GET … failed with 403". */
+export function errorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return 'Your session has expired. Sign in again.'
+    if (error.status === 403) return 'Staff analytics is for administrators only.'
+    if (error.status === 503) return error.message
+    if (error.message && !error.message.startsWith('GET ')) return error.message
+  }
+  return fallback
 }
