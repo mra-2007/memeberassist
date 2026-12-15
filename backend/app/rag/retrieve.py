@@ -141,7 +141,9 @@ class Retrieved:
         """Which search(es) surfaced this chunk — useful in the Security view."""
         if self.vector_rank is not None and self.bm25_rank is not None:
             return "both"
-        return "vector" if self.vector_rank is not None else "bm25"
+        if self.vector_rank is not None:
+            return "vector"
+        return "bm25" if self.bm25_rank is not None else "plan_document"
 
     def citation(self) -> dict[str, str | int]:
         """What the UI needs to render a source chip."""
@@ -368,6 +370,26 @@ def rerank_passage(chunk: Chunk) -> str:
     own imaging row rises into it.
     """
     return f"{chunk.title} - {chunk.section}: {chunk.text}"
+
+
+def plan_passages(plan_id: str) -> list[Retrieved]:
+    """Read a single verified plan's passages for exact evidence matches."""
+    if not plan_id or plan_id == ALL_PLANS:
+        return []
+    stored = search_collection().get(where={"plan_id": plan_id}, include=["documents", "metadatas"])
+    documents, metadatas = stored.get("documents"), stored.get("metadatas")
+    if documents is None or metadatas is None:
+        raise RuntimeError("Plan evidence lookup returned no document or metadata fields.")
+    passages = []
+    for text, metadata in zip(documents, metadatas, strict=True):
+        if metadata.get("plan_id") != plan_id:
+            raise RuntimeError("Plan evidence lookup returned a passage outside the session plan.")
+        chunk = _chunk_from_metadata(text, metadata)
+        passages.append(Retrieved(chunk, None, None, None, None, 0.0))
+    return sorted(
+        passages,
+        key=lambda hit: (hit.chunk.doc_id, hit.chunk.page, hit.chunk.chunk_id),
+    )
 
 
 def retrieve(

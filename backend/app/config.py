@@ -11,7 +11,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/config.py -> backend/app -> backend -> repository root
@@ -89,6 +89,8 @@ class Settings(BaseSettings):
     voice_max_bytes: int = 2 * 1024 * 1024 - 64 * 1024
     voice_max_seconds: int = 60
     llm_timeout_seconds: float = 30.0
+    #: Optional wall-clock budget across all stages and provider attempts in a chat turn.
+    chat_turn_timeout_seconds: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     llm_temperature: float = 0.2
 
     # ---- local guard models ----------------------------------------------
