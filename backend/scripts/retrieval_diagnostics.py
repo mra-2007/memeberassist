@@ -113,6 +113,7 @@ class Row:
     all_expected_in_top5: bool
     in_pool: list[str] = field(default_factory=list)
     expanded_query: str = ""
+    answerable: bool = True
 
 
 def _key(doc_id: str, page: int) -> str:
@@ -147,6 +148,7 @@ def measure_one(item_id: str, kind: str, question: str, expected: list[str], pla
         all_expected_in_top5=all(e in retrieved for e in expected),
         in_pool=[e for e in expected if e in pool],
         expanded_query=outcome.expanded_query,
+        answerable=bool(outcome.answerable),
     )
 
 
@@ -222,20 +224,25 @@ def main(argv: list[str] | None = None) -> int:
 
     # Answerability: every rag/rag+tool first turn, as eval-retrieval calibrates.
     ans, unans = [], []
+    verdicts = {"answerable_kept": 0, "answerable_n": 0, "unanswerable_refused": 0, "unanswerable_n": 0}
     for item in items.values():
         if item.get("answered_by") not in ("rag", "rag+tool"):
             continue
         outcome = search(str(item["turns"][0]), plan_id=plan(item["user"]), top_k=5, bm25_index=bm25)
         if item["expect"] == "answer":
             ans.append(round(float(outcome.top_score), 5))
+            verdicts["answerable_n"] += 1
+            verdicts["answerable_kept"] += bool(outcome.answerable)
         elif item["expect"] == "not_found":
             unans.append(round(float(outcome.top_score), 5))
+            verdicts["unanswerable_n"] += 1
+            verdicts["unanswerable_refused"] += not outcome.answerable
             console.print(f"unanswerable {item['id']} top={outcome.top_score:.4f}")
 
     report = {
         "testset": summarise([r for r in rows if r.kind == "testset"]),
         "paraphrase": summarise([r for r in rows if r.kind == "paraphrase"]),
-        "answerability": sweep(ans, unans),
+        "answerability": {**sweep(ans, unans), "search_verdicts": verdicts},
         "rows": [asdict(r) for r in rows],
     }
     args.out.mkdir(parents=True, exist_ok=True)
