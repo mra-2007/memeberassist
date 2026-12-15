@@ -124,8 +124,8 @@ jobs:
   # The job above runs on an empty database, so about 75 tests that need the
   # seeded demo data skip. This job builds that data the way a laptop does
   # (`manage.py seed`: real CMS plan/price files, NPI Registry, NLM Clinical
-  # Tables, then synthetic members and claims) and runs the suite again so those
-  # tests execute too. It depends on public government APIs being up, so it is
+  # Tables, then synthetic members and claims; then `fetch-kb` + `build-index`)
+  # and runs the suite again so those tests execute too. It depends on public government APIs being up, so it is
   # informational: an outage there shows as a failed job but does not fail CI.
   backend-test-seeded:
     name: Backend tests on seeded data (best effort)
@@ -183,6 +183,24 @@ jobs:
 
       - name: Seed the database
         run: uv run python manage.py seed
+
+      # The gateway, appeal and answer-behaviour tests also need the search
+      # index (their LLM calls are stubbed; retrieval is real BM25). Building it
+      # needs the knowledge-base documents and the embedding model, so both are
+      # cached between runs.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            data/kb/files
+            ~/.cache/huggingface
+          key: kb-models-${{ hashFiles('data/kb/manifest.yaml', 'backend/scripts/fetch_kb.py', 'backend/app/config.py') }}
+          restore-keys: kb-models-
+
+      - name: Fetch knowledge base
+        run: uv run python manage.py fetch-kb
+
+      - name: Build search index
+        run: uv run python manage.py build-index
 
       - name: Fast test suite on seeded data
         working-directory: backend
