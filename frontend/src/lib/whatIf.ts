@@ -60,3 +60,40 @@ export function fetchWhatIf(
   if (price !== null) query.set('price', price.toFixed(2))
   return apiGet<WhatIfResult>(`/api/member/what-if?${query.toString()}`, signal)
 }
+
+/** Plan matchmaker: this year's claims re-priced under every plan on file. */
+export interface PlanMatchRow {
+  plan_id: string
+  name: string
+  issuer: string
+  metal_level: string
+  plan_type: string
+  deductible: string
+  oop_max: string
+  hsa_eligible: boolean
+  you_would_pay: string
+  plan_would_pay: string
+  claims_not_paid: number
+  deductible_met: boolean
+  oop_max_reached: boolean
+  is_current: boolean
+  difference: string
+}
+
+export interface PlanMatch {
+  plan_year: number
+  as_of: string
+  claims_compared: number
+  first_service: string
+  last_service: string
+  current_plan_id: string
+  best_plan_id: string
+  current_is_best: boolean
+  saving: string
+  plans: PlanMatchRow[]
+  notes: string[]
+}
+
+export function fetchPlanMatch(signal?: AbortSignal): Promise<PlanMatch> {
+  return apiGet<PlanMatch>('/api/member/plan-match', signal)
+}
