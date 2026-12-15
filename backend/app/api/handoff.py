@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,7 +15,7 @@ from app.db.session import get_db
 from app.gateway import audit
 from app.gateway.secure_gateway import conversation_state
 from app.gateway.vault import vault_store
-from app.services import handoffs, sentiment
+from app.services import copilot, handoffs, sentiment
 
 router = APIRouter(prefix="/api", tags=["handoff"])
 
@@ -80,7 +80,7 @@ def _view(db: Session, handoff: Handoff) -> dict[str, Any]:
         "sentiment": {**sentiment.snapshot(scores).as_dict(), "trend": scores},
         "transcript": [
             {
-                "role": m.role,
+                "role": "agent" if m.role == "system" and m.path == "handoff" else m.role,
                 "text": show(m.text_masked),
                 "path": m.path,
                 "at": m.created_at,
@@ -116,3 +116,90 @@ def resolve(
         details={"handoff_id": handoff.id},
     )  # fmt: skip
     return {"handoff": _view(db, handoff)}
+
+
+# ---------------------------------------------------------------------------
+# agent copilot: case brief, draft reply, sending the reply
+# ---------------------------------------------------------------------------
+class AgentReply(BaseModel):
+    """The reply an agent sends to the member."""
+
+    text: str = Field(min_length=1, max_length=copilot.MAX_REPLY_CHARS)
+
+
+def _handoff_or_404(db: Session, handoff_id: int) -> Handoff:
+    handoff = db.get(Handoff, handoff_id)
+    if handoff is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Handoff not found.")
+    return handoff
+
+
+@router.get("/agent/handoffs/{handoff_id}/copilot")
+def copilot_view(
+    handoff_id: int,
+    _: User = Depends(require_role("agent", "admin")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """The case brief (no language model) and the draft, if one was written already."""
+    handoff = _handoff_or_404(db, handoff_id)
+    draft = copilot.cached_draft(handoff.id)
+    vault = vault_store.peek(handoff.conversation_id)
+    return {
+        "brief": copilot.build_brief(db, handoff).as_dict(),
+        "draft": copilot.draft_view(draft, vault) if draft else None,
+    }
+
+
+@router.post("/agent/handoffs/{handoff_id}/copilot/draft")
+def copilot_draft(
+    handoff_id: int,
+    agent: User = Depends(require_role("agent", "admin")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Write the draft reply: one language-model call per handoff, then cached."""
+    from app.rag.answer import search
+
+    handoff = _handoff_or_404(db, handoff_id)
+    fresh = copilot.cached_draft(handoff.id) is None
+    draft = copilot.write_draft(db, handoff, search=search)
+    if fresh:
+        audit.append_event(
+            db, event="copilot_draft", user_id=agent.id, conversation_id=handoff.conversation_id,
+            details={"handoff_id": handoff.id, "source": draft.source, "model": draft.model,
+                     "cited": list(draft.cited)},
+        )  # fmt: skip
+    return {"draft": copilot.draft_view(draft, vault_store.peek(handoff.conversation_id))}
+
+
+@router.post("/agent/handoffs/{handoff_id}/reply")
+def send_agent_reply(
+    handoff_id: int,
+    body: AgentReply,
+    agent: User = Depends(require_role("agent", "admin")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Send the agent's (edited) reply to the member's chat. Stored masked."""
+    handoff = _handoff_or_404(db, handoff_id)
+    try:
+        row = copilot.send_reply(db, handoff, body.text)
+    except copilot.CopilotError as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
+    draft = copilot.cached_draft(handoff.id)
+    audit.append_event(
+        db, event="agent_reply", user_id=agent.id, conversation_id=handoff.conversation_id,
+        details={"handoff_id": handoff.id, "message_id": row.id,
+                 "edited": draft is None or body.text.strip() != copilot.draft_view(
+                     draft, vault_store.peek(handoff.conversation_id))["text"].strip()},
+    )  # fmt: skip
+    return {"handoff": _view(db, handoff)}
+
+
+@router.get("/handoff/{conversation_id}/replies")
+def member_replies(
+    conversation_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    """Replies a care-team agent sent on the member's own conversation."""
+    conversation = db.get(Conversation, conversation_id)
+    if conversation is None or conversation.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found.")
+    return {"replies": copilot.agent_replies(db, conversation_id)}

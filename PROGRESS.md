@@ -1281,3 +1281,16 @@ directly comparable. Both predate the latest functional corrections.
 - Accuracy and latency targets remain unmet.
 - Live validation of the latest prompt and routing configuration is pending.
 - Integration branch: verify/all-quality-stages.
+
+## Standout — Agent copilot for handoffs (2026-12-15) 🟡 built, laptop check pending
+
+- Agent console shows a case brief for each handoff, built from the database and audit log
+  with no language model: what the member wants, what the assistant already tried, claims and
+  prior authorizations that are denied, pending or mentioned in chat.
+- Draft reply: one aux model call per handoff (cached), masked input only, every fact labelled
+  `[S1]`…; passes `check_output` with citations required, otherwise a plain template is shown
+  with the reason. The agent edits and sends; citation markers are stripped and the reply is
+  stored masked (`messages.role = 'system'`, `path = 'handoff'`), audited (`copilot_draft`,
+  `agent_reply`) and shown in the member's chat (polled every 8 s).
+- Evidence (cloud, stubbed model): `tests/test_copilot.py` 10 passed; ruff, mypy, ESLint,
+  Prettier and `npm run build` clean. Live draft with a real model still to check on the laptop.

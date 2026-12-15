@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { getHandoffs, resolveHandoff } from '../lib/agent'
 import FrustrationTrend from '../components/agent/FrustrationTrend'
+import CopilotPanel from '../components/agent/CopilotPanel'
 import type { Handoff } from '../types/agent'
 import type { User } from '../types/auth'
 import AppHeader from '../components/ui/AppHeader'
@@ -503,6 +504,15 @@ export default function Agent({ user, signOut, error: authError }: AgentProps) {
                       </p>
                     )}
                   </div>
+
+                  <CopilotPanel
+                    handoff={selected}
+                    onSent={(updated) =>
+                      setHandoffs((previous) =>
+                        previous.map((item) => (item.id === updated.id ? updated : item)),
+                      )
+                    }
+                  />
 
                   <h4 className="display mt-6 font-bold text-ink-50">Conversation transcript</h4>
 
