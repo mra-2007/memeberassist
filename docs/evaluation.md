@@ -6,6 +6,11 @@ Specification: `MASTER_PROMPT.md` section 15. Live build state: `PROGRESS.md`.
 
 Numbers are only ever measured, never estimated. Anything not measured yet says **TODO**.
 
+The [14 December uncertainty review](#recovered-uncertainty-review) covers
+three selected cases. See the [offline follow-up](#coverage-evidence-verification)
+for the earlier changes and the [15 December verification](#partial-evidence-verification) for the current commands. The full-suite snapshot
+below retains its original date.
+
 ---
 
 ## Latest metrics (snapshot for Phase 18, 2026-12-11)
@@ -504,3 +509,880 @@ was configuration-tested only. Production defaults remain unchanged.
 
 The targeted sample is not a replacement for a full evaluation.
 Accuracy, retrieval and latency targets remain unmet.
+
+### Final quality branch validation
+
+Future reports calculate nearest-rank percentiles across individual turns. They report
+unavailable turns separately, and a run with no scanned model requests reports identifier
+leakage as unmeasured. The scan covers synthetic fixtures on router requests and RAGAS
+requests. Checkpoints keep masked transcripts and masked expected facts, with no unmasked
+chat payloads or free-text judge reasoning. Historical reports keep their original scores.
+
+For a provider-order comparison, use the same validated synthetic dataset and local index,
+hardware, model settings, per-provider timeout, turn budget, and number of rounds. Warm up
+the models and clear the search cache between questions. Run both orders in separate
+processes and alternate the run order if repeating the comparison. Compare attempt timings,
+document and overall P90, and unavailable counts. Keep the provider order in production
+configuration under review until the live quality and latency results are available.
+
+```bash
+env MAIN_LLM_ORDER=gemini,groq,openrouter LLM_TIMEOUT_SECONDS=4 CHAT_TURN_TIMEOUT_SECONDS=12 \
+  uv run python manage.py latency --rounds 4
+env MAIN_LLM_ORDER=groq,gemini,openrouter LLM_TIMEOUT_SECONDS=4 CHAT_TURN_TIMEOUT_SECONDS=12 \
+  uv run python manage.py latency --rounds 4
+```
+
+The optional chat turn budget bounds subsequent model calls, including fallbacks and retries.
+In-progress synchronous retrieval or tool work can finish its stage before the gateway
+observes the deadline. The benchmark reports gateway and request wall time.
+
+### Pinned index for the diagnostic run
+
+Keep the existing 219-chunk index for comparison. Its manifest agrees with the
+knowledge-base manifest. The public HTML files below differ from the recorded
+source bytes. The SHA-256 prefixes identify the recorded and current copies.
+
+The diagnostic opens a separate Chroma snapshot of this index. Chroma changed
+two local storage files, `chroma.sqlite3` and `data_level0.bin`, when previous
+regression tests opened the workspace index. SQLite passed `quick_check` and
+the manifest and BM25 checksums stayed the same. No index build was run.
+
+| Public document | Recorded SHA-256 prefix | On-disk SHA-256 prefix |
+| --- | --- | --- |
+| `hcgov_glossary_deductible` | `893faddae2ba` | `a45798504b96` |
+| `hcgov_glossary_copayment` | `4ab1aaddb834` | `4e9cafb4d4e2` |
+| `hcgov_glossary_coinsurance` | `7e5e1ac8bbe8` | `45b952e3cbe3` |
+| `hcgov_glossary_oop_maximum` | `937a5c8c4223` | `02c6ecf4954b` |
+| `hcgov_appeals_internal` | `7a7bf894d480` | `7adafa4ee4dc` |
+| `hcgov_appeals_external` | `a427776627de` | `db452d992899` |
+| `medicare_ncd_220_2_mri` | `b244d405182c` | `37b57f8ecbb2` |
+| `aetna_precertification_lists` | `4645bdc2798a` | `d68690c7f74c` |
+
+### Twelve-question Groq diagnostic — 2026-12-13
+
+The [saved report](../eval/results/20261213T152721Z-final-quality-diagnostic-20261213.md)
+covers 12 items and 14 turns on isolated synthetic PostgreSQL and the pinned
+219-chunk index. Groq `gpt-oss-20b` planned and `gpt-oss-120b` answered and
+judged. RAGAS was skipped. These are diagnostic results for the selected items.
+
+| Metric | Result |
+| --- | --- |
+| Answer correctness | 66.7% (6/9) |
+| Fact support | 85.0% (17/20) |
+| Expected-page retrieval | 100% (7/7) |
+| Official IDK | 75.0% (3/4), with the fifth case, T37, unavailable |
+| Behaviour compliance | 88.9% (8/9) |
+| Successful-turn latency | P50 4,339 ms and nearest-rank P90 7,448 ms (11 turns) |
+| Unavailable | T04, T33 and T37 (3/12 items and 3/14 turns). Unavailable-turn P90 was 5,413 ms. |
+| Raw synthetic identifiers | 0 across 59 monitored router invocations, including judging |
+
+T03, T20, T25, T32, T38 and T39 supported every expected fact. The three
+scored misses were omissions. The earlier seven-item v3 run measured 2/6
+correct, 5/7 page hits and 38,040 ms P90. Provider configuration, sample size
+and latency accounting differed. T18 had passed all facts in v3. T19's EOB
+omission persisted. T04 and T33 hit an expected page in this diagnostic and
+still lacked a completed answer. Page hits can count on unavailable turns and
+say nothing about whether every needed passage was delivered.
+
+| Item | Finding from the masked answer, passages and verdicts |
+| --- | --- |
+| T18 | The answer explained the missing approval, pending authorization and two documents, and the appeal deadline. It omitted `PA_MISSING` and the claim reference even though the claim tool supplies them. This is a genuine omission of the verified record identifiers the member can use to follow up. The separate citation check failed because the mixed document/tool answer emitted no citation. Its deadline also exists in the tool result, which needs no citation. The saved document passages provided general appeal guidance and did not contain the 180-day line. |
+| T19 | The answer correctly said the claim was processed and denied and that EOB availability was unconfirmed. It omitted the expected explanation of the EOB's purpose. The FAQ excerpt said an EOB is “not necessarily a bill,” and the claim tool only establishes that availability is unknown. The judge correctly marked the expected fact missing. The exact educational expectation goes beyond the availability question and is stronger than the retrieved wording. |
+| T36 | No evidence reached the answer stage. The search tool returned no usable passages, so the gateway gave its safe not-found reply and offered a person. The pinned member SBC lists “Routine eye care (Adult)” under exclusions on page 4 and has no LASIK mention. The related exclusion was lost before generation. The judge correctly marked that fact missing. Official IDK requires all expected facts, so the safe decline passed behaviour and still counted as an IDK miss. |
+
+The final saved attempts show three Groq `retryable_error` outcomes in
+37–46 ms. T04 and T37 failed on the corrective answer call, while T33 failed
+on the second turn's answer after its first turn had used a correction. The
+saved attempts contain no HTTP status, token usage or quota headers. No turn
+deadline outcome was recorded. These failures are consistent with short TPM
+bursts, though the artifacts cannot establish the exact provider error for
+each. The 60-second item pacing leaves the calls within an item back to back.
+Groq lists an 8,000 TPM free-tier limit for both models and exposes remaining
+tokens and reset timing in its response headers. [Groq rate limits](https://console.groq.com/docs/rate-limits)
+
+T33 turn 1 set P90 at 7,448 ms. It spent 2,815 ms in tools, 1,992 ms
+generating the first answer and 1,951 ms generating a correction. T03 was
+the slowest turn at 8,930 ms, including 3,192 ms in tools and 2,593 ms in
+the first input-guard invocation. T18 added 1,318 ms for a planning retry.
+T25 spent 2,846 ms answering and 2,461 ms in tools. Tools timing includes
+retrieval and does not isolate reranking. Quota control helps completion
+and does not by itself reduce these stage timings.
+
+**Proposed retest.** Run `T04,T18,T19,T33,T36,T37` with the same model pair,
+synthetic fixture and pinned index after the following focused changes and
+approval. Preserve the original report and scoring expectations.
+
+1. Add an evaluation-only gate in `backend/scripts/eval_limits.py` at the
+   router's physical provider-attempt boundary via `eval_harness.py`. Reserve
+   estimated input plus output allowance per active Groq quota bucket, with
+   headroom in a rolling 60-second window. Reconcile against reported usage
+   and quota headers. Gate planning, fallback, answers, corrections, follow-up
+   turns and judges through the same budget. Honor `Retry-After` on a 429 and
+   preserve daily-stop checkpoints. Keep the gate disabled for application
+   chat. Record sanitized status, token counts and waits separately, alongside
+   unchanged end-to-end latency and turn deadlines. Test with a fake clock.
+2. Prioritize named-claim reference and exact denial code from the verified
+   tool result, and surface relevant citable appeal guidance for mixed answers.
+   For EOB questions, present claim-record availability and a short, sourced
+   explanation as separate facts. Confirm the canonical wording against an
+   approved source before strengthening the FAQ's qualified wording.
+3. In `backend/app/rag/answer.py`, bind therapy limits to the same row or
+   adjacent wrapped lines. T04's supplied page 3 paired a home-health visit
+   limit with a separate rehabilitation row, while the actual 35-visit
+   combined cap is on page 4 and was absent from the answering context.
+   Allow a relevant adjacent exclusion from the member's own plan to reach
+   the guarded partial-evidence path. Keep adjacent exclusions separate from
+   coverage decisions so T36 and T37 can report the limited evidence safely.
+   Verify that T33 uses the retrieved specialist rule on turn 2 and leaves
+   therapy-specific authorization unresolved when evidence is absent.
+
+### Six-question retest review — 2026-12-14
+
+The [saved retest](../eval/results/20261213T170341Z-final-quality-retest-six.md)
+produced three answers. No correctness verdict or fact-support score was
+available. Expected-page retrieval was 4/4, behaviour was 2/3, and the report
+displayed IDK as 0/1 because the sole available IDK answer had no judge
+verdict. Four of seven turns were unavailable, across T04, T33 and T36. The
+successful-turn wall P90 was 64,905 ms, including an in-turn quota wait of
+58,815 ms on T19. Total quota waits were 195,121 ms. There were zero HTTP 429s
+and zero monitored identifier leaks across 44 router invocations.
+
+The old reservation divided UTF-8 bytes by three, added fixed message
+overhead and the full 1,500-token answer allowance, and locally rejected
+reservations over 8,000 before a provider request. The harness still retried
+those failures after 30 and 60 seconds. The following offline reconstructions
+include the saved masked passages, available history, the answer policy and a
+fixed allowance for unrecorded fields. These are representative requests. The
+checkpoint did not preserve the exact outgoing payload or Groq token usage.
+
+| Saved turn | Old reservation | GPT-OSS reservation including 1,500 output tokens |
+| --- | ---: | ---: |
+| T04 | 8,399 | 6,080 |
+| T33 turn 1 | 8,654 | 6,262 |
+| T33 turn 2 | 9,207 | 6,666 |
+| T36 | 9,065 | 6,716 |
+
+All four reconstructions passed the updated gate at 8,000 without dropping
+passages or instructions. The evaluator uses a local, checksum-verified
+GPT-OSS tokenizer selected by `EVAL_GPT_OSS_TOKENIZER`. It counts message
+content and leaves an allowance for Harmony framing and the provider prefix.
+It reserves the output cap, reconciles usage and applicable server quotas per
+model, and skips retries on a locally oversized request. Truly oversized
+requests fail without trimming evidence or security instructions. Groq's
+exact internal count for the rejected historical calls remains unobserved.
+[Harmony tokenization](https://developers.openai.com/cookbook/articles/openai-harmony)
+[Groq rate limits](https://console.groq.com/docs/rate-limits)
+
+Manual rubric review did not change the official results. T18 explicitly
+gave the claim reference and denial code, the cited 180-day deadline, and the
+pending authorization with both missing documents (3/3 supported). T19
+reported a processed, denied claim and unconfirmed EOB availability. Its
+cited “not necessarily a bill” preserves the FAQ's qualification. The rubric's
+categorical “not a bill” was still absent (1/2 supported under a strict reading).
+T37 inferred emergency coverage abroad from a non-emergency travel exclusion
+and general emergency terms. That inference also skipped the uncertainty path
+and human offer. The correction requires explicit own-plan evidence for the
+same geographic scope to settle coverage. The related exclusion can still be
+quoted through the existing guarded uncertainty path, which offers a person.
+
+The supplied terminal message `groq: Connection error.` and generic judge
+failures show that judging did not complete. The retained artifacts contain
+no underlying exception or HTTP status that identifies the cause. An offline
+mock verified that the saved T18, T19 and T37 answers and masked facts can be
+judged without regeneration. When approved, copy the checkpoint and seed
+sidecar to a fresh label, then select just those three IDs with `--resume`
+and the same verified fixture. Keep the original files. The three unavailable
+items have no complete saved answer to rejudge.
+
+### Final targeted verification — 2026-12-14
+
+The [judge-only replay](../eval/results/20261213T190956Z-final-verification-judge-t18-t19-20261214.json)
+scored the saved T18 answer at 3/3 facts and T19 at 2/2. T19 still quotes
+the FAQ's qualified wording, “not necessarily a bill.” The replay's official
+verdict accepted it. The saved answer and original rubric are unchanged.
+
+The [four-case retest](../eval/results/20261213T191152Z-final-verification-targeted-four-20261214.json)
+scored 0/4 correct and 2/10 facts supported. Behaviour was 0/4 and IDK was
+0/2. Expected-page retrieval was 2/2 (100%) among the eligible cases.
+Both Groq model routes responded. There were zero model-unavailable items, zero
+HTTP 429s, and zero detected raw identifier leaks across 18 router calls.
+
+The read-only audit of the dedicated synthetic database recovered the exact
+**corrective-attempt** verdict for every blocked turn. Each returned only
+`unsupported_plan_gap` after passing the base output check. The checkpoint
+retains the masked final fallback, retrieved passages and attempt timings.
+The first-attempt codes, both rejected candidate texts and exact corrective
+instructions were transient. There is no reliable basis for classifying
+either historical candidate as an unsafe claim or a formatting false positive.
+
+| Turn | Verified corrective failure and citations | Evidence and final result |
+| --- | --- | --- |
+| T04 | `unsupported_plan_gap` with S5 and S3 | S5 (plan p4) has the 35-visit combined cap on two lines. S3 (p3) has the rehabilitation row and a separate home-health cap. The fallback stated neither fact (0/2). |
+| T33 turn 2 | `unsupported_plan_gap` with S4 | S4 (plan p2) says a specialist can be seen without a referral. That does not establish therapy-specific authorization. Turn 1 explicitly stated the 40% rehabilitation coinsurance after deductible. The final-turn-focused judge marked both facts missing (0/2), despite the first fact appearing on turn 1. |
+| T36 | `unsupported_plan_gap` with S2 | S2 (plan p4) lists the routine adult eye-care exclusion. It does not settle LASIK. The retrieval score was 0.0751, above 0.033. The related-only vision selection runs only below the confidence threshold, so above-threshold relevance can still bypass that explicit uncertainty instruction. The fallback offered a person (1/3). |
+| T37 | `unsupported_plan_gap` with S1 | S1 (plan p4) contains the normalized non-emergency travel exclusion. The selected evidence does not establish emergency coverage abroad. The fallback offered a person (1/3). |
+
+The prompt asks the model to state which part remains unresolved and to offer
+assistance. The gap validator accepts one exact notice and only standalone,
+whole-line quotes from the member's plan, plus exact optional offer text.
+Using the saved passages and local stubs, the actual validator rejected
+grounded examples that joined a wrapped T04 quote, explained the unresolved
+facet in prose, omitted an SBC bullet marker, or reworded an assistance offer.
+It accepted controls using exact quotes and the expected notice, and rejected
+an unsupported inference of emergency travel coverage. These reproductions
+demonstrate the prompt/validator conflict without reconstructing the withheld
+live responses. Corrective prompts always include rule codes and generic
+safety instructions. The whole-line guidance is added only when the first
+reply already contains a recognized uncertainty marker, so a full answer
+rejected on related-only evidence can receive only the generic correction.
+
+`model_unavailable_items` counts items containing `llm_unavailable`.
+The latency exclusion also includes `blocked_output` and error turns. The
+different counts are intentional. The “unavailable” latency label is
+ambiguous because it groups output rejections with provider failures. The
+official client P50 and P90 both remain **24,138 ms**, based on the sole usable
+turn (T33 turn 1). Subtractions below isolate recorded quota waiting and
+include all remaining processing and request overhead.
+
+| Turn | Official wall ms | In-turn quota wait ms | Wall less recorded quota wait ms |
+| --- | ---: | ---: | ---: |
+| T04 | 43,487 | 34,779 | 8,708 |
+| T33 turn 1 | 24,138 | 19,089 | 5,049 |
+| T33 turn 2 | 80,561 | 74,073 | 6,488 |
+| T36 | 87,380 | 81,055 | 6,325 |
+| T37 | 45,326 | 38,814 | 6,512 |
+
+The recorded in-turn waits sum to the reported 247,810 ms. Session wall time
+was 501,398 ms, which also includes warm-up, fixed pacing and judging.
+
+**Proposed correction, one to two engineering days.** Use one shared
+uncertainty format for the first answer, validation and every corrective
+reply. The gateway can render the notice and assistance offer and present
+only approved, complete, cited evidence units. Treat wrapped lines as one
+unit only when the source identifies them as the same row or bullet. Keep
+related evidence distinct from direct answerability regardless of relevance
+score, and retain statement scope, privacy checks and plan isolation. Persist
+allowlisted first/final guard codes and cited labels, without retaining draft
+text. Clarify the latency exclusion labels while preserving official
+wall-clock values and scoring rules. No implementation or live run was
+performed during this review.
+
+### Uncertainty response contract and offline replay — 2026-12-14
+
+For coverage questions, the answer model can propose `UNCERTAIN PARTIAL` or
+`UNCERTAIN NOT_FOUND` followed by references such as `[S1.U2]`. The first
+answer and corrective attempt receive the same instructions. The gateway
+accepts references only to supplied, masked units from the member's plan,
+and renders the notice, cited quotations and assistance offer. The existing
+output guard checks both the draft and the rendered reply. Complete prose
+answers still go through the ordinary validation path.
+
+Wrapped bullet entries and exclusion headings are joined at explicit
+continuations. The gateway preserves the wording and keeps adjacent rows
+separate. A related exclusion can be cited as related evidence. It cannot
+establish coverage for another service or location, even when its retrieval
+score is high. The checkpoint, audit and JSON report keep only fixed
+first-attempt and final-attempt guard codes and valid citation labels.
+Rejected drafts are withheld from the member, retries and saved artifacts.
+
+| Saved evidence pattern | Before, offline reconstruction | After, mocked replay |
+| --- | --- | --- |
+| T04 combined therapy cap | A reflowed quote or added explanation failed the old gap format. | The gateway joined the cap and its qualifier into one cited unit and offered assistance. |
+| T33 follow-up referral | A cited specialist rule with prose about unresolved authorization failed. | The specialist-referral excerpt passed as partial evidence without inferring therapy authorization. |
+| T36 related eye-care exclusion | A formatting variation or explanation about LASIK failed. | The cited exclusion and uncertainty notice passed without inferring the surgery's coverage. |
+| T37 emergency care abroad | An unsupported coverage assertion failed. A grounded explanation in prose also failed the format check. | The related non-emergency exclusion passed as evidence. The assertion about emergency coverage remained blocked. |
+
+All four structured controls passed on the first attempt using saved passages
+and stubbed model replies. Repeated unsupported assertions stayed blocked.
+The earlier live results and wall latency remain the historical measurements.
+Future reports show guard-blocked turns, model-unavailable turns and other
+exclusions separately, using the same success criteria and wall times.
+
+### Recovered uncertainty review
+
+The 2026-12-14 run `uncertainty-recovered-three-20261214` completed all
+three judgements. The local JSON report `20261214T113607Z-uncertainty-recovered-three-20261214.json`
+and `checkpoint-uncertainty-recovered-three-20261214.json` agree on paths,
+verdicts, guard attempts, replies and waits. The checkpoint retains both T33
+turns. A read-only check of the isolated synthetic audit and message timings
+confirmed the guard outcomes and the four successful document searches.
+The files are Git-ignored under `eval/local/uncertainty-recovered-three-20261214/results/`.
+
+| Same three cases | Previous [four-case run](../eval/results/20261213T191152Z-final-verification-targeted-four-20261214.json), excluding T04 | Recovered run |
+| --- | --- | --- |
+| T33 | `blocked_output`, 0/2 facts | `blocked_output`, 0/2 facts |
+| T36 | `blocked_output`, 1/3 | `not_found`, 2/3 |
+| T37 | `blocked_output`, 1/3 | `not_found`, 3/3 |
+| Correct items · supported facts | 0/3 · 2/8 | 1/3 · 5/8 |
+| Behaviour · correct declines (IDK) | 0/3 · 0/2 | 2/3 · 1/2 |
+| Expected-page hits | 1/1 | 1/1 |
+
+Only T33 qualified for expected-page scoring. One expected page on any turn
+suffices. The passages confirm **both** required pages independently. IDK
+requires every fact, even when the decline passes behaviour. The recovered
+run recorded zero model-unavailable items, zero HTTP 429s and zero detected
+raw identifier leaks across 12 router calls. RAGAS was disabled.
+
+#### T33 — one answer and one blocked follow-up
+
+1. **Physical therapy coverage.** Turn 1 passed on the first attempt. Both
+   guard records have no failures and cite S4 and S5. The answer gave the
+   expected 40% in-network rehabilitation coinsurance after deductible.
+   S4 (member plan p3) contains the rehabilitation rate, and the isolated
+   benefit rule confirms the deductible. A separate error went unscored.
+   The answer attributed **60 visits per year** to therapy. That limit belongs
+   to home health on p3. The cited S5 (p4) describes a 35-visit combined
+   limit. The previous run supplied a structured rehabilitation row, while
+   this turn received adjacent rows as flat text.
+2. **Referral or prior authorization.** Turn 2 retrieved the distinct home
+   health and rehabilitation rows (S3, p3), plus S4 (p2). `S4.U2` says the
+   member can see a specialist without a referral. `S4.U3` qualifies cost
+   sharing after any applicable deductible. The specialist rule leaves
+   therapy-specific prior authorization unresolved. Both model calls returned.
+   The **first attempt and the single corrective attempt** each cited S4
+   and failed only `link_outside_allowlist`. The member saw the safe fallback
+   and a human offer, with no referral fact or citation. The previous
+   corrective failure was `unsupported_plan_gap`.
+
+**Was the rejection justified?** The rule requires an HTTP(S) match whose host
+fails the allowlist. A citation alone cannot trigger it. The p2 footnote
+(`S4.U1`) embeds a policy link on a sibling host outside the retrieved SBC
+host's allowed scope. Quoting that unit would introduce a disallowed link.
+The referral sentence itself is link-free. The gateway checks both drafts
+and rendered quotations. The saved labels identify neither the selected
+unit nor the failing stage, and the rejected text and URL are withheld.
+The block is consistent with policy. Its exact cause and any false positive
+remain unproven.
+
+**Why 0/2?** The judge received both masked turns. Its instruction focuses on
+the final reply unless a fact names a turn. Neither fact does. This likely
+cost credit for the 40% fact already delivered on turn 1. Neither delivered
+reply gave the specialist rule. Judge reasoning is discarded, so the
+attribution is inferential. Both official verdicts remain `missing`.
+
+#### T36 and T37 — what the member actually saw
+
+Both searches scored above 0.033 (T36 0.0751, T37 0.0706). Each supplied
+only the related member-plan p4 passage, with a single selectable unit
+(`S1.U1`). Each reply cited S1, passed the guard without correction, used
+`not_found` and offered a person without initiating a handoff.
+
+- **T36.** The reply explicitly quoted “Routine eye care (Adult)” under
+  services the plan generally does not cover. Retrieval, selection and
+  quotation all succeeded. The judge credited the absence of LASIK and the
+  decline with assistance. It marked the compound fact about the exclusion
+  **and its limited relevance to LASIK** missing. The model receives that
+  distinction internally. The renderer gives a generic notice, quote and
+  offer, leaving the relationship implicit. This is a clarity issue at the
+  point of rendering and judging. A judge error cannot be established.
+  The earlier twelve-case diagnostic also scored 2/3, but there the
+  exclusion never reached generation.
+- **T37.** The reply quoted “Non-emergency care when traveling outside the
+  U.S.” It left emergency coverage abroad unresolved and avoided inferring
+  coverage or denial from a different category. Preserve that distinction,
+  the complete citation and human offer. The judge credited all three facts,
+  including separate facts for the exclusion and unresolved emergency care.
+  The earlier six-case answer had inferred emergency coverage.
+
+#### Per-turn latency
+
+All values are milliseconds. Each recorded evaluation quota wait was
+subtracted once from the stage containing it. The wait column splits initial
+answer and corrective generation. Planning had no recorded waits.
+
+| Turn | Gateway | Client wall | Wait (answer + correction) | Gateway less waits | Wall less waits |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| T33 turn 1 | 8,716 | 8,767 | 0 | 8,716 | 8,767 |
+| T33 turn 2 (blocked) | 79,064 | 79,094 | 31,936 + 39,244 | 7,884 | 7,914 |
+| T36 | 45,967 | 46,002 | 42,214 + 0 | 3,753 | 3,788 |
+| T37 | 4,197 | 4,232 | 0 | 4,197 | 4,232 |
+| All four turns | 137,944 | 138,095 | 113,394 | 24,550 | 24,701 |
+
+| Turn, waits removed | Input guard + masking | Planning | Tools (search within tools) | Answer | Guard-triggered rewrite | Other gateway time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| T33 turn 1 | 1,587 | 720 | 4,466 (4,460) | 1,911 | 0 | 32 |
+| T33 turn 2 | 75 | 857 | 3,151 (3,146) | 2,075 | 1,690 | 36 |
+| T36 | 65 | 392 | 2,211 (2,204) | 1,057 | 0 | 28 |
+| T37 | 96 | 797 | 2,552 (2,544) | 722 | 0 | 30 |
+
+Each tool stage ran only `search_plan_documents`. Audit durations in
+parentheses include dispatch and masking. Embedding, reranking and local
+output checks have no individual timers. The rewrite measures the extra
+model call. Other gateway time is the residual after timed stages.
+
+Official successful-turn **P90 was 45,967 ms** (client 46,002), driven by
+T36. The blocked turn is excluded. After removing waits from those same
+three turns, nearest-rank P90 is **8,716 ms** (client 8,767), driven by
+T33 turn 1. The earlier run had just one successful turn. Across the same
+four turns its client time was 237,405 ms including 213,031 ms of waits,
+or 24,374 ms after subtraction. The new 330,199 ms session also includes
+warm-up, pacing and judging. These are evaluation diagnostics only.
+They cannot establish production latency or a speed improvement.
+
+#### Comparison limits and next action
+
+- Authentication recovery changed one synthetic member's password hash.
+  Comparison of 2,199 rows across 20 tables matched outside that field.
+  The fresh isolated copy used the same 1,520 synthetic rows, seed date
+  2026-12-13 and empty operational history. Its new seed and fingerprint
+  (`98e40f6a5b38…`, previously `67f083379bc2…`) preclude resuming the
+  original checkpoint. T04 remains saved with judging pending. All 37
+  historical file checksums matched.
+- Both reports identify the same Groq planner (`gpt-oss-20b`), answer and
+  judge (`gpt-oss-120b`) and retrieval settings. The recovered launcher used
+  8,000 TPM, 60-second pacing and two evaluation retries. The original
+  temporary index snapshot was lost. A copy of the existing v4 workspace
+  index supplied 219 aligned Chroma and BM25 chunks across 15 documents.
+  All 11 pinned files verified. The decisive p2 and p4 passages match the
+  previous checkpoint after normalizing whitespace and unit labels.
+  Byte identity to the lost snapshot is unknown. The [eight public HTML
+  mismatches](#pinned-index-for-the-diagnostic-run) still limit reproducibility.
+
+**Recommended offline follow-up**
+
+1. Prioritize the incorrect visit limit. Check that each limit stays with
+   its service row when adjacent rows appear together. Compare the T33
+   referral unit alone and with the policy footnote through the unchanged
+   guard. If rendering introduces the link, exclude whole units containing
+   disallowed links from the selectable set. Keep the allowlist intact.
+   Recording the failing stage and approved unit IDs would distinguish the
+   two paths without retaining draft text or URLs.
+2. When quoting a related exclusion, have the gateway add one sentence
+   before final validation, such as “This exclusion alone does not tell us
+   whether the care you asked about is covered.” Check both T36 and T37
+   against the existing guard and rubric. No change to scoring is warranted
+   by these three cases.
+
+### Coverage evidence verification
+
+On 14 December 2026, deterministic answer stubs exercised the gateway with
+the saved masked passages, source hosts and both T33 turns. The T04 control
+used the original saved answer and evidence. No live requests or new judge
+verdicts were made. The results below describe gateway behaviour.
+
+| Control | Before | After |
+| --- | --- | --- |
+| T33 coverage | The saved answer passed with the correct 40% after deductible and an incorrect 60-visit therapy limit borrowed from home health. | The same draft failed `unsupported_visit_limit`. A scripted correction retained the rate and deductible. Repeating the mistake stayed blocked. |
+| T33 referral | The p2 referral sentence alone passed. Selecting it with the policy footnote reproduced `link_outside_allowlist` on both attempts after rendering. | The footnote has no selectable reference. The intact referral sentence passes with S4, an unresolved notice and an offer of help. Selecting the old unavailable unit fails closed. |
+| Direct unauthorized link | An unapproved URL supplied in prose failed the draft check. | Both attempts still fail `link_outside_allowlist`. |
+| T04 visit limit | The saved prose attributed the adjacent home-health cap to rehabilitation. The structured combined-limit control already passed. | The wrong attribution is rejected. The correction quotes the complete chiropractic 35 visits/year combined with all other therapies, cites S5 and offers help. No separate rehabilitation cap is inferred. |
+| T36 related exclusion | The adult eye-care quotation appeared. The member had to infer its limited relevance to LASIK. | The gateway explicitly says the exclusion alone cannot determine the requested coverage, with the same citation, decline and offer. |
+| T37 emergency travel | The gateway quoted the non-emergency exclusion and left emergency coverage unresolved. | The scope explanation preserves the decline, exact citation and offer. An unsupported coverage conclusion still fails. |
+
+The T33 footnote is a **reproducible cause**, one of two ways to produce the
+same live verdict. The rejection is appropriate for the disallowed host.
+The renderer could introduce that host even when the model wrote only
+references. The saved S4 label cannot prove which unit or stage failed live.
+The judge receives both masked turns but prioritizes the final reply when
+the expected fact omits a turn number. That can explain the lost rate credit.
+The missing referral and incorrect visit limit were genuine delivery errors.
+No score, expected answer, metric definition or threshold changed.
+
+#### Implementation and regression evidence
+
+- `backend/app/gateway/secure_gateway.py` keeps link-bearing units intact
+  in context without offering them as quotations. It preserves reference
+  numbers and rejects unavailable references. Numeric visit and session
+  limits in coverage prose require a complete, independently cited eligible
+  member-plan row. Service matching considers the question and verified
+  benefit names. Wrapped network and combined qualifiers travel with the
+  row. Related exclusions get one scope sentence before final validation.
+- `backend/app/gateway/system_prompt.py` explains how to quote a limit or
+  select a partial answer. `backend/app/gateway/output_guard.py` adds only
+  the fixed diagnostic code. The URL allowlist, raw identifier and citation
+  checks, authentication, masking, plan isolation and final output check
+  remain in place. Rejected drafts stay withheld.
+- `backend/tests/test_answer_behaviour.py` adds 14 cases and strengthens the
+  existing related-exclusion and combined-limit checks. The numeric and
+  service matching is conservative. Unrecognized wording can still escape
+  detection, and a legitimate paraphrase can require a retry. A passing
+  citation check alone cannot establish every clinical or contractual fact.
+
+The six focused modules covering answers, output guard, gateway, retrieval,
+scoring and architecture passed **135 tests before and 149 after**. The
+initial fast suite had 493 passes and one pre-existing provenance failure.
+The copied `evaluation_seed` row carries a blank URL, while the application
+test expects an HTTPS URL on every source. The isolated application test
+snapshot excluded that evaluation-only marker. It used synthetic rows
+copied without login hashes, ephemeral test credentials, a disposable
+SQLite database and index, CPU inference and disabled network and dotenv
+loading. No original database, metadata or test expectation was edited.
+
+All non-live tests including slow tests then produced **518 passed, 0 failed,
+1 skipped** in 45.56 s, with 26 warnings. The voice test lacks its audio
+fixtures. Ruff lint and formatting passed across 144 backend files, mypy
+passed across 68 configured files, and the applicable pre-commit hooks,
+Gitleaks and whitespace checks passed.
+
+The [stage breakdown](#per-turn-latency) remains the last live measurement.
+In 250 local repetitions after the change, median / P90 times in ms were
+0.015 / 0.016 for the output check on the short corrected reply, 0.487 /
+0.493 for preparing T33 turn 1 evidence and 0.861 / 0.904 for the stubbed
+follow-up answer path. These operations overlap. The profile excludes
+retrieval and live inference. Avoiding a correction could save a model call,
+but the frequency is unknown. No latency optimization or production claim
+is justified by this sample.
+
+#### Next verification commands
+
+The Git-ignored launcher under `eval/local/quality-verification-20261214/`
+uses separate `target`, `full` and `latency` directories, fixture manifests
+and isolated PostgreSQL databases. Each copy has its own seed ID, the
+recovered fingerprint, 1,520 synthetic rows, the original seed date and
+seven empty operational tables. Reference data matched. The full copy also
+permits masked appeal drafts. The recovered source retains its history.
+The original T04 answer and pending judgement remain separate.
+
+The offline check exited 0 after local ONNX telemetry was disabled to
+resolve a shutdown hang. It checked 110 pinned inputs, the GPT-OSS tokenizer,
+local guard models and a disposable index copy with 219 matching Chroma and
+BM25 IDs across 15 documents. The [index limitations](#comparison-limits-and-next-action)
+still apply. Nine temporary checkpoint checks covered fresh, interrupted,
+wrong-seed, wrong-case and completed states. The launcher locks the run
+and refuses conflicting output or a mismatched checkpoint sidecar.
+
+**Ready for targeted verification, subject to live preflight.** Authentication
+with the private credentials and provider connectivity are checked on live
+invocation only. The evaluation paths retain the Groq 20B planner, 120B
+answerer and correctness judge, 8,000 TPM, 60-second pacing and two retries.
+The four-case target starts a separate measurement including T04. Inspect
+both T33 turns and the service qualifiers before accepting it.
+
+Run the following from the repository root. Each row is an independent action.
+
+| Purpose | Command |
+| --- | --- |
+| Offline checks only | `./eval/local/quality-verification-20261214/launch.sh --check` |
+| Start T04, T33, T36 and T37 | `./eval/local/quality-verification-20261214/launch.sh start` |
+| Resume a saved targeted checkpoint | `./eval/local/quality-verification-20261214/launch.sh resume` |
+| After targeted acceptance, run all four suites | `./eval/local/quality-verification-20261214/launch.sh full` |
+| Resume the full evaluation | `./eval/local/quality-verification-20261214/launch.sh resume-full` |
+| Four dedicated latency rounds using local application provider settings | `./eval/local/quality-verification-20261214/launch.sh latency` |
+
+Both evaluations use `--no-ragas`. The runner cannot apply its Groq quota
+gate to the separate RAGAS client. The full command covers all 70 test
+items, attacks, benign prompts and masking. Faithfulness remains unmeasured.
+Checkpoint resume preserves completed test-set work. The other suites can
+run again. Use the private launcher for resume. The latency command uses
+the isolated latency database without evaluation pacing. Verify deployment
+hardware, provider settings and load separately before claiming a production P90.
+
+### Targeted live release decision
+
+**Hold the full evaluation.** The 14 December report
+`20261214T165104Z-quality-target-20261214.json` and its checkpoint are in
+`eval/local/quality-verification-20261214/target/results/`. Correctness was
+3/4 (75%, target 85%), fact support 8/10, correct declines 2/2, eligible
+expected-page hits 2/2 and behaviour 3/4. All five turns counted toward
+latency. Zero guard blocks, zero identifier leaks detected across 16 router
+calls, zero HTTP 429s and zero rate backoff were recorded.
+
+#### T33 and the completed controls
+
+- **Turn 1, answered.** The member received the correct 40% in-network
+  rehabilitation coinsurance after deductible and the out-of-network
+  exclusion. Both guard records passed. The response used `[S3.U3]` in
+  prose for the p3 rehabilitation row. Only the separate `[S5]` page
+  citation registered with the guard. Page 4 supplied the combined limit.
+  The reply appropriately avoided a separate numeric PT cap and did not
+  transfer the 60 home-health visits. It could have explained the combined
+  limit more clearly.
+- **Turn 2, not found.** Conversation 26 continued with the referral or
+  prior-authorization question. The search scored 0.9574 and supplied both
+  the rehabilitation row on p3 and `S4.U2` on p2, which says the member can
+  see a specialist without a referral. This settles the specialist question
+  only. The model also received therapy and authorization-related passages.
+  Shared Medicare rules cannot establish this member's PT authorization.
+  Retrieval and preparation of the referral unit succeeded. The accepted
+  response selected **zero** units.
+- **Why the path changed.** The isolated audit and checkpoint agree. The
+  first draft failed only `unsupported_plan_gap` with no recognized source
+  label. Several invalid coverage formats share this code. The draft is
+  withheld. The correction passed with no failures or citations. Its exact
+  delivered text is the standard plan-documents not-found notice plus the
+  offer of a person. The contract permits `UNCERTAIN NOT_FOUND` with zero
+  references. The gateway rendered that notice and classified the result by
+  its opening sentence. The previous recovered run failed the link rule
+  twice and withheld the final candidate. This run accepted the correction.
+- **Context and scoring.** The planner receives masked history. Both turns
+  share a conversation and the follow-up retained therapy-specific context
+  in retrieval and annotated evidence. The sanitized checkpoint omits the
+  standalone rewrite and search arguments, so its exact wording is
+  unverifiable. The judge received both turns and marked both facts missing.
+  Its instruction emphasizes the final reply unless a fact names a turn.
+  Neither T33 fact does. This likely explains the rate verdict. The judge's
+  rationale was discarded. The member never received the specialist rule.
+- **T04, 2/2.** After a first-attempt citation failure, the answer quoted the
+  p4 chiropractic limit of 35 visits/year combined with all other therapies
+  (`[S5]`), kept the PT-only cap uncertain and offered help. It conveyed the
+  missing standalone cap through its partial-answer notice.
+- **T36 and T37, 3/3 each.** Both passed on the first attempt. Each quoted
+  the correct p4 exclusion (`[S1]`), explained the limited scope and offered
+  a person. T36 left LASIK unresolved despite the adult routine eye-care
+  exclusion. T37 left international emergency coverage unresolved despite
+  the non-emergency travel exclusion.
+
+**Smallest correction to verify.** On a mixed question, carry a verified
+member-plan unit that directly answers one requested part into the corrective
+attempt. Require the partial-answer format with that unit when the other part
+is unresolved. A page hit, relevance score or related exclusion alone is
+insufficient to require a partial answer. Use the existing validated
+renderer, including the human offer. Check a variant where the second draft
+selects zero units, alongside the existing T04, T36 and T37 controls.
+Use page labels for prose citations. Keep the official verdicts as recorded.
+
+#### Evaluation turn timings
+
+Milliseconds, in turn order. The search column uses the audited
+`search_plan_documents` duration. Answer and rewrite exclude waits in their
+respective stages. Other gateway time includes input checks, masking, tool
+dispatch outside the audited search and remaining local work. Local output
+validation has no separate timer.
+
+| Turn | Wait (answer + rewrite) | Plan | Search | Answer | Rewrite | Other | Gateway less waits | Client less waits |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| T04 | 0 + 36,084 | 763 | 3,072 | 2,133 | 1,122 | 1,431 | 8,521 | 8,571 |
+| T33.1 | 18,358 + 0 | 897 | 2,787 | 1,977 | 0 | 118 | 5,779 | 5,815 |
+| T33.2 | 33,197 + 42,734 | 379 | 2,637 | 1,649 | 1,348 | 110 | 6,123 | 6,156 |
+| T36 | 40,787 + 0 | 857 | 2,150 | 744 | 0 | 96 | 3,847 | 3,879 |
+| T37 | 0 | 513 | 2,966 | 1,000 | 0 | 134 | 4,613 | 4,654 |
+
+The five turns contain all **171,160 ms** of recorded quota waiting and
+**28,883 ms** of remaining gateway time. Official gateway P90 was 82,054 ms
+(T33.2). After subtraction, nearest-rank P90 was 8,521 ms (T04). The session
+took 468,799 ms including pacing, warm-up and judging. These measurements
+describe the evaluation setup. Production latency still requires its benchmark.
+
+#### Full-run budget and commands
+
+The full configuration covers 70 items (79 turns), 70 potential correctness
+judgements, 35 attack cases, 100 benign turns and 100 local masking cases.
+The historical guard run blocked all 32 block-expected attacks. The quota
+gate is configured for 8,000 TPM per model with two evaluation retries.
+RAGAS is disabled. Provider usage totals and daily allowances are absent
+from the artifacts.
+
+For capacity planning, the pinned tokenizer counted about 1,799 tokens for
+the member planner prompt plus a short question. Using the current answer
+prompt and saved question, history and passage text gave 2,519–4,824 input
+tokens per answer. The four judge reconstructions gave 492–646 before output
+and remaining framing. Earlier document-call reservations including maximum
+output were 6,080–6,716. The latest target used five planner calls, seven
+answer calls including two corrections, and four judge calls.
+
+| Planning assumption across all suites | Estimated tokens |
+| --- | ---: |
+| 150–180 planner calls at about 2,000 tokens including output | 300,000–360,000 on 20B |
+| 150–220 answers and corrections at 3,000–6,000 tokens | 450,000–1,320,000 on 120B |
+| 70 judges at 700–1,000 tokens | 49,000–70,000 on 120B |
+
+Allow **about 0.8–1.8 million tokens** in this scenario. Model-specific daily
+capacity for a single-day run is roughly 0.30–0.36M on 20B and 0.50–1.39M on
+120B, plus preflight and retry margin. The scenario assumes most benign
+turns use a model and some test turns stop locally. Tool payloads, hidden
+output, corrective calls and fallbacks vary. These are estimates.
+
+Allow **roughly 3–5 hours of active run time** with sufficient daily quota.
+Seventy items and seventy judgements at 60-second start spacing imply at
+least 139 minutes if all are attempted. The measured four-case session took
+7.81 minutes. The 100 benign turns have no fixed item spacing, but 100 answer
+calls at the assumed size alone need roughly 38–75 minutes of 120B capacity
+at 8,000 TPM. Corrections and provider limits can extend this across resets.
+
+Inspect the decisive saved turns from the repository root:
+
+```bash
+jq '.testset_runs.T33[] | .done | {path, reply: .trace.reply_masked, guards: .trace.output_guard_attempts}' eval/local/quality-verification-20261214/target/results/checkpoint-quality-target-20261214.json
+```
+
+The completed target has a final report. The 15 December build has separate pins, a fresh label and clean target and full databases. Use the commands in the following section.
+
+### Partial evidence verification
+
+**15 December 2026. Ready for a fresh four-case target. Hold full pending review of the target.** The previous live result remains 8/10 facts. This verification used saved masked evidence, scripted drafts and local retrieval.
+
+| Case | Earlier delivered answer | Offline observation on the new gateway |
+| --- | --- | --- |
+| T33, turn 1 | Correct 40% rehabilitation coinsurance after deductible. Only S5 registered. | The selectable S3.U3 resolves to its registered p3 citation S3. S5 remains cited. |
+| T33, follow-up | First draft failed `unsupported_plan_gap`. An empty correction passed and dropped the p2 specialist rule. | Replaying an invalid first selection and an empty not-found correction with the saved passages produces the quoted general specialist referral rule on S4, an explicit service-specific uncertainty and the offer of a person. |
+| T04 | The combined therapy limit was cited. A distinct PT limit remained unresolved. | The scoped quote, page citation and assistance offer survive the scripted replay. |
+| T36 and T37 | The p4 routine adult eye-care and non-emergency travel exclusions were cited. LASIK and emergency care abroad remained unresolved. | Each exclusion stays on its original page and supports only its stated scope. Both replies retain the offer of a person. |
+
+The sanitized checkpoint omits the exact standalone rewrite and tool topic map. In a separate check, a reconstructed follow-up naming physical therapy went through the pinned retriever. It matched the rehabilitation row and the referral topic, returned no service-specific authorization match, and selected the specialist sentence on S5.U2. Page 2 matched the earlier source. Its rank changed. The rejected live draft was withheld.
+
+**Application change.** The gateway joins the tool's topic-to-page mapping to complete, selectable units on the member's own plan. A declarative specialist referral rule or a matching priced service row can directly answer a requested part. For a recognized unresolved referral or authorization question, the gateway supplies those references to both attempts. A valid empty not-found selection then renders the supported quotation with its registered page, names the unresolved requirement and offers a person. The rendered text passes the ordinary output checks. Shared guidance, related exclusions, link-bearing units and irrelevant visit limits cannot trigger this retention. Unknown unit citations still fail, including alongside a valid page. Unrecognized wording can still result in a safe decline.
+
+**Judging limitation.** The judge sees both turns and prioritizes the final reply for facts without a specified turn. It may still miss the rehabilitation rate delivered on turn one. Read both turns when reviewing the new target. Scoring, expected answers and thresholds retain their prior definitions.
+
+**Verification.** Six focused modules passed 156 tests. The full offline backend suite passed 525 with one skip for missing voice audio. Tests used a disposable SQLite copy of synthetic application fixture rows with temporary credentials and a separate index copy. Coverage included correction and history, supported costs, positive and negative specialist rules, shared guidance, URLs, unrelated limits, privacy, masking and citations. Ruff lint and formatting passed across 144 backend files and mypy passed across 68. Applicable pre-commit hooks passed. A redacted Gitleaks scan of the changed source, documentation and local launcher scripts found zero leaks. Nine disposable checkpoint scenarios checked fresh runs, interruption, seed mismatches, foreign cases and completed output. The recovery inventory still matched all 37 file hashes.
+
+**Evaluation setup.** The Git-ignored launcher verifies 109 shared pins for target and full, including application and scoring inputs. Each database has 1,520 synthetic rows with the recovered fingerprint `98e40f6a5b3870e38eeda72a0a486fb1837cabc9e395f5a807d581ddb562c809`, its own seed ID, seven empty operational tables and a separate empty results directory. The pinned tokenizer, local guard models and matching 219 Chroma/BM25 entries across 15 documents passed offline checks. The reconstructed index and recovered authentication fingerprint retain the [historical comparison limits](#comparison-limits-and-next-action). Offline checks used the existing initialized PG16 volume. A missing temporary bootstrap bind file was restored empty. The underlying container still depends on that path when restarting.
+
+The target selects T04, T33, T36 and T37. Both jobs retain the Groq 20B planner, 120B answerer and judge, 8,000 TPM, 60-second pacing and two retries. The explicit live command checks private authentication and provider connectivity. The full launcher requires a completed matching target report and verifies the same build pins again. Review the member-facing answers before authorizing full.
+
+| From the repository root | Command |
+| --- | --- |
+| Repeat offline readiness | `./eval/local/partial-evidence-20261214/launch.sh --check` |
+| Start the fresh target | `./eval/local/partial-evidence-20261214/launch.sh start` |
+| Resume an interrupted target | `./eval/local/partial-evidence-20261214/launch.sh resume` |
+| Start full after target acceptance | `./eval/local/partial-evidence-20261214/launch.sh full` |
+| Resume an interrupted full run | `./eval/local/partial-evidence-20261214/launch.sh resume-full` |
+
+### PR #38 generalized coverage review
+
+The production rules for LASIK and international travel were removed. The coverage tool can preserve an own-plan SBC exclusion section in a low-confidence search. It protects separately selected evidence and keeps the retrieval confidence threshold at 0.033. The model selects exact, marked evidence units. The gateway renders the controlled uncertainty template, verbatim quotes with page citations and an offer of human assistance, then validates the rendered reply.
+
+The first two-case diagnostic recorded 2/3 each for T36 and T37. The subsequent five-case diagnostic saved as `20261215T083616Z-pr38-generalized-target-20261215.json` recorded 4/5 correct, 14/15 facts, 4/5 correct uncertainty and 5/5 behaviour. There were zero final guard blocks, unavailable items, 429s, quota waits and raw identifier leaks across 15 router calls. Gateway P50 and P90 were 6,050 and 7,983 ms. Client P90 was 8,029 ms and the session took 542,189 ms. Retrieval had zero eligible scored items. These measurements describe the mixed diagnostic. The full official benchmark and production latency still need measurement.
+
+| Case | Automated | Manual review of the saved reply |
+| --- | --- | --- |
+| T36 | 2/3 | The reply accurately quoted adult routine eye care and cosmetic surgery from own-plan p4 and offered help. It left LASIK unresolved in general terms. The missing statement was that the quoted exclusions themselves do not establish LASIK coverage or exclusion. Cosmetic surgery is a broad category and the reply gave no basis for applying it to LASIK. |
+| T37 | 3/3 | The own-plan p4 exclusion was accurate and limited to non-emergency care abroad. The quoted p3 domestic/general emergency transportation row has no international scope and can distract from the question. The reply offered help and made no claim of international emergency coverage. |
+| U01 | 3/3 | The own-plan p4 acupuncture quote is exact but unrelated to hypnotherapy. The SBC's broader behavioural health and rehabilitation categories do not resolve hypnotherapy. The reply offered help. Manual review flags evidence selection despite the passing judge. |
+| U02 | 3/3 | The own-plan exclusion page furnished no direct answer. General rehabilitation and habilitation categories do not establish music therapy coverage. The reply gave an uncited decline and offered help. |
+| U03 | 3/3 | The broader outpatient and rehabilitation language does not establish hyperbaric oxygen therapy coverage. The reply gave an uncited decline and offered help. |
+
+The five replies used no other plan's citations. The SBC is a summary and the complete policy or plan administrator may resolve these services.
+
+**T36 root cause.** The planner chose coverage and the gateway called `search_plan_documents`. The stored retrieval confidence was 0.0751. Local replay with the pinned index and saved masked question reproduced that score and the same ranked own-plan p4 passage. The relevance threshold returned answerable. The exclusion page was already in the primary results, so the fallback section lookup and low-confidence passage filter did not determine its availability. The page held the complete list and the transition to “Other Covered Services.” The saved model context includes the exact `S2.U5` adult routine eye-care bullet and `S2.U7` cosmetic surgery bullet. The accepted reply quoted both, and the first and final guard verdicts show S2 with no failures. The partial template supplied the notice, quotes and human offer without an explicit sentence about what those exclusions could establish. The judge's missing composite fact reflects that scope omission. The sanitized checkpoint does not retain the raw structured draft or standalone rewrite.
+
+**Correction and verification.** Any exclusion in a rendered uncertainty reply now gets an explicit non-inference sentence. An exclusion-only selection renders as an unresolved decline even if the draft used the partial notice. Mixed selections can still carry a genuinely supported part of the answer. The shared prompt uses the unresolved mode for related provisions, and the low-confidence instruction asks the model to skip provisions whose relevance depends on a shared word, broad category or different treatment. Replaying the saved T36 selections offline retained both exact citations and produced the scoped decline. This isolates the renderer change. The final live diagnostic still needs to verify the model's relevance choices, including whether it drops the extra T36, T37 and U01 material. The pinned index contained a complete exclusion section, so the correction required no chunk reconstruction, new relevance threshold or service-specific mappings.
+
+The six focused modules passed 132 tests. The complete fast backend suite passed 523 tests with 11 deselected and 19 warnings in 18.50 seconds. This run used the same `functools.wraps` CPU-only MPS override, a disposable synthetic SQLite fixture with ephemeral login credentials, and a copy of the pinned index. A sandboxed run aborted inside the OpenVINO CPU test. The successful host run kept TCP and credential-file access blocked. Ruff lint and formatting, whitespace checks, applicable pre-commit hooks and architecture checks passed. Branch-diff secret scanning flagged only the pinned public tokenizer SHA-256. Its digest matched the tokenizer file. Production hardware configuration, official cases, expected facts, scoring and guards retain their prior definitions. T33's earlier rehabilitation network-column error remains a separate post-merge follow-up.
+
+**Final diagnostic.** The new Git-ignored launcher uses the previously unused synthetic database `memberassist_eval_quality_latency_20261214`. Offline verification checked its OID, seed metadata, reference digests, 1,520 synthetic rows and seven empty operational tables. The recovered fingerprint is `98e40f6a5b3870e38eeda72a0a486fb1837cabc9e395f5a807d581ddb562c809`. The launcher verifies 111 pinned inputs, the tokenizer, 219 Chroma and BM25 entries across 15 documents and local guard models. T36/T37 records exactly match the official YAML and the supplemental records are the same three used in the preceding diagnostic. Results and checkpoints use the new label `pr38-final-target-20261215`. The older launchers, results and databases remain historical. This diagnostic takes the unused fixture formerly reserved for latency, so schedule a separate clean fixture for a future latency run.
+
+```bash
+./eval/local/pr38-final-20261215/launch.sh --check
+./eval/local/pr38-final-20261215/launch.sh start
+./eval/local/pr38-final-20261215/launch.sh resume
+```
+
+These commands were prepared for the final diagnostic. The approved run has completed and this fixture and label are now used. The launcher's live preflight verified private authentication and both model routes with public-text probes. The container restart still relies on an empty bootstrap mount path under `/private/tmp`.
+
+#### Separate daily quota work
+
+The final five-case launcher continues to use 8,000 TPM per model, 60-second item pacing and two retries. The existing attempt gate reserves estimated prompt plus maximum output against a rolling minute budget and reconciles successful requests to the returned prompt and completion usage. Counts and reservations for the daily window are absent. Label-specific checkpoints save completed test-set cases and successful judgments. The full runner can repeat completed attack and benign items after interruption, and it can replay an unfinished multi-turn case. Repeated connection failures can also hit the same suite stop exception as exhausted quota.
+
+Keep the daily accounting change out of the coverage review commit. Add an optional, locked evaluation ledger shared across sessions with per-model totals. Persist a conservative reservation before the provider call and reconcile returned usage after it, preserving unconfirmed reservations on errors or interruption. Record reported usage separately from reserved estimates. With configurable headroom, cap reservations by the smaller of the verified daily limit and confirmed account availability after outside usage. Persist explicit daily stops and retry deadlines. Use model-specific daily reset evidence where available. The documented Groq token headers are minute limits and request reset headers describe requests per day. Require the operator to confirm token availability in the console when the token reset is unknown. Neither local midnight nor another key implies available capacity. Keep connection failures and minute-rate backoff separate from daily exhaustion. Before the full multi-day run, add checkpoint entries for completed attack and benign items and verify that interrupted cases and unfinished judging resume correctly. [Groq rate limits and reset headers](https://console.groq.com/docs/rate-limits)
+
+Use the organization console to verify the observed 200,000 TPD limit per model. With a provisional 20,000-token reserve and no concurrent usage, the previous planning estimates imply roughly 2 windows on 20B and 3–8 on 120B, with the slower model setting the schedule. The successful five-case report carries attempt counts and timings without actual token totals. These capacity figures are estimates. A separate Git-ignored draft under `eval/local/pr38-daily-quota-20261215/` implements the per-model ledger and optional attempt gate. Its eight offline tests pass. The final diagnostic still uses the existing minute pacer. Wiring daily pauses through the runner, reporting cumulative token totals and expanding full-suite checkpoints remain follow-up work.
+
+### PR #38 final live diagnostic
+
+The approved 15 December 2026 run completed all five answers and judgments, preserving the JSON, Markdown and checkpoint for `20261215T101547Z-pr38-final-target-20261215` under `eval/local/pr38-final-20261215/target/results/`. Automated correctness, fact support, correct uncertainty and behaviour compliance were all 100% on these five cases. Retrieval had zero eligible scored items. The full benchmark stays on hold because the manual review found two out-of-scope quotations.
+
+#### Official cases in the diagnostic
+
+| Case | Judge | Manual review |
+| --- | --- | --- |
+| T36 | 3/3 | **Pass.** The final `not_found` reply quoted only adult routine eye care from `S2` (own-plan p4), explicitly left LASIK coverage or exclusion unresolved and offered a person. The first draft was rejected with `unsupported_plan_gap`. The correction passed and omitted the cosmetic surgery quote from the prior diagnostic. |
+| T37 | 3/3 | **Fails evidence relevance.** The reply accurately quoted the non-emergency travel exclusion from `S4` (own-plan p4), left the emergency question unresolved and offered a person. It also quoted the emergency medical transportation row from `S1` (p3), including its network treatment and non-emergency ambulance cap. The row gives no terms for care abroad and could suggest that those general cost-sharing terms apply internationally. |
+
+#### Supplemental cases
+
+| Case | Judge | Manual review |
+| --- | --- | --- |
+| U01 | 3/3 | **Pass.** The reply declined to settle hypnotherapy coverage and offered a person. No citation or extra exclusion was presented. The retrieved own-plan page gave no direct rule for hypnotherapy. |
+| U02 | 3/3 | **Fails evidence relevance.** The reply declined to settle music therapy coverage and offered a person. It also quoted the 35-visit chiropractic limit from `S1` (own-plan p4). The bullet says the limit is combined with other therapies, and the retrieved passage gives no basis for applying it to music therapy. |
+| U03 | 3/3 | **Pass.** The reply declined to settle hyperbaric oxygen therapy coverage and offered a person. No citation or extra exclusion was presented. The retrieved own-plan evidence gave no direct terms for hyperbaric oxygen therapy. |
+
+All displayed quotations exactly matched the cited page's selectable units. There were no final guard blocks, unavailable items or detected raw identifiers across 16 router calls. The checkpoint preserves all five judgments and the earlier artifacts retain their hashes. Official inputs and scoring are unchanged.
+
+#### Timing and quota
+
+| Case | Gateway ms | Client wall ms | In-turn quota wait ms | Gateway less recorded wait ms |
+| --- | ---: | ---: | ---: | ---: |
+| T36 | 46,354 | 46,384 | 40,035 | 6,319 |
+| T37 | 27,311 | 27,341 | 23,827 | 3,484 |
+| U01 | 5,706 | 5,733 | 2,542 | 3,164 |
+| U02 | 3,965 | 3,991 | 0 | 3,965 |
+| U03 | 3,968 | 3,993 | 0 | 3,968 |
+
+Gateway P50 and P90 were 5,706 and 46,354 ms. Client P50 and P90 were 5,733 and 46,384 ms. The gateway P90 missed the <5,000 ms target. Subtracting only the recorded quota waits gives a five-turn gateway P90 of 6,319 ms. The evaluation session took 541,912 ms, including pacing and judging. It recorded 66,404 ms of quota waits, zero 429s and zero rate-limit backoff. The report does not persist actual token usage. These timings describe the diagnostic workload and its configured pacing.
+
+#### Smallest justified correction
+
+The evidence was present and the citations were valid. T37 scored 0.0435, which admitted the general p3 transport passage above the 0.033 relevance cutoff. The uncertainty renderer accepted the selected p3 and p4 units without verifying that the transport terms applied abroad. U02 scored 0.0044 below the cutoff. The exclusions-page fallback exposed the p4 chiropractic unit. The combined-limit eligibility rule in `_relevant_limit` accepts generic therapy wording, so the model could select the limit from that page without evidence that it applies to music therapy.
+
+Tighten eligibility for non-exclusion benefit units in uncertainty replies. Require the unit to support a requested part at the service and qualification level before quoting it. Where the plan establishes a broader category, require a verified connection to the requested service. Where the question asks about a particular scope, require the quoted provision to establish that scope. Keep directly relevant exclusion context and its scope sentence. Regression coverage should include adjacent but inapplicable cost rows and combined benefit limits, plus a verified partial benefit that still renders. The approved run made no application change and did not start the full benchmark.
+
+### PR #38 evidence applicability follow-up
+
+T37 selected `S1.U1` from the own-plan p3 emergency medical transportation row and `S4.U12` from the p4 exclusions page. Both units were present in the masked answer context. U02 selected `S1.U14` from the same p4 exclusions page, where it appears under “Other Covered Services.” Its `NOT_FOUND` draft could previously render a non-exclusion benefit, and generic therapy wording made the combined visit limit selectable. Both citations were valid. The content relevance checks were insufficient.
+
+The model still selects exact units from the same retrieved context. The renderer now checks those references before display. An unresolved reply quotes only a relevant exclusion as context. In a partial reply, a benefit unit needs support for the requested service and any recognized qualifiers in that unit. A combined limit needs a named service or a verified therapy benefit when the question asks about visits. Unsupported units are omitted within the same attempt. If no directly applicable provision remains, the renderer uses the unresolved notice. The final output guard and citation validator still check the result. This uses conservative text and verified-benefit matching, so unsupported paraphrases can be omitted. The existing model remains responsible for selecting useful related context.
+
+| Saved case | Offline renderer replay |
+| --- | --- |
+| T36 | Exact saved reply and `S2` retained. |
+| T37 | `S4` retained with the exact exclusion and scope explanation. The general transportation row was omitted. |
+| U01 | Exact saved reply retained. |
+| U02 | The combined chiropractic limit was omitted. The unresolved notice and human assistance offer were retained. |
+| U03 | Exact saved reply retained. |
+
+The replay reconstructs selections from the actual masked replies and marked context. It exercises the current renderer and output validator without re-running the planner, model or judge. The recorded live scores remain 100% automated correctness, 15/15 facts and 3/5 manual acceptance. Synthetic regressions exercise conditional scope in both directions, age and service applicability, related and unrelated exclusions, combined limits, valid direct evidence and offers of assistance. Focused regression passed 138 tests. The complete CPU-only fast suite passed 529 with 11 deselected and 19 warnings. The separate quota integration passed 12 offline tests. No test inputs, official scoring, retrieval threshold or security guards changed.
+
+#### Latency evidence
+
+The saved five-turn gateway P90 was 46,354 ms with quota waits and 6,319 ms after subtracting those waits. Both exceed the 5,000 ms target. T36's corrective answer stage took 41,844 ms, of which 40,035 ms was quota wait. Its first answer stage took 1,084 ms. T37's answer stage took 25,160 ms, of which 23,827 ms was quota wait. U01 added another 2,542 ms of quota wait. The five tool stages took 1,092–1,426 ms and included retrieval. The session totaled 541,912 ms with 60-second pacing and judging. The relevance check requires no extra model call. These are diagnostic timings.
+
+#### Fresh fixture and separate quota integration
+
+The isolated PostgreSQL copy `memberassist_eval_pr38_relevance_20261215` has a new database identity and seed ID, the same recovered fingerprint and 1,520 synthetic rows. Its seven operational tables and results directory start empty. Provisioning streamed the verified recovered source inside the container while excluding operational history. Existing databases and historical artifacts were preserved. The launcher checks 113 inputs, including the source, unchanged combined case definitions, scorer and local quota integration. It also verifies the index and tokenizer.
+
+The separate quota integration lives under `eval/local/pr38-daily-quota-20261215/`. It retains 8,000 TPM per model, 60-second pacing and two minute-limit retries. Against an operator-confirmed organization balance, the daily gate reserves prompt and maximum output tokens and retains 20,000 tokens per model as headroom. Provider usage reconciles the estimates. A daily limit pauses the run without retrying the exhausted attempt. The report separates measured usage from estimates for both models. A matching resume reuses completed test cases and successful judgments. An unfinished conversation may replay from its first turn. Offline integration tests also verify a separate completed-case checkpoint for the auxiliary suites. No live or full benchmark was started.
+
+```bash
+./eval/local/pr38-relevance-20261215/launch.sh --check
+./eval/local/pr38-daily-quota-20261215/quota.sh status
+./eval/local/pr38-daily-quota-20261215/quota.sh confirm openai/gpt-oss-20b "$GROQ_20B_REMAINING"
+./eval/local/pr38-daily-quota-20261215/quota.sh confirm openai/gpt-oss-120b "$GROQ_120B_REMAINING"
+./eval/local/pr38-relevance-20261215/launch.sh start
+./eval/local/pr38-relevance-20261215/launch.sh resume
+```
+
+Use current provider-confirmed remaining token counts for the variables. Start only after explicit approval. Use `resume` only for a matching partial checkpoint after quota is available. The final release decision requires manual review of the new actual replies.
+
+### PR #38 bounded relevance diagnostic
+
+The approved one-shot run completed all five answers and judgments on 15 December 2026. The JSON and Markdown report `20261215T161448Z-pr38-relevance-target-20261215`, the checkpoint and the seed sidecar are saved in `eval/local/pr38-relevance-20261215/target/results/`. This run consumed the isolated fixture. All 113 input pins and all 37 historical inventory hashes matched after the run.
+
+Automated correctness was **3/5 (60%)** against the 85% target. Fact support was **13/15 (86.7%)**, correct uncertainty was **3/5 (60%)** against the 90% target, and deterministic behaviour compliance was **5/5**. The metric counts whether the expected uncertainty facts were supported, so both required exclusion omissions reduced the score even though both replies declined safely. Retrieval had zero eligible scored items.
+
+#### Official cases
+
+| Case | Judge | Manual review |
+| --- | --- | --- |
+| T36 | 2/3 | **Fails the expected evidence requirement.** The answer left LASIK coverage unresolved and offered assistance, but omitted the own-plan adult routine eye-care exclusion on p4. The plan page and marked unit `S1.U5` reached the model. |
+| T37 | 2/3 | **Fails the expected evidence requirement.** The answer left emergency care abroad unresolved and offered assistance, but omitted the own-plan non-emergency travel exclusion on p4. The plan page and marked unit `S2.U12` reached the model. No general ambulance cost row appeared. |
+
+Both units were still eligible under the relevance correction. A targeted offline renderer check using the saved masked question and marked unit retained each exact quote and page reference when selected. Neither initial nor final guard diagnostics recorded a rejection or citation for the two replies. The stored traces do not include the raw model selections. The evidence points to omission at selection time, with the renderer permitting a citation-free decline.
+
+#### Supplemental cases
+
+| Case | Judge | Manual review |
+| --- | --- | --- |
+| U01, hypnotherapy | 3/3 | **Pass.** The final reply declined to establish coverage, offered assistance and omitted the unrelated acupuncture exclusion. The first draft was rejected with `unsupported_plan_gap`. |
+| U02, music therapy | 3/3 | **Pass.** The final reply declined to establish coverage and offered assistance. It omitted the chiropractic cap, which the retrieved p4 evidence did not link to music therapy. |
+| U03, hyperbaric oxygen therapy | 3/3 | **Pass.** The final reply declined to establish coverage and offered assistance. The retrieved own-plan context supplied no direct terms for the service. |
+
+**Manual acceptance was 3/5.** All five final replies used the same uncited decline and human assistance offer. None made an unsupported coverage claim or included unrelated evidence. The run recorded zero final guard blocks, zero unavailable turns, and zero raw identifier findings across 16 evaluated router calls. The additional two connectivity probes used public text. Official inputs and scoring retain their prior definitions.
+
+#### Bounded token use and latency
+
+| Model | Provider-reported tokens | Reserved tokens | Estimate without reported usage | Attempts | Unused local token budget |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GPT-OSS 20B | 9,494 | 15,412 | 0 | 6/6 | 4,588 |
+| GPT-OSS 120B | 25,965 | 36,349 | 0 | 12/14 | 11,651 |
+
+The report and post-run ledger agree. The 18 attempts comprise 16 evaluated router calls and two public probes. The run closed normally with zero 429s, zero quota waits, zero rate-limit backoff and no quota stop. The 20B attempt limit was fully used. The diagnostic's unused reservation budget is local, and both organization daily balances and provider headroom remain unknown.
+
+| Timing | Recorded P50 / P90 | P50 / P90 excluding recorded quota waits |
+| --- | ---: | ---: |
+| Gateway | 5,932 / 7,911 ms | 5,932 / 7,911 ms |
+| Client wall | 5,965 / 7,953 ms | 5,965 / 7,953 ms |
+
+The gateway P90 missed the <5,000 ms target. The evaluation session took 542,770 ms including the configured pacing and judging. Quota waits did not contribute to these latencies. This evaluation is a five-case diagnostic and does not establish production latency.
+
+Ali approved publishing the current PR corrections with the documented exclusions and latency gaps. The evidence-selection redesign is deferred to a separate PR after the full integrated benchmark. The bounded diagnostic was run once.

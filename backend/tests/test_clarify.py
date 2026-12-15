@@ -48,7 +48,8 @@ def test_answer_prompt_asks_one_question_before_the_not_found_rule() -> None:
         clarify = prompt.index("Ask ONE short clarifying question")
         not_found = prompt.index("I couldn't find this in your plan documents.")
         assert clarify < not_found
-        assert "do not use the not-found sentence" in prompt
+        assert clarify < prompt.index("For unresolved coverage, reply with UNCERTAIN")
+        assert "do not use the uncertainty format or the not-found sentence" in prompt
         assert "copy placeholders exactly" in prompt
         assert "When one reading is clearly the" in prompt  # no asking for its own sake
 
