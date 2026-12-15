@@ -447,62 +447,37 @@ def test_home_health_cap_does_not_hide_wrapped_combined_therapy_limit(monkeypatc
     assert combined in result.results
 
 
-@pytest.mark.parametrize("score", [None, 0.98])
-def test_related_vision_exclusion_survives_relevance_without_settling_coverage(monkeypatch, score):
-    from app.rag.answer import RELATED_EXCLUSION, search
+@pytest.mark.parametrize("score", [0.0, 0.98])
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Does my plan cover nutritional counselling?",
+        "Does my plan cover reconstructive surgery?",
+        "Does my plan cover home nursing?",
+    ],
+)
+def test_answerability_follows_retrieval_confidence(monkeypatch, score, question):
+    from app.rag.answer import search
+    from app.rag.confidence import confidence_verdict
 
-    text = "Services Your Plan Generally Does NOT Cover\n• Routine eye care (Adult)"
-    own = make_result(make_chunk("own-exclusion", plan_id=HERO_PLAN, text=text), rerank=score)
-    other = make_result(make_chunk("other-exclusion", plan_id=OTHER_PLAN, text=text), rerank=None)
-    monkeypatch.setattr("app.rag.retrieve.retrieve", lambda *a, **k: [own] if score else [])
-    monkeypatch.setattr("app.rag.retrieve.plan_passages", lambda plan: [other, own])
-
-    result = search("Does my plan pay for refractive eye surgery?", plan_id=HERO_PLAN)
-
-    assert result.usable and not result.answerable
-    assert result.evidence_chunks == {RELATED_EXCLUSION: "own-exclusion"}
-    assert result.results == [own]
-
-
-def test_direct_vision_terms_remain_distinct_from_related_exclusions(monkeypatch):
-    from app.rag.answer import RELATED_EXCLUSION, search
-
-    text = "Services Your Plan Generally Does NOT Cover\n• Routine eye care (Adult)"
-    related = make_result(make_chunk("related", plan_id=HERO_PLAN, text=text), rerank=0.98)
-    direct = make_result(
-        make_chunk("direct", plan_id=HERO_PLAN, text="Laser eye surgery is covered."), rerank=None
-    )
-    monkeypatch.setattr("app.rag.retrieve.retrieve", lambda *a, **k: [related])
-    monkeypatch.setattr("app.rag.retrieve.plan_passages", lambda plan: [related, direct])
-
-    result = search("Does my plan pay for refractive eye surgery?", plan_id=HERO_PLAN)
-
-    assert result.answerable and direct in result.results
-    assert result.evidence_chunks[RELATED_EXCLUSION] == "related"
-
-
-@pytest.mark.parametrize("explicit_scope", [False, True])
-def test_emergency_abroad_requires_own_plan_terms_for_the_same_scope(monkeypatch, explicit_scope):
-    from app.rag.answer import RELATED_EXCLUSION, search
-
-    emergency = "Non-emergency care abroad is excluded; emergency room services are covered."
-    exclusion = "• Non-emergency care when traveling outside\nthe U.S."
-    same_scope = "Emergency care outside the U.S. is covered."
     own = make_result(
-        make_chunk("own", plan_id=HERO_PLAN, text=emergency + "\n" + exclusion), rerank=0.99
+        make_chunk(
+            "own",
+            plan_id=HERO_PLAN,
+            text="Services Your Plan Generally Does NOT Cover",
+        ),
+        rerank=score,
     )
-    direct = make_result(
-        make_chunk("direct", plan_id=HERO_PLAN if explicit_scope else OTHER_PLAN, text=same_scope),
-        rerank=None,
-    )
-    monkeypatch.setattr("app.rag.retrieve.retrieve", lambda *a, **k: [own])
-    monkeypatch.setattr("app.rag.retrieve.plan_passages", lambda plan: [own, direct])
+    primary = [own]
+    monkeypatch.setattr("app.rag.retrieve.retrieve", lambda *a, **k: primary)
+    monkeypatch.setattr("app.rag.retrieve.plan_passages", lambda plan: [])
 
-    result = search("Will my plan cover emergency treatment abroad?", plan_id=HERO_PLAN)
+    expected = confidence_verdict(primary)
+    result = search(question, plan_id=HERO_PLAN)
 
-    assert result.usable and result.answerable is explicit_scope
-    assert result.evidence_chunks[RELATED_EXCLUSION] == "own"
-    assert (direct in result.results) is explicit_scope
+    assert result.answerable == expected.answerable
+    assert result.top_score == expected.top_score
+    assert result.results == primary
 
 
 @pytest.mark.parametrize(

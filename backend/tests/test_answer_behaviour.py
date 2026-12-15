@@ -178,9 +178,10 @@ def _use_document(
     text: str,
     *,
     shared: bool = False,
-    related: bool = False,
+    low_confidence: bool = False,
     direct_topic: str = "",
     missing_topic: str = "",
+    matched_benefits: tuple[str, ...] = (),
 ) -> None:
     from app.rag import answer
     from app.rag.retrieve import Retrieved, bm25_search
@@ -191,14 +192,11 @@ def _use_document(
         chunk = replace(base, plan_id="ALL" if shared else plan_id, text=text)
         return answer.SearchOutcome(
             [Retrieved(chunk, None, None, score, 1, 0.0, 0.9)],
-            not related,
+            not low_confidence,
             0.9,
             question,
-            evidence_chunks={
-                topic: chunk.chunk_id
-                for topic in (direct_topic, answer.RELATED_EXCLUSION if related else "")
-                if topic
-            },
+            matched_benefits=matched_benefits,
+            evidence_chunks={topic: chunk.chunk_id for topic in (direct_topic,) if topic},
             requested_evidence=(missing_topic,) if missing_topic else (),
         )
 
@@ -210,7 +208,7 @@ def test_a_partly_settled_answer_offers_a_person(api, monkeypatch) -> None:
     text = "In-network imaging is covered at 40% coinsurance after the deductible."
     _use_document(monkeypatch, text)
     model.answer_text = "UNCERTAIN PARTIAL\n[S1.U1]"
-    done = _chat(client, "Does an outpatient CT scan need prior authorization?")
+    done = _chat(client, "What does in-network imaging cost and do I need prior authorization?")
     assert done["path"] == "answered"
     assert done["offer_human"] is True
     assert secure_gateway.OFFER_PERSON_LINE in done["reply"]
@@ -325,7 +323,7 @@ def test_related_exclusion_reaches_answerer_without_resolving_coverage(
 ):
     client, model = api
     text = "Services Your Plan Generally Does NOT Cover (See other\nexcluded services.)\n• Routine eye care (Adult)"
-    _use_document(monkeypatch, text, related=True)
+    _use_document(monkeypatch, text, low_confidence=True, direct_topic="test evidence")
     model.answer_text = (
         "Refractive eye surgery is excluded [S1]."
         if invent_coverage
@@ -340,16 +338,121 @@ def test_related_exclusion_reaches_answerer_without_resolving_coverage(
     assert ("Routine eye care (Adult)" in done["reply"]) is not invent_coverage
     if not invent_coverage:
         assert "Listed under services the plan generally does not cover" in done["reply"]
-        assert "This exclusion alone does not tell us whether" in done["reply"]
         assert '"• Routine eye care (Adult)" [S1]' in done["reply"]
+
+
+@pytest.mark.parametrize("notice", ["UNCERTAIN PARTIAL", "UNCERTAIN NOT_FOUND"])
+def test_related_exclusion_quotes_its_full_scope_and_leaves_coverage_unresolved(
+    api, monkeypatch, notice
+):
+    client, model = api
+    _use_document(
+        monkeypatch,
+        "Services Your Plan Generally Does NOT Cover (See your policy\n"
+        "for exceptions.)\n"
+        "• Hearing tests for employment screening\n"
+        "unless required by state law\n"
+        "• Cosmetic dental whitening\n"
+        "Other Covered Services\n"
+        "• Diagnostic hearing exams",
+        low_confidence=True,
+        direct_topic="general plan exclusions",
+    )
+    model.answer_text = f"{notice}\n[S1.U1]"
+
+    done = _chat(client, "Will the plan pay to test my hearing after an accident?")
+
+    assert done["path"] == "not_found" and done["offer_human"]
+    assert (
+        '"• Hearing tests for employment screening unless required by state law" [S1]'
+        in (done["reply"])
+    )
+    assert "whether the care you asked about is covered or excluded" in done["reply"]
+    assert "dental whitening" not in done["reply"]
+    assert "Diagnostic hearing exams" not in done["reply"]
+    assert done["trace"]["output_guard"]["cited"] == ["S1"]
+
+
+@pytest.mark.parametrize(
+    ("question", "keep_cost"),
+    [
+        ("What do I pay for device fitting for children?", False),
+        ("What do I pay for device replacement for adults?", False),
+        ("What do I pay for device fitting for adults?", True),
+    ],
+)
+def test_partial_cost_sharing_requires_the_service_and_requested_qualifier(
+    api, monkeypatch, question, keep_cost
+):
+    client, model = api
+    cost = "For device fitting you pay: In-Network Provider — $40 for adults."
+    _use_document(
+        monkeypatch,
+        cost + "\nServices your plan generally does not cover:\n"
+        "• Routine device upkeep\n• Cosmetic dental whitening",
+    )
+    model.answer_text = "UNCERTAIN PARTIAL\n[S1.U1]\n[S1.U2]\n[S1.U3]"
+
+    done = _chat(client, question)
+
+    assert done["path"] == ("answered" if keep_cost else "not_found")
+    assert (f'"{cost}" [S1]' in done["reply"]) == keep_cost
+    assert '"• Routine device upkeep" [S1]' in done["reply"]
+    assert "dental whitening" not in done["reply"]
+    assert "covered or excluded" in done["reply"] and done["offer_human"]
+    assert model.answer_calls == 1
+
+
+def test_shared_therapy_word_does_not_link_service_to_combined_limit(api, monkeypatch):
+    client, model = api
+    _use_document(monkeypatch, "• Manual therapy 30 visits/year combined with all other therapies")
+    model.answer_text = "UNCERTAIN PARTIAL\n[S1.U1]"
+
+    done = _chat(client, "How many aquatic therapy visits are covered?")
+
+    assert done["path"] == "not_found" and done["offer_human"]
+    assert "30 visits" not in done["reply"]
+    assert done["trace"]["output_guard"]["cited"] == []
+    assert model.answer_calls == 1
+
+
+def test_opposite_location_qualifiers_do_not_match_the_same_region(api, monkeypatch):
+    client, model = api
+    _use_document(monkeypatch, "For diagnostic tests you pay: $30 within the county.")
+    model.answer_text = "UNCERTAIN PARTIAL\n[S1.U1]"
+
+    done = _chat(client, "What do I pay for diagnostic tests outside the county?")
+
+    assert done["path"] == "not_found" and done["offer_human"]
+    assert "$30" not in done["reply"]
+
+
+def test_unresolved_mode_keeps_contextual_exclusion_and_drops_payment_row(api, monkeypatch):
+    client, model = api
+    _use_document(
+        monkeypatch,
+        "For diagnostic hearing tests you pay: $40.\n"
+        "Services your plan generally does not cover:\n• Occupational hearing screenings",
+    )
+    model.answer_text = "UNCERTAIN NOT_FOUND\n[S1.U1]\n[S1.U2]"
+
+    done = _chat(client, "Does my plan pay for diagnostic hearing tests during a work placement?")
+
+    assert done["path"] == "not_found" and done["offer_human"]
+    assert '"• Occupational hearing screenings" [S1]' in done["reply"]
+    assert "$40" not in done["reply"]
+    assert "covered or excluded" in done["reply"]
 
 
 def test_unresolved_emergency_abroad_rejects_inference_and_offers_help(api, monkeypatch):
     from app.gateway import llm_router
 
     client, model = api
-    text = "• Routine eye care (Adult)\n• Non-emergency care when traveling outside\nthe U.S."
-    _use_document(monkeypatch, text, related=True)
+    text = (
+        "Services your plan generally does not cover:\n"
+        "• Routine eye care (Adult)\n• Non-emergency care when traveling outside\nthe U.S."
+    )
+    _use_document(monkeypatch, text, low_confidence=True, direct_topic="test evidence")
     model.answer_text = "The non-emergency exclusion means emergency care abroad is covered [S1]."
 
     def complete(messages, **kwargs):
@@ -357,7 +460,7 @@ def test_unresolved_emergency_abroad_rejects_inference_and_offers_help(api, monk
             assert secure_gateway.COVERAGE_UNCERTAINTY in messages[0].content
             assert secure_gateway.COVERAGE_UNCERTAINTY in messages[-1].content
             assert messages[-2].content == "(withheld)"
-            reply = "UNCERTAIN NOT_FOUND\n[S1.U1]"
+            reply = "UNCERTAIN NOT_FOUND\n[S1.U2]"
             return llm_router.Completion(reply, "stub", "stub", 1)
         return model(messages, **kwargs)
 
@@ -367,7 +470,6 @@ def test_unresolved_emergency_abroad_rejects_inference_and_offers_help(api, monk
     assert done["trace"]["output_guard_first_attempt"] == ["unsupported_plan_gap"]
     assert done["path"] == "not_found" and done["offer_human"] is True
     assert "outside the U.S." in done["reply"]
-    assert "This exclusion alone does not tell us whether" in done["reply"]
     assert secure_gateway.OFFER_PERSON_LINE in done["reply"]
     assert "Routine eye care" not in done["reply"]
     assert done["trace"]["output_guard_attempts"] == {
@@ -381,6 +483,7 @@ def test_wrapped_combined_therapy_benefit_renders_as_one_quote(api, monkeypatch)
     _use_document(
         monkeypatch,
         "• Chiropractic care 24 visits/year combined\nwith all other therapies\n• Hearing aids",
+        matched_benefits=("Outpatient Rehabilitation Services",),
     )
     model.answer_text = "UNCERTAIN PARTIAL\n[S1.U1]"
     done = _chat(client, "What is the annual visit limit for physical therapy?")

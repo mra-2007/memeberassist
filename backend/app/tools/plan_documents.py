@@ -75,11 +75,7 @@ def search_plan_documents(ctx: ToolContext, args: SearchArgs) -> ToolResult:
                 ),
                 "section": chunk.section,
                 "page": chunk.page,
-                "text": answer.NON_EMERGENCY_TRAVEL.sub(
-                    lambda match: " ".join(match[0].split()), chunk.text
-                )
-                if evidence_labels.get(answer.RELATED_EXCLUSION) == label
-                else chunk.text,
+                "text": chunk.text,
             }
         )
 

@@ -51,43 +51,6 @@ APPEAL_GUIDANCE = re.compile(
 _APPEAL_DEADLINE = re.compile(
     r"\binternal appeal\b[^\n]{0,130}\b\d+\s*(?:days|months)\b", re.IGNORECASE
 )
-_VISION_SURGERY = re.compile(
-    r"\b(?:lasik|(?:refractive(?: eye)?|laser vision|laser eye) (?:surgery|correction))\b",
-    re.IGNORECASE,
-)
-_VISION_EXCLUSION = re.compile(
-    r"services your plan generally does not cover[\s\S]*?routine\s+eye\s+care", re.IGNORECASE
-)
-_VISION_COVERAGE = "refractive surgery coverage"
-RELATED_EXCLUSION = "related plan exclusion"
-_TRAVEL_SCOPE = re.compile(
-    r"\b(?:abroad|international(?:ly)?|outside (?:the )?(?:U\.?S\.?|United States)|overseas)\b",
-    re.IGNORECASE,
-)
-_EMERGENCY = re.compile(r"(?<!non[-\u2010\u2011 ])\bemergency\b", re.IGNORECASE)
-_TRAVEL_DECISION = re.compile(
-    r"\b(?:(?:is|are)\s+(?:not\s+covered|covered|excluded)|(?:we|the plan)\s+(?:will\s+)?(?:not\s+)?pay)\b",
-    re.IGNORECASE,
-)
-_TRAVEL_CLAUSE = re.compile(r";|[.!?]\s+(?=[A-Z•])|,\s+(?:and|but)\s+")
-_NON_EMERGENCY = re.compile(r"\bnon[-\u2010\u2011 ]emergency\b", re.IGNORECASE)
-NON_EMERGENCY_TRAVEL = re.compile(
-    r"\bnon[-\u2010\u2011 ]emergency\s+care\s+(?:when\s+)?travel(?:l?ing)\s+outside\s+the\s+U\.S\.",
-    re.IGNORECASE,
-)
-_EMERGENCY_ABROAD = "emergency coverage abroad"
-
-
-def related_exclusion_line(question: str, text: str) -> bool:
-    """Identify quote units carrying the scoped exclusion, without deciding coverage."""
-    if _EMERGENCY.search(question) and _TRAVEL_SCOPE.search(question):
-        return bool(NON_EMERGENCY_TRAVEL.search(text))
-    return bool(
-        _VISION_SURGERY.search(question)
-        and re.search(r"\broutine (?:adult )?eye care\b", text, re.IGNORECASE)
-    )
-
-
 _SHARED_EVIDENCE_QUERIES = {
     "EOB purpose": "Explanation of Benefits EOB bill",
     "internal appeal deadline": "internal appeal deadline days denial notice",
@@ -223,19 +186,6 @@ def _evidence_match(hit: Retrieved, topic: str, pattern: re.Pattern[str], plan_i
         return chunk.plan_id in {plan_id, "ALL"} and bool(pattern.search(chunk.text))
     if chunk.plan_id != plan_id:
         return False
-    if topic == _VISION_COVERAGE:
-        return any(
-            pattern.search(clause) and _TRAVEL_DECISION.search(clause)
-            for line in chunk.text.splitlines()
-            for clause in _TRAVEL_CLAUSE.split(line)
-        )
-    if topic == _EMERGENCY_ABROAD:
-        return any(
-            pattern.search(clause) and _EMERGENCY.search(clause) and _TRAVEL_DECISION.search(clause)
-            for line in chunk.text.splitlines()
-            for clause in _TRAVEL_CLAUSE.split(line)
-            if not _NON_EMERGENCY.search(clause)
-        )
     if topic == "therapy visit limits":
         return bool(_COMBINED_THERAPY.search(chunk.text)) or any(
             _THERAPY.search(line) and pattern.search(line) for line in chunk.text.splitlines()
@@ -306,6 +256,60 @@ def _select_evidence(
     return selected, evidence
 
 
+def _select_related_exclusions(
+    results: list[Retrieved],
+    evidence: dict[str, str],
+    *,
+    plan_id: str,
+    top_k: int,
+) -> tuple[list[Retrieved], dict[str, str]]:
+    """Expose general plan exclusions for inspection, not coverage conclusions."""
+    from app.rag.retrieve import plan_passages
+
+    heading = "services your plan generally does not cover"
+    topic = "general plan exclusions"
+
+    def eligible(hit: Retrieved) -> bool:
+        chunk = hit.chunk
+        return (
+            chunk.plan_id == plan_id
+            and chunk.doc_type == "sbc"
+            and any(line.strip().casefold().startswith(heading) for line in chunk.text.splitlines())
+        )
+
+    selected = list(results)
+    evidence = dict(evidence)
+
+    match = next((hit for hit in selected if eligible(hit)), None)
+    if match is None:
+        match = next(
+            (hit for hit in plan_passages(plan_id) if eligible(hit)),
+            None,
+        )
+
+    if match is None:
+        return selected, evidence
+
+    if not any(hit.chunk.chunk_id == match.chunk.chunk_id for hit in selected):
+        if len(selected) >= top_k:
+            protected = set(evidence.values())
+            replace_at = next(
+                (
+                    i
+                    for i in range(len(selected) - 1, -1, -1)
+                    if selected[i].chunk.chunk_id not in protected
+                ),
+                None,
+            )
+            if replace_at is None:
+                return selected, evidence
+            selected.pop(replace_at)
+        selected.append(match)
+
+    evidence[topic] = match.chunk.chunk_id
+    return selected, evidence
+
+
 def search(
     question: str,
     *,
@@ -328,25 +332,20 @@ def search(
 
     verdict = confidence_verdict(results)
     topics = _evidence_patterns(expanded, benefits)
-    emergency_abroad = bool(_EMERGENCY.search(expanded) and _TRAVEL_SCOPE.search(expanded))
-    scoped_topic = None
-    if emergency_abroad:
-        scoped_topic = _EMERGENCY_ABROAD
-        topics.extend(
-            [(_EMERGENCY_ABROAD, _TRAVEL_SCOPE), (RELATED_EXCLUSION, NON_EMERGENCY_TRAVEL)]
-        )
-    elif _VISION_SURGERY.search(expanded):
-        scoped_topic = _VISION_COVERAGE
-        topics.extend([(_VISION_COVERAGE, _VISION_SURGERY), (RELATED_EXCLUSION, _VISION_EXCLUSION)])
     evidence: dict[str, str] = {}
     if plan_id and plan_id != "ALL" and topics and top_k > 0:
         results, evidence = _select_evidence(
             results, topics, plan_id=plan_id, top_k=top_k, bm25_index=bm25_index
         )
 
+    if not verdict.answerable and plan_id and plan_id != "ALL" and top_k > 0:
+        results, evidence = _select_related_exclusions(
+            results, evidence, plan_id=plan_id, top_k=top_k
+        )
+
     return SearchOutcome(
         results=results,
-        answerable=scoped_topic in evidence if scoped_topic else verdict.answerable,
+        answerable=verdict.answerable,
         top_score=verdict.top_score,
         expanded_query=expanded,
         matched_benefits=benefits,

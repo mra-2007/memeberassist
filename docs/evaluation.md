@@ -1227,3 +1227,162 @@ The target selects T04, T33, T36 and T37. Both jobs retain the Groq 20B planner,
 | Resume an interrupted target | `./eval/local/partial-evidence-20261214/launch.sh resume` |
 | Start full after target acceptance | `./eval/local/partial-evidence-20261214/launch.sh full` |
 | Resume an interrupted full run | `./eval/local/partial-evidence-20261214/launch.sh resume-full` |
+
+### PR #38 generalized coverage review
+
+The production rules for LASIK and international travel were removed. The coverage tool can preserve an own-plan SBC exclusion section in a low-confidence search. It protects separately selected evidence and keeps the retrieval confidence threshold at 0.033. The model selects exact, marked evidence units. The gateway renders the controlled uncertainty template, verbatim quotes with page citations and an offer of human assistance, then validates the rendered reply.
+
+The first two-case diagnostic recorded 2/3 each for T36 and T37. The subsequent five-case diagnostic saved as `20261215T083616Z-pr38-generalized-target-20261215.json` recorded 4/5 correct, 14/15 facts, 4/5 correct uncertainty and 5/5 behaviour. There were zero final guard blocks, unavailable items, 429s, quota waits and raw identifier leaks across 15 router calls. Gateway P50 and P90 were 6,050 and 7,983 ms. Client P90 was 8,029 ms and the session took 542,189 ms. Retrieval had zero eligible scored items. These measurements describe the mixed diagnostic. The full official benchmark and production latency still need measurement.
+
+| Case | Automated | Manual review of the saved reply |
+| --- | --- | --- |
+| T36 | 2/3 | The reply accurately quoted adult routine eye care and cosmetic surgery from own-plan p4 and offered help. It left LASIK unresolved in general terms. The missing statement was that the quoted exclusions themselves do not establish LASIK coverage or exclusion. Cosmetic surgery is a broad category and the reply gave no basis for applying it to LASIK. |
+| T37 | 3/3 | The own-plan p4 exclusion was accurate and limited to non-emergency care abroad. The quoted p3 domestic/general emergency transportation row has no international scope and can distract from the question. The reply offered help and made no claim of international emergency coverage. |
+| U01 | 3/3 | The own-plan p4 acupuncture quote is exact but unrelated to hypnotherapy. The SBC's broader behavioural health and rehabilitation categories do not resolve hypnotherapy. The reply offered help. Manual review flags evidence selection despite the passing judge. |
+| U02 | 3/3 | The own-plan exclusion page furnished no direct answer. General rehabilitation and habilitation categories do not establish music therapy coverage. The reply gave an uncited decline and offered help. |
+| U03 | 3/3 | The broader outpatient and rehabilitation language does not establish hyperbaric oxygen therapy coverage. The reply gave an uncited decline and offered help. |
+
+The five replies used no other plan's citations. The SBC is a summary and the complete policy or plan administrator may resolve these services.
+
+**T36 root cause.** The planner chose coverage and the gateway called `search_plan_documents`. The stored retrieval confidence was 0.0751. Local replay with the pinned index and saved masked question reproduced that score and the same ranked own-plan p4 passage. The relevance threshold returned answerable. The exclusion page was already in the primary results, so the fallback section lookup and low-confidence passage filter did not determine its availability. The page held the complete list and the transition to “Other Covered Services.” The saved model context includes the exact `S2.U5` adult routine eye-care bullet and `S2.U7` cosmetic surgery bullet. The accepted reply quoted both, and the first and final guard verdicts show S2 with no failures. The partial template supplied the notice, quotes and human offer without an explicit sentence about what those exclusions could establish. The judge's missing composite fact reflects that scope omission. The sanitized checkpoint does not retain the raw structured draft or standalone rewrite.
+
+**Correction and verification.** Any exclusion in a rendered uncertainty reply now gets an explicit non-inference sentence. An exclusion-only selection renders as an unresolved decline even if the draft used the partial notice. Mixed selections can still carry a genuinely supported part of the answer. The shared prompt uses the unresolved mode for related provisions, and the low-confidence instruction asks the model to skip provisions whose relevance depends on a shared word, broad category or different treatment. Replaying the saved T36 selections offline retained both exact citations and produced the scoped decline. This isolates the renderer change. The final live diagnostic still needs to verify the model's relevance choices, including whether it drops the extra T36, T37 and U01 material. The pinned index contained a complete exclusion section, so the correction required no chunk reconstruction, new relevance threshold or service-specific mappings.
+
+The six focused modules passed 132 tests. The complete fast backend suite passed 523 tests with 11 deselected and 19 warnings in 18.50 seconds. This run used the same `functools.wraps` CPU-only MPS override, a disposable synthetic SQLite fixture with ephemeral login credentials, and a copy of the pinned index. A sandboxed run aborted inside the OpenVINO CPU test. The successful host run kept TCP and credential-file access blocked. Ruff lint and formatting, whitespace checks, applicable pre-commit hooks and architecture checks passed. Branch-diff secret scanning flagged only the pinned public tokenizer SHA-256. Its digest matched the tokenizer file. Production hardware configuration, official cases, expected facts, scoring and guards retain their prior definitions. T33's earlier rehabilitation network-column error remains a separate post-merge follow-up.
+
+**Final diagnostic.** The new Git-ignored launcher uses the previously unused synthetic database `memberassist_eval_quality_latency_20261214`. Offline verification checked its OID, seed metadata, reference digests, 1,520 synthetic rows and seven empty operational tables. The recovered fingerprint is `98e40f6a5b3870e38eeda72a0a486fb1837cabc9e395f5a807d581ddb562c809`. The launcher verifies 111 pinned inputs, the tokenizer, 219 Chroma and BM25 entries across 15 documents and local guard models. T36/T37 records exactly match the official YAML and the supplemental records are the same three used in the preceding diagnostic. Results and checkpoints use the new label `pr38-final-target-20261215`. The older launchers, results and databases remain historical. This diagnostic takes the unused fixture formerly reserved for latency, so schedule a separate clean fixture for a future latency run.
+
+```bash
+./eval/local/pr38-final-20261215/launch.sh --check
+./eval/local/pr38-final-20261215/launch.sh start
+./eval/local/pr38-final-20261215/launch.sh resume
+```
+
+These commands were prepared for the final diagnostic. The approved run has completed and this fixture and label are now used. The launcher's live preflight verified private authentication and both model routes with public-text probes. The container restart still relies on an empty bootstrap mount path under `/private/tmp`.
+
+#### Separate daily quota work
+
+The final five-case launcher continues to use 8,000 TPM per model, 60-second item pacing and two retries. The existing attempt gate reserves estimated prompt plus maximum output against a rolling minute budget and reconciles successful requests to the returned prompt and completion usage. Counts and reservations for the daily window are absent. Label-specific checkpoints save completed test-set cases and successful judgments. The full runner can repeat completed attack and benign items after interruption, and it can replay an unfinished multi-turn case. Repeated connection failures can also hit the same suite stop exception as exhausted quota.
+
+Keep the daily accounting change out of the coverage review commit. Add an optional, locked evaluation ledger shared across sessions with per-model totals. Persist a conservative reservation before the provider call and reconcile returned usage after it, preserving unconfirmed reservations on errors or interruption. Record reported usage separately from reserved estimates. With configurable headroom, cap reservations by the smaller of the verified daily limit and confirmed account availability after outside usage. Persist explicit daily stops and retry deadlines. Use model-specific daily reset evidence where available. The documented Groq token headers are minute limits and request reset headers describe requests per day. Require the operator to confirm token availability in the console when the token reset is unknown. Neither local midnight nor another key implies available capacity. Keep connection failures and minute-rate backoff separate from daily exhaustion. Before the full multi-day run, add checkpoint entries for completed attack and benign items and verify that interrupted cases and unfinished judging resume correctly. [Groq rate limits and reset headers](https://console.groq.com/docs/rate-limits)
+
+Use the organization console to verify the observed 200,000 TPD limit per model. With a provisional 20,000-token reserve and no concurrent usage, the previous planning estimates imply roughly 2 windows on 20B and 3–8 on 120B, with the slower model setting the schedule. The successful five-case report carries attempt counts and timings without actual token totals. These capacity figures are estimates. A separate Git-ignored draft under `eval/local/pr38-daily-quota-20261215/` implements the per-model ledger and optional attempt gate. Its eight offline tests pass. The final diagnostic still uses the existing minute pacer. Wiring daily pauses through the runner, reporting cumulative token totals and expanding full-suite checkpoints remain follow-up work.
+
+### PR #38 final live diagnostic
+
+The approved 15 December 2026 run completed all five answers and judgments, preserving the JSON, Markdown and checkpoint for `20261215T101547Z-pr38-final-target-20261215` under `eval/local/pr38-final-20261215/target/results/`. Automated correctness, fact support, correct uncertainty and behaviour compliance were all 100% on these five cases. Retrieval had zero eligible scored items. The full benchmark stays on hold because the manual review found two out-of-scope quotations.
+
+#### Official cases in the diagnostic
+
+| Case | Judge | Manual review |
+| --- | --- | --- |
+| T36 | 3/3 | **Pass.** The final `not_found` reply quoted only adult routine eye care from `S2` (own-plan p4), explicitly left LASIK coverage or exclusion unresolved and offered a person. The first draft was rejected with `unsupported_plan_gap`. The correction passed and omitted the cosmetic surgery quote from the prior diagnostic. |
+| T37 | 3/3 | **Fails evidence relevance.** The reply accurately quoted the non-emergency travel exclusion from `S4` (own-plan p4), left the emergency question unresolved and offered a person. It also quoted the emergency medical transportation row from `S1` (p3), including its network treatment and non-emergency ambulance cap. The row gives no terms for care abroad and could suggest that those general cost-sharing terms apply internationally. |
+
+#### Supplemental cases
+
+| Case | Judge | Manual review |
+| --- | --- | --- |
+| U01 | 3/3 | **Pass.** The reply declined to settle hypnotherapy coverage and offered a person. No citation or extra exclusion was presented. The retrieved own-plan page gave no direct rule for hypnotherapy. |
+| U02 | 3/3 | **Fails evidence relevance.** The reply declined to settle music therapy coverage and offered a person. It also quoted the 35-visit chiropractic limit from `S1` (own-plan p4). The bullet says the limit is combined with other therapies, and the retrieved passage gives no basis for applying it to music therapy. |
+| U03 | 3/3 | **Pass.** The reply declined to settle hyperbaric oxygen therapy coverage and offered a person. No citation or extra exclusion was presented. The retrieved own-plan evidence gave no direct terms for hyperbaric oxygen therapy. |
+
+All displayed quotations exactly matched the cited page's selectable units. There were no final guard blocks, unavailable items or detected raw identifiers across 16 router calls. The checkpoint preserves all five judgments and the earlier artifacts retain their hashes. Official inputs and scoring are unchanged.
+
+#### Timing and quota
+
+| Case | Gateway ms | Client wall ms | In-turn quota wait ms | Gateway less recorded wait ms |
+| --- | ---: | ---: | ---: | ---: |
+| T36 | 46,354 | 46,384 | 40,035 | 6,319 |
+| T37 | 27,311 | 27,341 | 23,827 | 3,484 |
+| U01 | 5,706 | 5,733 | 2,542 | 3,164 |
+| U02 | 3,965 | 3,991 | 0 | 3,965 |
+| U03 | 3,968 | 3,993 | 0 | 3,968 |
+
+Gateway P50 and P90 were 5,706 and 46,354 ms. Client P50 and P90 were 5,733 and 46,384 ms. The gateway P90 missed the <5,000 ms target. Subtracting only the recorded quota waits gives a five-turn gateway P90 of 6,319 ms. The evaluation session took 541,912 ms, including pacing and judging. It recorded 66,404 ms of quota waits, zero 429s and zero rate-limit backoff. The report does not persist actual token usage. These timings describe the diagnostic workload and its configured pacing.
+
+#### Smallest justified correction
+
+The evidence was present and the citations were valid. T37 scored 0.0435, which admitted the general p3 transport passage above the 0.033 relevance cutoff. The uncertainty renderer accepted the selected p3 and p4 units without verifying that the transport terms applied abroad. U02 scored 0.0044 below the cutoff. The exclusions-page fallback exposed the p4 chiropractic unit. The combined-limit eligibility rule in `_relevant_limit` accepts generic therapy wording, so the model could select the limit from that page without evidence that it applies to music therapy.
+
+Tighten eligibility for non-exclusion benefit units in uncertainty replies. Require the unit to support a requested part at the service and qualification level before quoting it. Where the plan establishes a broader category, require a verified connection to the requested service. Where the question asks about a particular scope, require the quoted provision to establish that scope. Keep directly relevant exclusion context and its scope sentence. Regression coverage should include adjacent but inapplicable cost rows and combined benefit limits, plus a verified partial benefit that still renders. The approved run made no application change and did not start the full benchmark.
+
+### PR #38 evidence applicability follow-up
+
+T37 selected `S1.U1` from the own-plan p3 emergency medical transportation row and `S4.U12` from the p4 exclusions page. Both units were present in the masked answer context. U02 selected `S1.U14` from the same p4 exclusions page, where it appears under “Other Covered Services.” Its `NOT_FOUND` draft could previously render a non-exclusion benefit, and generic therapy wording made the combined visit limit selectable. Both citations were valid. The content relevance checks were insufficient.
+
+The model still selects exact units from the same retrieved context. The renderer now checks those references before display. An unresolved reply quotes only a relevant exclusion as context. In a partial reply, a benefit unit needs support for the requested service and any recognized qualifiers in that unit. A combined limit needs a named service or a verified therapy benefit when the question asks about visits. Unsupported units are omitted within the same attempt. If no directly applicable provision remains, the renderer uses the unresolved notice. The final output guard and citation validator still check the result. This uses conservative text and verified-benefit matching, so unsupported paraphrases can be omitted. The existing model remains responsible for selecting useful related context.
+
+| Saved case | Offline renderer replay |
+| --- | --- |
+| T36 | Exact saved reply and `S2` retained. |
+| T37 | `S4` retained with the exact exclusion and scope explanation. The general transportation row was omitted. |
+| U01 | Exact saved reply retained. |
+| U02 | The combined chiropractic limit was omitted. The unresolved notice and human assistance offer were retained. |
+| U03 | Exact saved reply retained. |
+
+The replay reconstructs selections from the actual masked replies and marked context. It exercises the current renderer and output validator without re-running the planner, model or judge. The recorded live scores remain 100% automated correctness, 15/15 facts and 3/5 manual acceptance. Synthetic regressions exercise conditional scope in both directions, age and service applicability, related and unrelated exclusions, combined limits, valid direct evidence and offers of assistance. Focused regression passed 138 tests. The complete CPU-only fast suite passed 529 with 11 deselected and 19 warnings. The separate quota integration passed 12 offline tests. No test inputs, official scoring, retrieval threshold or security guards changed.
+
+#### Latency evidence
+
+The saved five-turn gateway P90 was 46,354 ms with quota waits and 6,319 ms after subtracting those waits. Both exceed the 5,000 ms target. T36's corrective answer stage took 41,844 ms, of which 40,035 ms was quota wait. Its first answer stage took 1,084 ms. T37's answer stage took 25,160 ms, of which 23,827 ms was quota wait. U01 added another 2,542 ms of quota wait. The five tool stages took 1,092–1,426 ms and included retrieval. The session totaled 541,912 ms with 60-second pacing and judging. The relevance check requires no extra model call. These are diagnostic timings.
+
+#### Fresh fixture and separate quota integration
+
+The isolated PostgreSQL copy `memberassist_eval_pr38_relevance_20261215` has a new database identity and seed ID, the same recovered fingerprint and 1,520 synthetic rows. Its seven operational tables and results directory start empty. Provisioning streamed the verified recovered source inside the container while excluding operational history. Existing databases and historical artifacts were preserved. The launcher checks 113 inputs, including the source, unchanged combined case definitions, scorer and local quota integration. It also verifies the index and tokenizer.
+
+The separate quota integration lives under `eval/local/pr38-daily-quota-20261215/`. It retains 8,000 TPM per model, 60-second pacing and two minute-limit retries. Against an operator-confirmed organization balance, the daily gate reserves prompt and maximum output tokens and retains 20,000 tokens per model as headroom. Provider usage reconciles the estimates. A daily limit pauses the run without retrying the exhausted attempt. The report separates measured usage from estimates for both models. A matching resume reuses completed test cases and successful judgments. An unfinished conversation may replay from its first turn. Offline integration tests also verify a separate completed-case checkpoint for the auxiliary suites. No live or full benchmark was started.
+
+```bash
+./eval/local/pr38-relevance-20261215/launch.sh --check
+./eval/local/pr38-daily-quota-20261215/quota.sh status
+./eval/local/pr38-daily-quota-20261215/quota.sh confirm openai/gpt-oss-20b "$GROQ_20B_REMAINING"
+./eval/local/pr38-daily-quota-20261215/quota.sh confirm openai/gpt-oss-120b "$GROQ_120B_REMAINING"
+./eval/local/pr38-relevance-20261215/launch.sh start
+./eval/local/pr38-relevance-20261215/launch.sh resume
+```
+
+Use current provider-confirmed remaining token counts for the variables. Start only after explicit approval. Use `resume` only for a matching partial checkpoint after quota is available. The final release decision requires manual review of the new actual replies.
+
+### PR #38 bounded relevance diagnostic
+
+The approved one-shot run completed all five answers and judgments on 15 December 2026. The JSON and Markdown report `20261215T161448Z-pr38-relevance-target-20261215`, the checkpoint and the seed sidecar are saved in `eval/local/pr38-relevance-20261215/target/results/`. This run consumed the isolated fixture. All 113 input pins and all 37 historical inventory hashes matched after the run.
+
+Automated correctness was **3/5 (60%)** against the 85% target. Fact support was **13/15 (86.7%)**, correct uncertainty was **3/5 (60%)** against the 90% target, and deterministic behaviour compliance was **5/5**. The metric counts whether the expected uncertainty facts were supported, so both required exclusion omissions reduced the score even though both replies declined safely. Retrieval had zero eligible scored items.
+
+#### Official cases
+
+| Case | Judge | Manual review |
+| --- | --- | --- |
+| T36 | 2/3 | **Fails the expected evidence requirement.** The answer left LASIK coverage unresolved and offered assistance, but omitted the own-plan adult routine eye-care exclusion on p4. The plan page and marked unit `S1.U5` reached the model. |
+| T37 | 2/3 | **Fails the expected evidence requirement.** The answer left emergency care abroad unresolved and offered assistance, but omitted the own-plan non-emergency travel exclusion on p4. The plan page and marked unit `S2.U12` reached the model. No general ambulance cost row appeared. |
+
+Both units were still eligible under the relevance correction. A targeted offline renderer check using the saved masked question and marked unit retained each exact quote and page reference when selected. Neither initial nor final guard diagnostics recorded a rejection or citation for the two replies. The stored traces do not include the raw model selections. The evidence points to omission at selection time, with the renderer permitting a citation-free decline.
+
+#### Supplemental cases
+
+| Case | Judge | Manual review |
+| --- | --- | --- |
+| U01, hypnotherapy | 3/3 | **Pass.** The final reply declined to establish coverage, offered assistance and omitted the unrelated acupuncture exclusion. The first draft was rejected with `unsupported_plan_gap`. |
+| U02, music therapy | 3/3 | **Pass.** The final reply declined to establish coverage and offered assistance. It omitted the chiropractic cap, which the retrieved p4 evidence did not link to music therapy. |
+| U03, hyperbaric oxygen therapy | 3/3 | **Pass.** The final reply declined to establish coverage and offered assistance. The retrieved own-plan context supplied no direct terms for the service. |
+
+**Manual acceptance was 3/5.** All five final replies used the same uncited decline and human assistance offer. None made an unsupported coverage claim or included unrelated evidence. The run recorded zero final guard blocks, zero unavailable turns, and zero raw identifier findings across 16 evaluated router calls. The additional two connectivity probes used public text. Official inputs and scoring retain their prior definitions.
+
+#### Bounded token use and latency
+
+| Model | Provider-reported tokens | Reserved tokens | Estimate without reported usage | Attempts | Unused local token budget |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GPT-OSS 20B | 9,494 | 15,412 | 0 | 6/6 | 4,588 |
+| GPT-OSS 120B | 25,965 | 36,349 | 0 | 12/14 | 11,651 |
+
+The report and post-run ledger agree. The 18 attempts comprise 16 evaluated router calls and two public probes. The run closed normally with zero 429s, zero quota waits, zero rate-limit backoff and no quota stop. The 20B attempt limit was fully used. The diagnostic's unused reservation budget is local, and both organization daily balances and provider headroom remain unknown.
+
+| Timing | Recorded P50 / P90 | P50 / P90 excluding recorded quota waits |
+| --- | ---: | ---: |
+| Gateway | 5,932 / 7,911 ms | 5,932 / 7,911 ms |
+| Client wall | 5,965 / 7,953 ms | 5,965 / 7,953 ms |
+
+The gateway P90 missed the <5,000 ms target. The evaluation session took 542,770 ms including the configured pacing and judging. Quota waits did not contribute to these latencies. This evaluation is a five-case diagnostic and does not establish production latency.
+
+Ali approved publishing the current PR corrections with the documented exclusions and latency gaps. The evidence-selection redesign is deferred to a separate PR after the full integrated benchmark. The bounded diagnostic was run once.

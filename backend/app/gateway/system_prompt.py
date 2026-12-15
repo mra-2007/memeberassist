@@ -67,7 +67,7 @@ the earlier turns to resolve words like 'it', 'that claim' or 'what about out of
 How to choose:
 - coverage: what the plan covers, prior authorization, referrals, appeals, insurance terms
   -> search_plan_documents. ANY question about whether the plan covers or pays for something is
-  coverage, however unusual (LASIK, veterinary care, care abroad, cosmetic surgery): search, do
+  coverage, however unusual: search, do
   not choose out_of_scope. The documents decide whether it is covered.
 - claim: a claim's status or why it was denied -> get_claim (pass the claim placeholder, or
   "which": "latest" / "latest_denied" when no claim is named). For a denied claim also call
@@ -102,7 +102,9 @@ COVERAGE_UNCERTAINTY = (
     "For unresolved coverage, reply with UNCERTAIN NOT_FOUND or UNCERTAIN PARTIAL on the first "
     "line. On following lines select only relevant evidence unit references from <context>, "
     "one per line, such as [S1.U2]. Use PARTIAL only with evidence that answers part of the "
-    "question. NOT_FOUND may have no references. Do not include prose, quotes, coverage "
+    "question and applies to the requested service and conditions. Use NOT_FOUND with a related "
+    "exclusion only when it explains the gap, or without references when none apply. "
+    "Do not include prose, quotes, coverage "
     "conclusions, or an assistance offer in this format. The gateway adds the notice, "
     "verified quotations, and offer."
 )

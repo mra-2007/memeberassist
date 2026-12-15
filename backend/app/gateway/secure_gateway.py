@@ -69,9 +69,7 @@ from app.gateway.tool_registry import (
 from app.gateway.vault import Vault, vault_store
 from app.rag.answer import (
     APPEAL_GUIDANCE,
-    RELATED_EXCLUSION,
     asks_plan_deductible,
-    related_exclusion_line,
 )
 from app.services import handoffs, sentiment, suggestions
 from app.services.pa import linked_member_ids
@@ -99,6 +97,25 @@ _VISIT_COUNT = re.compile(
 _SERVICE_ROW = re.compile(r"\bfor (.+?) you pay:", re.IGNORECASE)
 _EXCLUDED_SERVICES_HEADING = "services your plan generally does not cover"
 _COVERAGE_MODES = {"UNCERTAIN NOT_FOUND": NOT_FOUND_SENTENCE, "UNCERTAIN PARTIAL": PARTIAL_SENTENCE}
+_DIRECT_EXCLUSION = re.compile(r"\b(?:is|are) (?:excluded|not covered)\b", re.I)
+_DIRECT_PROVISION = re.compile(
+    r"\b(?:is|are|requires?|covers?|costs?|uses?|you pay|limited|up to|maximum|"
+    r"coinsurance|copay(?:ment)?|no charge)\b|\$|\d",
+    re.I,
+)
+_VISIT_QUESTION = re.compile(r"\b(?:how many|limits?|cap|maximum|visits?|sessions?)\b", re.I)
+_QUALIFIER = re.compile(
+    r"\b(?:(while|during|outside|inside|within|at|in|before|after|when)\s+"
+    r"|(for)\s+(?=(?:adults?|children|minors|members (?:age|aged|under|over))\b))"
+    r"(?!network\b)([^?\n,;.]+?)(?=\s+(?:and|or)\b|[?\n,;.]|$)"
+)
+_SCOPE_RELATION = {"while": "during", "when": "during", "inside": "within", "in": "within"}
+_CONTEXT_WORDS = re.compile(
+    r"\b(?:a|all|am|an|and|are|at|be|been|by|can|care|could|covered|cover|coverage|does|do|"
+    r"for|get|have|how|i|if|in|insurance|is|it|limit|many|may|me|my|need|of|or|our|out|"
+    r"pay|plan|services?|should|so|than|that|the|their|this|to|treatment|us|visits|was|"
+    r"what|when|whether|which|who|will|with|would|you|your)\b"
+)
 
 
 def _is_not_found(reply: str) -> bool:
@@ -137,10 +154,75 @@ def _relevant_limit(line: str, question: str) -> bool:
     return bool(name and re.search(rf"\b{re.escape(name)}\b", re.sub(r"\W+", " ", question), re.I))
 
 
+def _scope_words(text: str) -> set[str]:
+    text = re.sub(r"\b(?:non|out[ -]of)[ -]network\b", "nonnetwork", text.casefold())
+    text = re.sub(r"\bin[ -]network\b", "innetwork", text)
+    return set(re.findall(r"\b[^\W_]+\b", _CONTEXT_WORDS.sub(" ", text)))
+
+
+def _scope_clauses(text: str) -> list[tuple[str, set[str]]]:
+    return [
+        (_SCOPE_RELATION.get(marker or audience, marker or audience), words)
+        for marker, audience, clause in _QUALIFIER.findall(text.casefold())
+        if (words := _scope_words(clause))
+    ]
+
+
+def _applicable_gap_unit(
+    unit: _EvidenceUnit, question: str, benefits: tuple[str, ...], *, related: bool
+) -> bool:
+    """Require support on the unit itself, with a narrower test for payable benefits."""
+    words = _scope_words(unit.text)
+    requested = _scope_words(question)
+    if related:
+        # The selection model judges which exclusion is useful. Require a
+        # substantive shared topic, and render it only as context.
+        return bool((words & requested) - {"surgery", "therapy", "therapies"})
+
+    qualifiers = _scope_clauses(question)
+    if qualifiers:
+        provision = _scope_clauses(unit.text)
+        if any(
+            not any(relation == actual and terms <= facts for actual, facts in provision)
+            for relation, terms in qualifiers
+        ):
+            return False
+    if not requested.intersection({"innetwork", "nonnetwork"}) <= words:
+        return False
+    row = _SERVICE_ROW.search(unit.text)
+    if row:
+        subject = _scope_words(row[1])
+        return bool(subject) and (
+            subject <= requested or any(subject <= _scope_words(benefit) for benefit in benefits)
+        )
+    if _has_visit_count(unit.text):
+        if not _VISIT_QUESTION.search(question):
+            return False
+        subject = _scope_words(re.split(r"\d|:", unit.text, maxsplit=1)[0])
+        if subject and subject <= requested:
+            return True
+        # A combined limit can help with a recognized benefit. A shared word
+        # such as "therapy" alone is inadequate to link the requested service.
+        return bool(
+            re.search(r"\bcombined with (?:all )?other therapies\b", unit.text, re.I)
+            and any(
+                re.search(r"\b(?:rehabilitat\w*|therap\w*)\b", benefit, re.I)
+                for benefit in benefits
+            )
+        )
+    if _SPECIALIST_RULE.fullmatch(unit.text):
+        return bool(_FACETS["referrals"].search(question))
+    if _DIRECT_PROVISION.search(unit.text):
+        subject = _scope_words(_DIRECT_PROVISION.split(unit.text, maxsplit=1)[0])
+        return bool(subject) and (
+            subject <= requested or any(subject <= _scope_words(benefit) for benefit in benefits)
+        )
+    return any(bool(names := _scope_words(benefit)) and names <= words for benefit in benefits)
+
+
 def _coverage_context(
     passages: list[dict[str, Any]],
     question: str,
-    related_label: str | None,
 ) -> tuple[list[dict[str, Any]], dict[str, _EvidenceUnit]]:
     """Annotate quotable own-plan lines, joining only explicit bullet continuations."""
     units: dict[str, _EvidenceUnit] = {}
@@ -190,10 +272,7 @@ def _coverage_context(
             complete = _PLAN_BULLET.match(line) or (
                 len(line.split()) >= 4 and line[0].isupper() and line.endswith((".", "!", "?"))
             )
-            if not complete or (
-                related_label is not None
-                and (label != related_label or not related_exclusion_line(question, line))
-            ):
+            if not complete:
                 continue
             number += 1
             # A valid reference must stand alone after rendering. Leave the source
@@ -231,7 +310,7 @@ def _partial_evidence(
     topics = search_data.get("evidence_by_topic", {})
     missing = search_data.get("topics_without_direct_match", [])
     unresolved = [k for k, pattern in _FACETS.items() if k in missing and pattern.search(question)]
-    if not unresolved or RELATED_EXCLUSION in topics:
+    if not unresolved:
         return [], ""
     required = []
     specialist = False
@@ -273,7 +352,8 @@ def _render_coverage_gap(
     draft: str,
     units: dict[str, _EvidenceUnit],
     *,
-    related_only: bool,
+    question: str,
+    benefits: tuple[str, ...] = (),
     required: tuple[str, ...] = (),
     scope: str = "",
 ) -> str | None:
@@ -289,18 +369,30 @@ def _render_coverage_gap(
     if required:
         references = list(required) + references
         notice = "UNCERTAIN PARTIAL"
-    rendered = [NOT_FOUND_SENTENCE if related_only else _COVERAGE_MODES[notice]]
+    selected = []
     for reference in dict.fromkeys(references):
         unit = units[reference]
+        related = unit.excluded or bool(_DIRECT_EXCLUSION.search(unit.text))
+        if (related or notice == "UNCERTAIN PARTIAL") and _applicable_gap_unit(
+            unit, question, benefits, related=related
+        ):
+            selected.append((unit, related))
+    # Only direct evidence warrants the partial-answer notice.
+    has_exclusion = any(related for _, related in selected)
+    if not any(not related for _, related in selected):
+        notice = "UNCERTAIN NOT_FOUND"
+    rendered = [_COVERAGE_MODES[notice]]
+    for unit, _ in selected:
         heading = (
             "Listed under services the plan generally does not cover: " if unit.excluded else ""
         )
         rendered.append(f'{heading}"{unit.text}" [{unit.label}]')
-    if related_only and references:
+    if has_exclusion:
         rendered.append(
-            "This exclusion alone does not tell us whether the care you asked about is covered."
+            "These exclusions alone do not establish whether the care you asked about "
+            "is covered or excluded."
         )
-    if scope:
+    if scope and any(not related for _, related in selected):
         rendered.append(scope)
     rendered.append(OFFER_PERSON_LINE)
     return "\n\n".join(rendered)
@@ -1104,16 +1196,15 @@ class _Run:
         gap_required = bool(
             intent == "coverage" and search and search.ok and search.raw.answerable is False
         )
-        related_label = evidence.get(RELATED_EXCLUSION) if gap_required else None
-        related_only = isinstance(related_label, str)
-        if related_only:
+        if gap_required:
             parts.append(
-                f"[{related_label}] is a related exclusion. It does not settle the requested "
-                "service. Use UNCERTAIN NOT_FOUND and select the related evidence unit."
-            )
-        elif gap_required:
-            parts.append(
-                "The retrieved evidence does not settle coverage. Use the uncertainty format."
+                "The retrieved evidence does not settle coverage. "
+                "Use the uncertainty format. Inspect marked own-plan evidence "
+                "for directly relevant related provisions. If a related provision "
+                "helps explain the uncertainty, select its exact marked unit "
+                "using UNCERTAIN NOT_FOUND. Select it only if its specific scope "
+                "helps explain the question. A broad category, shared word or different "
+                "treatment alone is insufficient."
             )
         claim = results.get("get_claim", {}).get("claim", {})
         claim_summary = claim.get("verified_claim_summary", {})
@@ -1157,20 +1248,24 @@ class _Run:
                 + "\n</tool_results>"
             )
         units: dict[str, _EvidenceUnit] = {}
+        benefits: tuple[str, ...] = ()
         if intent == "coverage":
-            benefits = " ".join(
+            benefits = tuple(
                 rule["benefit"]
                 for rule in results.get("search_plan_documents", {}).get(
                     "verified_benefit_rules", []
                 )
             )
-            passages, units = _coverage_context(
-                passages, f"{requested} {benefits}", related_label if related_only else None
-            )
+            passages, units = _coverage_context(passages, f"{requested} {' '.join(benefits)}")
         context = _context_block(self.sources, passages)
         required, scope = _partial_evidence(
             units, results.get("search_plan_documents", {}), requested
         )
+        required = [
+            ref
+            for ref in required
+            if _applicable_gap_unit(units[ref], requested, benefits, related=False)
+        ]
         if required:
             parts.append("Use UNCERTAIN PARTIAL with " + ", ".join(required) + ". " + scope)
         if context:
@@ -1219,7 +1314,8 @@ class _Run:
                     rendered = _render_coverage_gap(
                         reply,
                         units,
-                        related_only=related_only,
+                        question=requested,
+                        benefits=benefits,
                         required=tuple(required),
                         scope=scope,
                     )

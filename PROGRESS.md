@@ -20,7 +20,7 @@ evidence**. Specification: `MASTER_PROMPT.md`. Working rules: `CLAUDE.md`.
 
 | # | Item | Why | Honest alternative in use | Needed to unblock |
 | --- | --- | --- | --- | --- |
-| B8 | Full evaluation on hold | The correction passed offline verification. The new four-case target awaits live acceptance. | The previous live target scored 8/10 facts. | Review both T33 turns and the three controls on the pinned build before launching full. |
+| B8 | Full integrated benchmark pending | The bounded PR #38 diagnostic scored 13/15 facts. T36 and T37 omitted helpful own-plan exclusions. | All five replies kept coverage unresolved and offered help. No unrelated quotations or raw identifiers appeared. | PR #38 may proceed with the current corrections. The integrated benchmark is scheduled separately. |
 | ~~B2~~ | LLM provider keys — **resolved 2026-12-10**, see above | Still empty in `.env` as of the Phase 1 commit. The team reported adding Gemini and Groq keys, but the file on disk was unchanged (all four key values zero-length), so the edit was probably unsaved. No LLM call can be made or verified. | None — Phase 3 cannot start without at least one key. Phases 1 and 2 need none. | Save `.env` with `GEMINI_API_KEY` and `GROQ_API_KEY` |
 | B3 | CMS Marketplace API key | **Re-checked 2026-10-28: still blocked.** The team reported adding the key, but the `CMS_MARKETPLACE_API_KEY` line in `.env` has a **zero-length value** — the same unsaved-edit pattern as B2. One live call confirms it: `POST marketplace.api.healthcare.gov/api/v1/plans/search` → `401 {"message":"No API key found in request"}` (request_id 5b29da4fed7df27c6dcf69329fd40144). | **Resolved for Phase 1** by the CMS Exchange Public Use Files, which need no key and carry the same filings. The cross-check tool is written and runs the moment a key lands: `manage.py verify-plans` compares every stored plan's name, issuer, metal level, plan type, individual deductible, individual out-of-pocket maximum and HSA flag against the live API, reports the HIOS ids and any differences, and with `--apply` corrects only the fields that differ. It exits 2 with the renewal URL rather than failing obscurely. Still needed for Phase 15 drug coverage. | Save a real value for `CMS_MARKETPLACE_API_KEY` in `.env`, then `manage.py verify-plans`. Keys expire every 60 days. |
 | B4 | Ollama privacy mode (optional, AI stack #6) | Machine has **13.7 GB** total RAM with only ~1.7 GB free at measurement time. A 7–8 B tool-calling model needs roughly 6 GB resident on top of the five local models MemberAssist already loads. The master prompt requires 16 GB for Ollama. | Privacy mode is **deferred and will be reported as not available on this machine** rather than half-implemented. Cloud fallback order (Gemini → Groq → OpenRouter) covers reliability. | A machine with ≥ 16 GB RAM, or accept that privacy mode stays out of scope |
@@ -1601,6 +1601,32 @@ From the repository root, run `./eval/local/partial-evidence-20261214/launch.sh 
 - Known issue: T33 incorrectly interpreted an out-of-network
   rehabilitation exclusion as a general coverage exclusion.
   Retrieval was correct, but semantic validation missed it.
-- Requires network-aware grounding review before merge.
+- Network-aware grounding for T33 is a separate post-merge follow-up under the current PR scope.
 - Full benchmark and production latency remain unverified.
 - Historical evaluation results and scoring criteria preserved.
+
+### PR #38 review — 15 December 2026
+
+Removed the LASIK and international-travel rules. Low-confidence searches can preserve an own-plan SBC exclusions section for inspection while keeping the same answerability threshold. The mixed generalized live diagnostic recorded 80% correctness, 14/15 facts, 80% correct uncertainty and 100% behaviour compliance. T37 improved from 2/3 to 3/3. T36 remained 2/3 because the reply cited the adult routine eye-care exclusion without explaining its scope.
+
+The gateway now renders exclusion-only selections as unresolved and adds an explicit scope sentence to any uncertainty reply quoting an exclusion. The AI still selects exact evidence units. The saved T36 selection produced a scoped decline in offline replay. U01’s acupuncture quote was unrelated to hypnotherapy despite its 3/3 judge result. U02 and U03 gave grounded declines with a human offer.
+
+Focused regression passed 132 tests. The complete fast suite passed 523 with 11 deselected in 18.50 seconds on CPU. Before the approved run, the final launcher verified the unused isolated fixture and the pinned inputs. [Manual review, final commands and separate quota work](docs/evaluation.md#pr-38-generalized-coverage-review)
+
+#### Final five-case live diagnostic
+
+The approved run completed all five answers and judgments. The runner scored every case 3/3. Manual review passed T36, U01 and U03. T37 added an ambulance cost row with no international scope. U02 added a combined chiropractic visit limit with no documented relationship to music therapy. Both replies therefore failed the evidence relevance criterion. The full benchmark stays on hold.
+
+Gateway P90 was 46,354 ms against the <5,000 ms target. Quota waits accounted for 66,404 ms across the run. The five-turn gateway P90 after subtracting recorded in-turn waits was 6,319 ms. The run recorded zero HTTP 429s, final guard blocks and raw identifier findings across 16 router calls. The official report and checkpoint are preserved. [Final diagnostic and source review](docs/evaluation.md#pr-38-final-live-diagnostic)
+
+#### Evidence applicability follow-up
+
+The gateway now checks the applicability of selected uncertainty evidence before quoting it. In a replay of all five saved selections, T37 retained the own-plan travel exclusion and omitted the unqualified transportation row. U02 omitted the chiropractic cap and retained the decline. T36, U01 and U03 matched their saved replies exactly. The previous live diagnostic remains 15/15 by the judge and 3/5 by manual acceptance.
+
+Focused regression passed 138 tests and the complete fast suite passed 529 with 11 deselected. A new isolated synthetic fixture and pinned launcher passed offline checks under `eval/local/pr38-relevance-20261215/`. A separate local daily ledger wraps the evaluator and records measured and estimated usage per model. Full evaluation remains on hold. [Evidence replay, timing and exact commands](docs/evaluation.md#pr-38-evidence-applicability-follow-up)
+
+#### Bounded relevance diagnostic
+
+The one-shot live run completed all five answers and judgments. Automated correctness and manual acceptance were each 3/5. T36 and T37 each scored 2/3 because their replies omitted a relevant own-plan exclusion. U01, U02 and U03 scored 3/3 and passed manual review. The marked T36 and T37 units were in the saved model context. A targeted offline check confirmed that the renderer retains each unit when selected.
+
+Groq reported 9,494 tokens on GPT-OSS 20B and 25,965 on GPT-OSS 120B, including the two public-text probes. The ledger recorded usage for all 18 attempts, with zero quota waits, 429s or quota stops. Gateway P90 was 7,911 ms. Ali approved publishing the current PR corrections with these scope omissions and latency results documented. Further evidence-selection work is deferred to a separate PR after the full integrated benchmark. [Bounded diagnostic review](docs/evaluation.md#pr-38-bounded-relevance-diagnostic)
