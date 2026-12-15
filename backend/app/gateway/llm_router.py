@@ -27,9 +27,12 @@ from __future__ import annotations
 import logging
 import re
 import time
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import Literal, Protocol
+from typing import Literal, NotRequired, Protocol, TypedDict
 
 from app.config import get_settings
 
@@ -61,14 +64,66 @@ LAST_CALLS: dict[str, dict[str, object]] = {}
 class LlmError(RuntimeError):
     """A language-model call failed."""
 
-    def __init__(self, provider: str, message: str, *, retryable: bool) -> None:
+    def __init__(
+        self,
+        provider: str,
+        message: str,
+        *,
+        retryable: bool,
+        status: int | None = None,
+        quota: Mapping[str, str] | None = None,
+    ) -> None:
         super().__init__(f"{provider}: {message}")
         self.provider = provider
         self.retryable = retryable
+        self.status = status
+        self.quota = quota or {}
 
 
 class UnmaskedTextError(RuntimeError):
     """Text reaching the router still contains raw identity data."""
+
+
+class TurnTimeoutError(LlmError):
+    """The remaining turn budget cannot accommodate another model request."""
+
+    def __init__(self) -> None:
+        super().__init__("gateway", "Chat turn deadline exceeded", retryable=False)
+
+
+class AttemptTiming(TypedDict):
+    provider: str
+    ms: int
+    outcome: str
+    quota_wait_ms: NotRequired[int]
+
+
+_deadline: ContextVar[float | None] = ContextVar("chat_deadline", default=None)
+_timings: ContextVar[list[AttemptTiming] | None] = ContextVar(
+    "provider_attempt_timings", default=None
+)
+
+
+def remaining_time(deadline: float | None) -> float | None:
+    """Return time left, or stop the stage once the chat deadline has elapsed."""
+    if deadline is None:
+        return None
+    remaining = deadline - time.perf_counter()
+    if remaining <= 0:
+        raise TurnTimeoutError()
+    return remaining
+
+
+@contextmanager
+def turn_scope(deadline: float | None, attempts: list[AttemptTiming]) -> Iterator[None]:
+    """Share the deadline with router calls inside one synchronous gateway stage."""
+    deadline_token = _deadline.set(deadline)
+    timing_token = _timings.set(attempts)
+    try:
+        yield
+    finally:
+        _timings.reset(timing_token)
+        _deadline.reset(deadline_token)
 
 
 @dataclass(frozen=True)
@@ -105,6 +160,40 @@ class Completion:
     attempts: tuple[str, ...] = ()
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    quota: Mapping[str, str] = field(default_factory=dict)
+
+
+AttemptResult = Callable[[Completion | None, LlmError | None], None]
+AttemptGate = Callable[
+    [str, str, list[Message], int, float | None], tuple[int, AttemptResult | None]
+]
+_attempt_gate: ContextVar[AttemptGate | None] = ContextVar("evaluation_attempt_gate", default=None)
+
+
+@contextmanager
+def evaluation_attempt_scope(gate: AttemptGate | None) -> Iterator[None]:
+    """Install pacing for a single evaluation router invocation."""
+    token = _attempt_gate.set(gate)
+    try:
+        yield
+    finally:
+        _attempt_gate.reset(token)
+
+
+def _quota_headers(headers: Mapping[str, str]) -> dict[str, str]:
+    names = (
+        "retry-after",
+        "x-ratelimit-limit-tokens",
+        "x-ratelimit-remaining-tokens",
+        "x-ratelimit-reset-tokens",
+    )
+    return {
+        name: value
+        for name in names
+        if (value := headers.get(name)) is not None
+        and re.fullmatch(r"[\d.msh]+", value)
+        and len(value) <= 30
+    }
 
 
 @dataclass(frozen=True)
@@ -135,7 +224,12 @@ class _Adapter(Protocol):
     model: str
 
     def complete(
-        self, messages: list[Message], *, temperature: float, max_tokens: int
+        self,
+        messages: list[Message],
+        *,
+        temperature: float,
+        max_tokens: int,
+        timeout_seconds: float | None = None,
     ) -> Completion:
         """Send a masked conversation and return the reply."""
         ...
@@ -218,7 +312,12 @@ class GeminiAdapter:
             raise LlmError(self.name, _clean(error), retryable=False) from error
 
     def complete(
-        self, messages: list[Message], *, temperature: float, max_tokens: int
+        self,
+        messages: list[Message],
+        *,
+        temperature: float,
+        max_tokens: int,
+        timeout_seconds: float | None = None,
     ) -> Completion:
         from google.genai import types
 
@@ -234,6 +333,14 @@ class GeminiAdapter:
             temperature=temperature,
             max_output_tokens=max_tokens,
             system_instruction=system,
+            http_options=(
+                types.HttpOptions(
+                    timeout=max(1, int(timeout_seconds * 1000)),
+                    retry_options=types.HttpRetryOptions(attempts=1),
+                )
+                if timeout_seconds is not None
+                else None
+            ),
         )
         started = time.perf_counter()
         try:
@@ -298,18 +405,43 @@ class OpenAiCompatibleAdapter:
             raise LlmError(self.name, _clean(error), retryable=False) from error
 
     def complete(
-        self, messages: list[Message], *, temperature: float, max_tokens: int
+        self,
+        messages: list[Message],
+        *,
+        temperature: float,
+        max_tokens: int,
+        timeout_seconds: float | None = None,
     ) -> Completion:
         started = time.perf_counter()
+        quota: dict[str, str] = {}
+        measure_quota = self.name in {"groq", "groq_fast"} and _attempt_gate.get() is not None
         try:
-            response = self._client().chat.completions.create(
+            client = self._client()
+            if timeout_seconds is not None:
+                client = client.with_options(timeout=timeout_seconds)
+            endpoint = client.chat.completions
+            if measure_quota:
+                endpoint = endpoint.with_raw_response
+            response = endpoint.create(
                 model=self.model,
                 messages=[{"role": m.role, "content": m.content} for m in messages],  # type: ignore[misc]
                 temperature=temperature,
                 max_tokens=max_tokens,
             )
+            if measure_quota:
+                quota = _quota_headers(response.headers)
+                response = response.parse()
         except Exception as error:
-            raise LlmError(self.name, _clean(error), retryable=_is_retryable(error)) from error
+            failed_response = getattr(error, "response", None)
+            raise LlmError(
+                self.name,
+                _clean(error),
+                retryable=_is_retryable(error),
+                status=getattr(error, "status_code", None) if measure_quota else None,
+                quota=_quota_headers(failed_response.headers)
+                if measure_quota and failed_response is not None
+                else None,
+            ) from error
         elapsed = int((time.perf_counter() - started) * 1000)
 
         choice = response.choices[0] if response.choices else None
@@ -329,6 +461,7 @@ class OpenAiCompatibleAdapter:
                 f"{self.model} hit the {max_tokens}-token limit before writing any reply "
                 "(a reasoning model spends tokens thinking first); raise max_tokens",
                 retryable=True,
+                quota=quota,
             )
         if not text:
             raise LlmError(
@@ -336,6 +469,7 @@ class OpenAiCompatibleAdapter:
                 f"{self.model} returned an empty reply "
                 f"(finish_reason={getattr(choice, 'finish_reason', 'unknown')!r})",
                 retryable=True,
+                quota=quota,
             )
 
         return Completion(
@@ -345,6 +479,7 @@ class OpenAiCompatibleAdapter:
             latency_ms=elapsed,
             prompt_tokens=getattr(usage, "prompt_tokens", None),
             completion_tokens=getattr(usage, "completion_tokens", None),
+            quota=quota,
         )
 
 
@@ -502,22 +637,46 @@ def complete(
     _assert_masked(messages)
     settings = get_settings()
     chain = provider_chain(kind)
+    deadline = _deadline.get()
+    timings = _timings.get()
+    gate = _attempt_gate.get()
     attempts: list[str] = []
     failures: list[str] = []
 
     for name in chain:
+        remaining_time(deadline)
         adapter = _adapter_for(name)
         if adapter is None:
             failures.append(f"{name}: not configured")
             continue
         attempts.append(name)
+        remaining = remaining_time(deadline)
+        started = time.perf_counter()
+        outcome = "error"
+        quota_wait_ms = 0
+        observed: AttemptResult | None = None
         try:
+            if gate is not None:
+                quota_wait_ms, observed = gate(name, adapter.model, messages, max_tokens, remaining)
+                remaining = remaining_time(deadline)
+            nominal_timeout = settings.llm_timeout_seconds * (4 if name == "ollama" else 1)
             result = adapter.complete(
                 messages,
                 temperature=settings.llm_temperature if temperature is None else temperature,
                 max_tokens=max_tokens,
+                timeout_seconds=min(nominal_timeout, remaining) if remaining is not None else None,
             )
+            if observed is not None:
+                observed(result, None)
+            remaining_time(deadline)
+            outcome = "answered"
+        except TurnTimeoutError:
+            outcome = "deadline"
+            raise
         except LlmError as error:
+            if observed is not None:
+                observed(None, error)
+            outcome = "retryable_error" if error.retryable else "error"
             failures.append(str(error))
             LAST_CALLS[name] = {
                 "ok": False,
@@ -530,6 +689,16 @@ def complete(
                 raise
             logger.warning("%s failed, trying the next provider: %s", name, error)
             continue
+        finally:
+            if timings is not None:
+                timing: AttemptTiming = {
+                    "provider": name,
+                    "ms": int((time.perf_counter() - started) * 1000),
+                    "outcome": outcome,
+                }
+                if quota_wait_ms:
+                    timing["quota_wait_ms"] = quota_wait_ms
+                timings.append(timing)
         logger.info("%s answered in %d ms using %s", name, result.latency_ms, result.model)
         LAST_CALLS[name] = {"ok": True, "ms": result.latency_ms, "at": time.time(), "detail": ""}
         return Completion(
@@ -542,6 +711,7 @@ def complete(
             completion_tokens=result.completion_tokens,
         )
 
+    remaining_time(deadline)
     raise LlmError(
         ",".join(chain) or "none",
         "no provider in the chain could answer: " + "; ".join(failures),
