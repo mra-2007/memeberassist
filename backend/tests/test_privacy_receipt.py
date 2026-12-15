@@ -38,7 +38,12 @@ class _StubAdapter:
         self.seen: list[str] = []
 
     def complete(
-        self, messages: list[llm_router.Message], *, temperature: float, max_tokens: int
+        self,
+        messages: list[llm_router.Message],
+        *,
+        temperature: float,
+        max_tokens: int,
+        timeout_seconds: float | None = None,
     ) -> llm_router.Completion:
         self.seen += [m.content for m in messages]
         plan = {"standalone_question": "q", "intent": "out_of_scope", "tools": []}
