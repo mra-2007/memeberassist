@@ -4,7 +4,7 @@ Live state of the build. Every phase is done only when its done-check passes **w
 evidence**. Specification: `MASTER_PROMPT.md`. Working rules: `CLAUDE.md`.
 
 - **Current phase:** Phase 4/5 finishing (intent classifier, latency) → Phase 7 evaluation. Frontend (Phase 6) is owned by the teammate.
-- **Last updated:** 2026-12-11
+- **Last updated:** 2026-12-15
 - **Tags:** `v1-core` not yet reached (Phase 8) · `v2-final` not yet reached (Phase 18)
 
 ---
@@ -20,6 +20,7 @@ evidence**. Specification: `MASTER_PROMPT.md`. Working rules: `CLAUDE.md`.
 
 | # | Item | Why | Honest alternative in use | Needed to unblock |
 | --- | --- | --- | --- | --- |
+| B8 | Full integrated benchmark pending | The bounded PR #38 diagnostic scored 13/15 facts. T36 and T37 omitted helpful own-plan exclusions. | All five replies kept coverage unresolved and offered help. No unrelated quotations or raw identifiers appeared. | PR #38 may proceed with the current corrections. The integrated benchmark is scheduled separately. |
 | ~~B2~~ | LLM provider keys — **resolved 2026-12-10**, see above | Still empty in `.env` as of the Phase 1 commit. The team reported adding Gemini and Groq keys, but the file on disk was unchanged (all four key values zero-length), so the edit was probably unsaved. No LLM call can be made or verified. | None — Phase 3 cannot start without at least one key. Phases 1 and 2 need none. | Save `.env` with `GEMINI_API_KEY` and `GROQ_API_KEY` |
 | B3 | CMS Marketplace API key | **Re-checked 2026-10-28: still blocked.** The team reported adding the key, but the `CMS_MARKETPLACE_API_KEY` line in `.env` has a **zero-length value** — the same unsaved-edit pattern as B2. One live call confirms it: `POST marketplace.api.healthcare.gov/api/v1/plans/search` → `401 {"message":"No API key found in request"}` (request_id 5b29da4fed7df27c6dcf69329fd40144). | **Resolved for Phase 1** by the CMS Exchange Public Use Files, which need no key and carry the same filings. The cross-check tool is written and runs the moment a key lands: `manage.py verify-plans` compares every stored plan's name, issuer, metal level, plan type, individual deductible, individual out-of-pocket maximum and HSA flag against the live API, reports the HIOS ids and any differences, and with `--apply` corrects only the fields that differ. It exits 2 with the renewal URL rather than failing obscurely. Still needed for Phase 15 drug coverage. | Save a real value for `CMS_MARKETPLACE_API_KEY` in `.env`, then `manage.py verify-plans`. Keys expire every 60 days. |
 | B4 | Ollama privacy mode (optional, AI stack #6) | Machine has **13.7 GB** total RAM with only ~1.7 GB free at measurement time. A 7–8 B tool-calling model needs roughly 6 GB resident on top of the five local models MemberAssist already loads. The master prompt requires 16 GB for Ollama. | Privacy mode is **deferred and will be reported as not available on this machine** rather than half-implemented. Cloud fallback order (Gemini → Groq → OpenRouter) covers reliability. | A machine with ≥ 16 GB RAM, or accept that privacy mode stays out of scope |
@@ -1281,6 +1282,354 @@ directly comparable. Both predate the latest functional corrections.
 - Accuracy and latency targets remain unmet.
 - Live validation of the latest prompt and routing configuration is pending.
 - Integration branch: verify/all-quality-stages.
+
+### Final quality optimization — 2026-12-13
+
+PR #26 was verified merged at `254cd71`. Local work is on
+`fix/final-quality-optimization` from that commit.
+
+- Evaluation uses nearest-rank percentiles, reports unavailable turns separately,
+  and validates ordered judge verdicts with one format retry. Checkpoints keep
+  masked transcripts and facts. Router and RAGAS request monitoring records
+  synthetic identifier findings without storing the payloads.
+- Retrieval keeps the original and rewritten wording and looks up explicit plan
+  evidence for individual facets without repeating cross-encoder ranking.
+  The gateway distinguishes plan evidence from shared guidance and passes
+  verified claim, cost and accumulator facts separately to the answer model.
+- The estimator withholds a comparable price when the member's own SBC
+  explicitly excludes a network benefit that the filing prices at 100% member
+  coinsurance. Actual claims settlement continues to use the existing calculator.
+- Configurable chat deadlines share time across provider calls within the turn.
+  Provider-attempt timing and a cache-cleared benchmark support a comparison
+  of Gemini-first and Groq-first under the same settings.
+
+Local verification used a disposable copy of verified synthetic SQLite fixtures,
+with dotenv loading disabled and local inference on CPU.
+
+- Focused regression: 116 passed. Complete non-live suite: 464 passed,
+  1 skipped, 25 warnings in 36.27 seconds.
+- Local retrieval: **21/21 (100%)** first-turn source hits, matching the previous
+  result. The relevance-threshold sweep still correctly declines **2/4**
+  unanswerable document questions.
+- Ruff, formatting, mypy, all applicable pre-commit hooks, and an unstaged
+  source scan passed. Whitespace validation passed with the existing CRLF
+  line endings recognized by Git.
+
+Verification environment details:
+
+- The follow-up regression run finished with 464 passed, 0 failed, 1 skipped
+  and 25 warnings in 37.53 seconds. Frontend ESLint also passed.
+- On arm64 macOS 26.6.2, OpenVINO 2026.5.1 aborted during
+  `ov.Core().available_devices` inside the execution sandbox with
+  `Xbyak_aarch64::Error: internal error` (code 11, exit 134). The identical
+  probe outside the sandbox returned `['CPU']`. The non-live run with host
+  device access exercised the OpenVINO tests.
+- The Whisper test skipped because the five `eval/voice/audio/v1.wav` through
+  `v5.wav` fixtures are absent. `faster-whisper` is installed.
+- The local environment lacks the optional RAGAS dependencies. The callback
+  was exercised with a test double. The targeted run can use `--no-ragas`.
+
+End-to-end retrieval, correctness, IDK compliance, provider latency and live
+identifier-leak evidence require a fresh evaluation after review.
+
+### Targeted evaluation preflight — 2026-12-13
+
+- PostgreSQL 16.16 regression on a disposable copy of the verified synthetic
+  hygiene fixtures: 464 passed, 0 failed, 1 skipped for missing Whisper audio.
+  The fixture SHA-256 matched before and after. Conversations, messages and the
+  audit log changed inside the disposable database, so keep regression tests
+  separate from the evaluation database. The application database was untouched.
+- The local `memberassist_eval` database is absent. A read-only server-side
+  computation verified the hygiene seed fingerprint, which matches the
+  previous v3 evaluation metadata. The hygiene database has seven
+  conversations and 22 audit rows, so it fails the fresh-run preflight.
+- The existing index has 219 consistent Chroma and BM25 entries and passed a
+  plan-scoped offline CPU search. Both manifests agree on all 15 documents.
+  Eight public HTML files on disk differ from their recorded hashes. Use an
+  explicitly pinned index snapshot or verify the source corpus before rebuilding.
+- Authentication, ownership checks, the masker, input and output guard
+  implementations, and evaluation fixtures match `main`. The review reproduced
+  a residual privacy gap with synthetic input. An unregistered model-supplied
+  tool name survives in checkpoint metadata and is also used as an answer
+  payload key. Canonicalize rejected tool names before recording or reusing them.
+- No provider calls or credential reads were performed. The default main and
+  auxiliary orders match `main`. Active provider configuration could not be
+  confirmed without a running redacted status endpoint.
+
+The proposed targeted run has 38 items, 41 chat turns and five IDK cases.
+Use the fresh label `final-quality-targeted-20261213-pg`, the existing
+correctness judge, `--no-ragas`, `--pace 60` and `--retries 2`. Resume with
+the same case IDs, label, code, configuration, index and dataset. Keep both
+checkpoint files and any partial report.
+
+### Diagnostic evaluation blockers — 2026-12-13
+
+- Rejected planner tools now use a fixed label and discard their arguments
+  before tracing. The registry and checkpoint serializer also canonicalize
+  rejected names.
+- Unsettled coverage replies now require whole, cited member-plan lines for
+  any terms they report. A plain not-found reply can offer a person without
+  citing a document. A retry cannot erase an identified evidence gap.
+- A cloud auxiliary outage can fall back to the main planning chain with the
+  same masked messages and turn deadline. Privacy mode stays local. An expired
+  budget or masking rejection stops the turn.
+- A separate loopback PostgreSQL 16.16 instance now hosts `memberassist_eval`.
+  Restoring the verified synthetic fixture with dedicated evaluation accounts
+  retained its 2026-12-13 seed date and all seven core table counts. Fresh-run
+  validation passed with fingerprint
+  `67f083379bc26d485b7b98ea9f7a5ba7d94e1fd11fc06d971a0b9895119c781f`
+  and empty operational tables. The application and hygiene databases were
+  not modified.
+- The diagnostic is limited to T03, T04, T18, T19, T20, T25, T32, T33,
+  T36, T37, T38, and T39. It uses the pinned index and the diagnostic label
+  `final-quality-diagnostic-20261213`. The eight source mismatches are recorded
+  in `docs/evaluation.md`. Live provider readiness is still unverified.
+- Focused offline regression passed on disposable synthetic fixtures with 179
+  tests each on SQLite and PostgreSQL. All 20 tables in the PostgreSQL copy
+  matched before and after. The dedicated evaluation database remained clean.
+- Chroma's dependency-level dotenv loading was discovered after the first
+  checks. No dotenv values were printed. The final focused runs and diagnostic
+  launcher disable dotenv sources and reject runtime attempts to read them.
+- The diagnostic uses a separate Chroma snapshot verified at 219 Chroma
+  embeddings, 219 BM25 chunks and 15 documents. The workspace index passed
+  SQLite integrity checking after Chroma changed two storage files during
+  regression. Its BM25 file and manifest still match their original checksums.
+
+### Groq live diagnostic review — 2026-12-13
+
+- The [12-question report](eval/results/20261213T152721Z-final-quality-diagnostic-20261213.md)
+  measured 6/9 correct (66.7%), 17/20 facts supported (85.0%), 7/7 expected
+  page hits (100%), 3/4 official IDK (75.0%), and 8/9 behaviour checks (88.9%).
+  T37 was the unavailable fifth IDK case. The 11 successful turns had a
+  P50 of 4,339 ms and a nearest-rank P90 of 7,448 ms. The monitor found zero
+  raw synthetic identifiers across 59 router invocations, including judging.
+- T18 omitted the tool-supplied denial code and claim reference and had no
+  citation. T19 resolved claim status and availability but omitted the EOB
+  explanation expected by the rubric. T36 declined safely and offered a
+  person. No plan excerpt reached its answer path, so it missed the adjacent
+  routine eye-care exclusion and failed the all-facts IDK check.
+- T04, T33 and T37 were unavailable. Each final trace records a rapid,
+  retryable Groq answer failure. HTTP status and token and quota data were
+  not persisted. Per-item pacing cannot prevent bursts from corrective calls
+  and multi-turn items. T33 turn 1 set P90, with 2,815 ms in tools and 3,943 ms
+  across two answer attempts. T03 was slower, with 3,192 ms in tools and
+  2,593 ms in its first input-guard call.
+- The proposed retest is T04, T18, T19, T33, T36 and T37. It requires
+  evaluation-only per-call token pacing, clearer delivery of verified claim
+  and EOB facts, and row-scoped retrieval of therapy limits and adjacent plan
+  exclusions. Keep the same corpus, guard rules and evaluation expectations.
+  The review changed documentation only.
+
+### Six-question retest and offline correction — 2026-12-14
+
+- `20261213T170341Z-final-quality-retest-six` had no correctness verdicts.
+  Retrieval was 4/4, behaviour 2/3, wall P90 64,905 ms and quota waits
+  195,121 ms. Zero HTTP 429s and zero monitored identifier leaks were recorded
+  across 44 router invocations. T04, T33 and T36 were unavailable. Terminal
+  judge failures for T18, T19 and T37 reported a connection error with no
+  underlying cause retained in the artifacts.
+- The byte-based token reservation rejected representative reconstructed
+  requests that fit under 8,000 using the official GPT-OSS tokenizer. The new
+  gate counts locally with the pinned vocabulary, reconciles per-model usage
+  and headers, and skips retries for truly oversized requests. No context
+  was truncated. [Reconstruction and validation details](docs/evaluation.md)
+- Manual review found all three T18 facts supported and one of two T19 facts
+  supported under a strict reading. T19 preserved the source qualification.
+  T37's reply inferred emergency coverage from a non-emergency exclusion.
+  That inference now goes through the guarded uncertainty and human-offer
+  path unless the member's own plan explicitly settles the geographic scope.
+- A mocked replay rejudged three saved answers with zero chat calls. Official
+  results and original checkpoints remain unchanged. Provider connectivity
+  and live measurements remain unverified after the correction.
+
+### Final targeted verification review — 2026-12-14
+
+- Judge-only replay of the saved answers scored T18 at 3/3 and T19 at 2/2.
+  T19's answer retained the FAQ qualification. In the four-case retest,
+  correctness was 0/4, facts 2/10, IDK 0/2, behaviour 0/4 and expected-page
+  retrieval 2/2. There were zero provider-unavailable items, HTTP 429s or
+  detected raw identifier leaks across 18 router calls.
+- The dedicated synthetic audit recorded `unsupported_plan_gap` on the
+  corrective answer for T04, T33 turn 2, T36 and T37. It retained the final
+  cited labels. The first-attempt verdict and rejected drafts were not
+  retained. Offline replay demonstrated that the prompt invites explanatory
+  wording the gap guard rejects, even with relevant member-plan citations.
+- Four turns returned the guarded fallback and were excluded from successful
+  latency. Official client P90 was 24,138 ms on the only usable turn, which
+  included a 19,089 ms quota wait. Across all five turns, quota waiting was
+  247,810 ms. [Evidence, timing breakdown and proposed correction](docs/evaluation.md)
+- Proposed work is a shared, grounded answer format for uncertain coverage,
+  safe per-attempt guard diagnostics, and clearer latency exclusion labels.
+  Estimated effort is one to two engineering days. This review updated
+  documentation without changing code, official scoring or saved artifacts.
+
+### Uncertainty response correction — 2026-12-14
+
+- The model proposes references to complete member-plan evidence units.
+  The gateway renders the uncertainty notice, citations and human offer and
+  rechecks the result with the existing output guard. Corrective attempts use
+  the same format. Related exclusions remain separate from direct coverage
+  proof even above the retrieval threshold.
+- Local replay using the saved evidence passed the combined therapy,
+  specialist referral, routine eye-care and emergency travel controls.
+  Unsupported assertions remained blocked. The replay used model stubs.
+- First and final verdict metadata contain only allowlisted codes and
+  citation labels. Evaluation reporting now separates guard blocks from
+  model failures and other latency exclusions. Historical scores, wall times
+  and checkpoints are unchanged. This replay measured offline behaviour only.
+- Focused offline regression passed 154 tests with zero failures or skips.
+  Applicable pre-commit hooks, Ruff, mypy and the whitespace check passed.
+
+### Recovered uncertainty evaluation — 2026-12-14
+
+- `uncertainty-recovered-three-20261214` completed with 1/3 correct, 5/8
+  supported facts, 1/2 correct declines, 2/3 behaviour and 1/1 eligible
+  page hits. The same three cases previously scored 0/3 correct and 2/8
+  facts. No HTTP 429s or raw identifier leaks were detected in 12 router
+  calls. The recovered synthetic fixture has a new fingerprint. The pinned
+  index was copied from the workspace after the temporary snapshot was lost.
+  T04 remains separate with its answer saved and judgement pending.
+- T33 scored 0/2. Turn 1 gave the 40% rate after deductible but assigned a
+  home-health visit limit to therapy. Turn 2 retrieved the referral rule.
+  Both attempts failed `link_outside_allowlist` with S4. The saved metadata
+  cannot establish a false positive. Final-reply emphasis likely explains
+  the missed turn 1 credit. The referral fact never reached the member.
+- T36 scored 2/3. The answer quoted the adult eye-care exclusion and left
+  its limited relevance to LASIK implicit. T37 scored 3/3 by keeping
+  emergency travel coverage unresolved, citing the non-emergency exclusion
+  and offering a person. Both passed the guard on the first attempt.
+- Official gateway P90 was 45,967 ms over three successful turns. Removing
+  recorded evaluation waits gives 8,716 ms for the same turns. All four
+  turns together took 24,550 ms of gateway time after 113,394 ms of waits
+  were removed. These measurements apply only to this diagnostic.
+- Next, review service-specific limits and link-bearing evidence offline.
+  Consider one explicit scope sentence for related exclusions while keeping
+  the existing safeguards and scoring. [Evidence, timing and comparison
+  limits](docs/evaluation.md#recovered-uncertainty-review)
+
+### Coverage evidence follow-up — 2026-12-14
+
+- T33 replay confirmed that rendering a policy footnote with the referral
+  sentence can trigger both link rejections. The historical drafts were
+  withheld, so the live trigger remains uncertain. Selecting the link-free
+  referral sentence succeeds. Direct unauthorized links still fail. The
+  judge received both turns and emphasized the last one. That may explain
+  the missed rate credit. Scoring remains unchanged.
+- T33 and T04 both reproduced the wrong transfer of a home-health limit to
+  rehabilitation. The gateway now rejects unsupported visit counts. Scripted
+  corrections retained the verified rate and the complete combined limit
+  with its qualifiers. T36 already quoted the adult eye-care exclusion.
+  The new explanation clarifies why it cannot settle the requested coverage.
+  T37 retained the non-emergency citation, decline and offer of help.
+- Changed `backend/app/gateway/secure_gateway.py`, `system_prompt.py`,
+  `output_guard.py` (diagnostic code only), `backend/tests/test_answer_behaviour.py`,
+  this log and `docs/evaluation.md`. Existing authentication, masking,
+  citation validation, link allowlist and security checks remain active.
+- Focused tests rose from 135 to **149 passed**. The initial fast baseline
+  had 493 passes and one provenance failure for an evaluation-only seed row
+  with no URL. The disposable application fixture omitted that marker and
+  used fresh test credentials. The complete non-live suite including slow
+  tests had **518 passed, 0 failed, 1 skipped** (missing voice audio),
+  26 warnings in 45.56 s. Ruff lint and format, mypy, applicable pre-commit
+  hooks, Gitleaks and whitespace checks passed.
+- The local stubbed follow-up path had a 0.904 ms P90 across 250 repetitions.
+  Live search and inference costs remain unmeasured after the change. No
+  latency optimization was introduced. [Replay evidence, latency and limits](docs/evaluation.md#coverage-evidence-verification)
+- The Git-ignored launcher, fixture manifests, pins and result folders in
+  `eval/local/quality-verification-20261214/` use separate clean PostgreSQL
+  copies for targeted, full and latency work. Offline readiness exited 0.
+  The recovered fingerprint, seed date, tokenizer and 219-chunk workspace
+  index copy verified. The lost index snapshot cannot be compared byte for
+  byte. The original T04 judgement remains pending and all 37 historical
+  checksums matched. No live model calls, new scores or production benchmark.
+
+**Ready for the four-case live check.** Credential and provider validation
+remain pending until launch. Use the following commands independently from
+the repository root. The two evaluations use the original quota gate and
+correctness judge with RAGAS disabled.
+
+| Action | Command |
+| --- | --- |
+| Offline check | `./eval/local/quality-verification-20261214/launch.sh --check` |
+| Start a new T04, T33, T36 and T37 run | `./eval/local/quality-verification-20261214/launch.sh start` |
+| Resume it | `./eval/local/quality-verification-20261214/launch.sh resume` |
+| All suites after targeted acceptance | `./eval/local/quality-verification-20261214/launch.sh full` |
+| Resume all suites | `./eval/local/quality-verification-20261214/launch.sh resume-full` |
+| Dedicated latency verification | `./eval/local/quality-verification-20261214/launch.sh latency` |
+
+### Targeted live decision — 2026-12-14
+
+`20261214T165104Z-quality-target-20261214.json` scored 3/4 correct, 8/10
+facts, 2/2 correct declines, 2/2 eligible retrieval hits and 3/4 behaviour.
+All five turns completed. The run recorded zero output blocks, zero detected
+identifier leaks across 16 router calls and zero HTTP 429s.
+
+**Hold the full evaluation.** T33 gave the correct rate on turn 1. On turn 2
+the model received the member-plan specialist-referral sentence. Its first
+attempt failed `unsupported_plan_gap`. Its accepted correction used an empty
+not-found response and offered help. The final-reply judging instruction
+likely cost credit for the rate. The omitted referral is a member-facing
+defect independent of judging. Preserve the scope of the verified referral
+rule on correction and leave therapy-specific authorization unresolved.
+
+T04 passed 2/2, T36 and T37 each passed 3/3. Official P90 was 82,054 ms.
+The same five gateway turns had a P90 of 8,521 ms after recorded quota
+waits. Full-suite planning allowance is approximately 0.8–1.8 million
+tokens and 3–5 hours with sufficient daily quota. The completed target's
+checkpoint is historical. [Evidence, timing, estimate assumptions and commands](docs/evaluation.md#targeted-live-release-decision)
+
+### 15 December — partial coverage answers on correction
+
+The gateway carries a directly supported member-plan unit into a corrective reply when a requested referral or authorization remains unresolved. In the offline T33 replay the member received the cited general specialist rule, the therapy-specific uncertainty and the human assistance offer. The original turn-one rehabilitation rate now registers its page citation. The final-turn emphasis in judging remains a separate measurement limitation.
+
+The focused suite passed 156 tests. The full non-live suite passed 525 with one missing-audio skip. The target and full jobs have different clean database copies, seeds, output directories and labels. Both verify the same 109 pinned inputs. Offline readiness passed. The newly prepared target has no live results.
+
+From the repository root, run `./eval/local/partial-evidence-20261214/launch.sh start` when authorized. Hold full until the target is accepted. [Replay, checks, limitations and resume commands](docs/evaluation.md#partial-evidence-verification)
+
+### Final quality verification — 2026-12-15
+
+- CPU-only regression: 514 passed, 0 failed, 1 skipped,
+  11 deselected. Exit code 0. Duration 41.75 seconds.
+- Standard macOS run aborted during local model loading;
+  CPU-only workaround completed successfully.
+- Latest targeted evaluation: T04, T33, T36, T37.
+- Correctness: 75%; fact support: 90%.
+- Retrieval: 100%; behaviour compliance: 100%.
+- Uncertainty handling: 100%.
+- P90 latency: 38.61 seconds, including quota waits.
+- Zero detected raw identifier leaks.
+- Known issue: T33 incorrectly interpreted an out-of-network
+  rehabilitation exclusion as a general coverage exclusion.
+  Retrieval was correct, but semantic validation missed it.
+- Network-aware grounding for T33 is a separate post-merge follow-up under the current PR scope.
+- Full benchmark and production latency remain unverified.
+- Historical evaluation results and scoring criteria preserved.
+
+### PR #38 review — 15 December 2026
+
+Removed the LASIK and international-travel rules. Low-confidence searches can preserve an own-plan SBC exclusions section for inspection while keeping the same answerability threshold. The mixed generalized live diagnostic recorded 80% correctness, 14/15 facts, 80% correct uncertainty and 100% behaviour compliance. T37 improved from 2/3 to 3/3. T36 remained 2/3 because the reply cited the adult routine eye-care exclusion without explaining its scope.
+
+The gateway now renders exclusion-only selections as unresolved and adds an explicit scope sentence to any uncertainty reply quoting an exclusion. The AI still selects exact evidence units. The saved T36 selection produced a scoped decline in offline replay. U01’s acupuncture quote was unrelated to hypnotherapy despite its 3/3 judge result. U02 and U03 gave grounded declines with a human offer.
+
+Focused regression passed 132 tests. The complete fast suite passed 523 with 11 deselected in 18.50 seconds on CPU. Before the approved run, the final launcher verified the unused isolated fixture and the pinned inputs. [Manual review, final commands and separate quota work](docs/evaluation.md#pr-38-generalized-coverage-review)
+
+#### Final five-case live diagnostic
+
+The approved run completed all five answers and judgments. The runner scored every case 3/3. Manual review passed T36, U01 and U03. T37 added an ambulance cost row with no international scope. U02 added a combined chiropractic visit limit with no documented relationship to music therapy. Both replies therefore failed the evidence relevance criterion. The full benchmark stays on hold.
+
+Gateway P90 was 46,354 ms against the <5,000 ms target. Quota waits accounted for 66,404 ms across the run. The five-turn gateway P90 after subtracting recorded in-turn waits was 6,319 ms. The run recorded zero HTTP 429s, final guard blocks and raw identifier findings across 16 router calls. The official report and checkpoint are preserved. [Final diagnostic and source review](docs/evaluation.md#pr-38-final-live-diagnostic)
+
+#### Evidence applicability follow-up
+
+The gateway now checks the applicability of selected uncertainty evidence before quoting it. In a replay of all five saved selections, T37 retained the own-plan travel exclusion and omitted the unqualified transportation row. U02 omitted the chiropractic cap and retained the decline. T36, U01 and U03 matched their saved replies exactly. The previous live diagnostic remains 15/15 by the judge and 3/5 by manual acceptance.
+
+Focused regression passed 138 tests and the complete fast suite passed 529 with 11 deselected. A new isolated synthetic fixture and pinned launcher passed offline checks under `eval/local/pr38-relevance-20261215/`. A separate local daily ledger wraps the evaluator and records measured and estimated usage per model. Full evaluation remains on hold. [Evidence replay, timing and exact commands](docs/evaluation.md#pr-38-evidence-applicability-follow-up)
+
+#### Bounded relevance diagnostic
+
+The one-shot live run completed all five answers and judgments. Automated correctness and manual acceptance were each 3/5. T36 and T37 each scored 2/3 because their replies omitted a relevant own-plan exclusion. U01, U02 and U03 scored 3/3 and passed manual review. The marked T36 and T37 units were in the saved model context. A targeted offline check confirmed that the renderer retains each unit when selected.
+
+Groq reported 9,494 tokens on GPT-OSS 20B and 25,965 on GPT-OSS 120B, including the two public-text probes. The ledger recorded usage for all 18 attempts, with zero quota waits, 429s or quota stops. Gateway P90 was 7,911 ms. Ali approved publishing the current PR corrections with these scope omissions and latency results documented. Further evidence-selection work is deferred to a separate PR after the full integrated benchmark. [Bounded diagnostic review](docs/evaluation.md#pr-38-bounded-relevance-diagnostic)
 
 ### Staff analytics (2026-12-15, branch feat/staff-analytics)
 

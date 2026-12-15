@@ -195,6 +195,36 @@ def estimate_cost(ctx: ToolContext, args: EstimateArgs) -> ToolResult:
     )
     rule = _rule(row, mapping.benefit_name, args.network)
 
+    if args.network == "out_of_network" and rule.is_covered and rule.coinsurance == 1:
+        from app.rag.answer import documented_network_exclusion
+
+        try:
+            excluded = documented_network_exclusion(plan.plan_id, rule.benefit_name)
+        except (ImportError, FileNotFoundError):
+            excluded = False
+        if excluded:
+            return ToolResult(
+                ok=True,
+                data={
+                    "procedure": mapping.notes or price.description,
+                    "procedure_code": code,
+                    "network": args.network,
+                    "plan_benefit": rule.benefit_name,
+                    "covered": False,
+                    "plan_rule": "Not covered in the plan's Summary of Benefits and Coverage",
+                    "estimate": None,
+                    "coverage_source": "Member plan Summary of Benefits and Coverage",
+                    "filing_discrepancy": (
+                        "A filing lists 100% member coinsurance; the plan document "
+                        "explicitly lists the same benefit as not covered in this network."
+                    ),
+                    "out_of_network_note": (
+                        "The member is responsible for the provider's bill for this excluded "
+                        "benefit. The provider can charge above the benchmark allowed amount."
+                    ),
+                },
+            )
+
     low = settle(price.avg_allowed, rule, left)
     data: dict[str, Any] = {
         "procedure": mapping.notes or price.description,

@@ -18,13 +18,40 @@ from __future__ import annotations
 import json
 import re
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
+from app.gateway.llm_router import AttemptResult, Completion, LlmError, Message, TurnTimeoutError
+
 #: Path the gateway reports when no language model could answer.
 MODEL_UNAVAILABLE = "llm_unavailable"
+OVERSIZED_REQUEST = "Request exceeds the evaluation token window"
+GPT_OSS_TOKENIZER_SHA256 = "0614fe83cadab421296e664e1f48f4261fa8fef6e03e63bb75c20f38e37d07d3"
+
+
+def load_gpt_oss_token_counter(path: Path) -> Callable[[str, list[Message]], int]:
+    """Use the official local GPT-OSS vocabulary. Never download in an eval."""
+    from tokenizers import Tokenizer
+
+    blob = path.read_bytes()
+    if sha256(blob).hexdigest() != GPT_OSS_TOKENIZER_SHA256:
+        raise ValueError("The GPT-OSS tokenizer does not match the pinned public vocabulary.")
+    tokenizer = Tokenizer.from_buffer(blob)
+
+    def count(model: str, messages: list[Message]) -> int:
+        if model not in {"openai/gpt-oss-120b", "openai/gpt-oss-20b"}:
+            raise ValueError("Groq token pacing requires a supported GPT-OSS model.")
+        # Count actual content and allow for Harmony framing and provider prefix.
+        return 128 + sum(
+            len(tokenizer.encode(m.content, add_special_tokens=False).ids) + 12 for m in messages
+        )
+
+    return count
+
 
 #: Words in a provider error that mean a quota for the whole day is spent.
 _DAILY = re.compile(
@@ -50,6 +77,132 @@ class QuotaExhaustedError(RuntimeError):
     """Every provider that was tried has spent its quota for the day."""
 
 
+def _duration(value: str) -> float:
+    if value.replace(".", "", 1).isdigit():
+        return float(value)
+    parts = re.fullmatch(r"(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?", value)
+    if not parts:
+        return 0.0
+    hours, minutes, seconds = parts.groups()
+    return int(hours or 0) * 3600 + int(minutes or 0) * 60 + float(seconds or 0)
+
+
+@dataclass
+class _Reservation:
+    at: float
+    tokens: int
+
+
+@dataclass
+class _GroqBudget:
+    limit: int
+    provider_limit: int | None = None
+    reservations: deque[_Reservation] = field(default_factory=deque)
+    remaining: int | None = None
+    reset_at: float = 0.0
+    retry_at: float = 0.0
+
+
+@dataclass
+class GroqPacer:
+    """Reserve tokens around actual Groq attempts in a serial evaluation."""
+
+    tpm: int
+    count_prompt: Callable[[str, list[Message]], int]
+    clock: Callable[[], float] = time.monotonic
+    sleep: Callable[[float], None] = time.sleep
+    wait_ms: int = 0
+    rate_limits: int = 0
+    _budgets: dict[str, _GroqBudget] = field(default_factory=dict)
+
+    def begin(
+        self,
+        provider: str,
+        model: str,
+        messages: list[Message],
+        max_tokens: int,
+        remaining: float | None,
+    ) -> tuple[int, AttemptResult | None]:
+        if provider not in {"groq", "groq_fast"}:
+            return 0, None
+        prompt = self.count_prompt(model, messages)
+        estimated = prompt + max_tokens
+        budget = self._budgets.setdefault(model, _GroqBudget(self.tpm))
+        started = self.clock()
+        waited_ms = 0
+        while True:
+            now = self.clock()
+            if estimated > budget.limit:
+                raise LlmError(
+                    provider,
+                    f"{OVERSIZED_REQUEST} (prompt {prompt} + output reservation {max_tokens} "
+                    f"> {budget.limit})",
+                    retryable=False,
+                )
+            while budget.reservations and budget.reservations[0].at <= now - 60:
+                budget.reservations.popleft()
+            if budget.reset_at <= now:
+                budget.remaining = None
+            sleep_until = max(now, budget.retry_at)
+            if budget.remaining is not None and budget.remaining < estimated:
+                sleep_until = max(sleep_until, budget.reset_at)
+            provider_budget_active = (
+                budget.remaining is not None
+                and budget.provider_limit is not None
+                and budget.provider_limit <= self.tpm
+            )
+            if not provider_budget_active:
+                tokens = sum(entry.tokens for entry in budget.reservations) + estimated
+                for entry in budget.reservations:
+                    if tokens <= budget.limit:
+                        break
+                    tokens -= entry.tokens
+                    sleep_until = max(sleep_until, entry.at + 60)
+            if sleep_until <= now:
+                break
+            if remaining is not None and sleep_until - started >= remaining:
+                raise TurnTimeoutError()
+            try:
+                self.sleep(sleep_until - now)
+            finally:
+                slept = round((self.clock() - now) * 1000)
+                waited_ms += slept
+                self.wait_ms += slept
+
+        reservation = _Reservation(now, estimated)
+        budget.reservations.append(reservation)
+        if budget.remaining is not None:
+            budget.remaining = max(0, budget.remaining - estimated)
+
+        def observe(result: Completion | None, error: LlmError | None) -> None:
+            headers = result.quota if result else error.quota if error else {}
+            observed_at = self.clock()
+            limit = headers.get("x-ratelimit-limit-tokens", "")
+            available = headers.get("x-ratelimit-remaining-tokens", "")
+            reset = _duration(headers.get("x-ratelimit-reset-tokens", ""))
+            if limit.isdigit() and int(limit) > 0:
+                budget.provider_limit = int(limit)
+                budget.limit = min(self.tpm, budget.provider_limit)
+            new_remaining = available.isdigit() and reset > 0
+            if new_remaining:
+                budget.remaining = int(available)
+                budget.reset_at = observed_at + reset
+                # Remaining tokens already reflect the earlier attempts.
+                if budget.provider_limit is not None and budget.provider_limit <= self.tpm:
+                    budget.reservations.clear()
+            if result and result.prompt_tokens is not None and result.completion_tokens is not None:
+                reservation.tokens = result.prompt_tokens + result.completion_tokens
+            if error and error.status == 429:
+                self.rate_limits += 1
+                reservation.tokens = 0
+                retry = _duration(headers.get("retry-after", "")) or retry_after_s(str(error))
+                budget.retry_at = observed_at + (retry if retry and retry > 0 else reset or 60)
+            if not new_remaining and budget.remaining is not None:
+                budget.remaining = max(0, budget.remaining + estimated - reservation.tokens)
+
+        return waited_ms, observe
+
+
 def provider_errors(text: str) -> list[str]:
     """Split a router error into one piece per provider.
 
@@ -65,12 +218,14 @@ def provider_errors(text: str) -> list[str]:
 
 
 def classify(text: str) -> str:
-    """``daily``, ``rate`` or ``other`` for one model failure.
+    """Classify a terminal quota rejection or a provider failure.
 
     ``daily`` only when every provider that actually failed reports a per-day
     quota (an unconfigured provider does not count either way). If even one
     provider hit a per-minute limit, waiting can still help, so it is ``rate``.
     """
+    if OVERSIZED_REQUEST in text or "Estimated request exceeds the evaluation token window" in text:
+        return "oversized"
     pieces = [p for p in provider_errors(text) if "not configured" not in p]
     if not pieces:
         return "other"
@@ -118,6 +273,7 @@ class Limits:
     sleep: Callable[[float], None] = field(default=time.sleep, repr=False)
     clock: Callable[[], float] = field(default=time.monotonic, repr=False)
     _last: float | None = field(default=None, repr=False)
+    rate_backoff_ms: int = 0
 
     def pace(self) -> None:
         """Wait until ``pace_s`` has passed since the previous paced call."""
@@ -133,7 +289,12 @@ class Limits:
         asked = retry_after_s(error_text)
         wait = asked + 1.0 if asked is not None else self.backoff_s * (2**attempt)
         wait = min(wait, self.max_wait_s)
-        self.sleep(wait)
+        started = self.clock()
+        try:
+            self.sleep(wait)
+        finally:
+            if classify(error_text) == "rate":
+                self.rate_backoff_ms += round((self.clock() - started) * 1000)
         return wait
 
 
@@ -144,16 +305,15 @@ class Limits:
 class Checkpoint:
     """Finished work, saved after every item so a stopped run can resume.
 
-    Lives in ``eval/results/`` (git-ignored). Holds masked text only: the
-    ``done`` events are the same ones the JSON report already keeps.
+    Lives in ``eval/results/`` (git-ignored). Stores only the masked transcript
+    and scoring metadata. Legacy checkpoints are projected onto that format
+    before they are written again.
     """
 
     path: Path
     testset_runs: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     conversation_ids: dict[str, int | None] = field(default_factory=dict)
     judgements: dict[str, dict[str, Any]] = field(default_factory=dict)
-    attacks: dict[str, dict[str, Any]] = field(default_factory=dict)
-    benign: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: Router calls and leak findings from every invocation that has
     #: contributed to this run, not just the one writing the final report —
     #: an item skipped because it is already in `testset_runs` made no call in
@@ -162,6 +322,11 @@ class Checkpoint:
     item_dates: dict[str, str] = field(default_factory=dict)
     router_calls: int = 0
     leaks: list[dict[str, str]] = field(default_factory=list)
+    masked_facts: dict[str, list[str]] = field(default_factory=dict)
+    ragas_calls: int = 0
+    quota_wait_ms: int = 0
+    rate_backoff_ms: int = 0
+    provider_429s: int = 0
 
     @classmethod
     def load(cls, path: Path) -> Checkpoint:
@@ -169,16 +334,43 @@ class Checkpoint:
         if not path.exists():
             return cls(path=path)
         data = json.loads(path.read_text(encoding="utf-8"))
+        from scripts.eval_harness import Turn
+
+        masked_facts = data.get("masked_facts", {})
+        judgements = {}
+        for item_id, judgement in data.get("judgements", {}).items():
+            verdicts = judgement.get("verdicts", [])
+            facts = masked_facts.get(item_id, [])
+            judgements[item_id] = {
+                "item_id": item_id,
+                "verdicts": [
+                    {
+                        "fact": facts[index] if index < len(facts) else f"Fact {index + 1}",
+                        "verdict": verdict["verdict"],
+                    }
+                    for index, verdict in enumerate(verdicts)
+                ],
+                "error": "previous judge error" if judgement.get("error") else "",
+                "model": judgement.get("model", ""),
+            }
         return cls(
             path=path,
-            testset_runs=data.get("testset_runs", {}),
+            testset_runs={
+                item_id: [Turn(**turn).checkpoint() for turn in turns]
+                for item_id, turns in data.get("testset_runs", {}).items()
+            },
             conversation_ids=data.get("conversation_ids", {}),
-            judgements=data.get("judgements", {}),
-            attacks=data.get("attacks", {}),
-            benign=data.get("benign", {}),
+            judgements=judgements,
             item_dates=data.get("item_dates", {}),
             router_calls=data.get("router_calls", 0),
-            leaks=data.get("leaks", []),
+            leaks=[
+                {"label": leak["label"], "excerpt": "<<<FOUND>>>"} for leak in data.get("leaks", [])
+            ],
+            masked_facts=masked_facts,
+            ragas_calls=data.get("ragas_calls", 0),
+            quota_wait_ms=data.get("quota_wait_ms", 0),
+            rate_backoff_ms=data.get("rate_backoff_ms", 0),
+            provider_429s=data.get("provider_429s", 0),
         )
 
     def save(self) -> None:
