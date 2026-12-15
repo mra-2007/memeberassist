@@ -69,6 +69,8 @@ How to choose:
   -> search_plan_documents. ANY question about whether the plan covers or pays for something is
   coverage, however unusual: search, do
   not choose out_of_scope. The documents decide whether it is covered.
+- coverage of one named service ("is an MRI covered?", "my copay for urgent care") -> also
+  get_plan_benefit with the service, for the member's exact cost-sharing row.
 - claim: a claim's status or why it was denied -> get_claim (pass the claim placeholder, or
   "which": "latest" / "latest_denied" when no claim is named). For a denied claim also call
   search_plan_documents with a question about that denial reason or how to appeal.
