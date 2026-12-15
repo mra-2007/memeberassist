@@ -2,6 +2,7 @@ import RefillCards from '../components/RefillCards'
 import ProviderCards from '../components/ProviderCards'
 import SourceCitation from '../components/SourceCitation'
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import type { FormEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
@@ -13,6 +14,7 @@ import {
   ThumbsDown,
   Headphones,
   ShieldCheck,
+  ShieldAlert,
   AlertCircle,
   LoaderCircle,
   Mic,
@@ -106,23 +108,31 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
           void signOut().catch(() => undefined)
         }}
         actions={
-          <button
-            type="button"
-            aria-expanded={showSecurity}
-            onClick={() => setShowSecurity(!showSecurity)}
-            className={`btn-ghost px-3 py-2 text-xs ${
-              showSecurity ? '!border-tide-300/60 !bg-tide-400/10 !text-tide-200' : ''
-            }`}
-          >
-            <ShieldCheck size={15} aria-hidden="true" />
-            Security view
-            <span
-              aria-hidden="true"
-              className={`size-1.5 rounded-full transition-colors ${
-                chat.latestResponse ? 'bg-kelp-400' : 'bg-ink-500'
+          <>
+            {user.role === 'member' && (
+              <Link to="/red-team" className="btn-ghost px-3 py-2 text-xs">
+                <ShieldAlert size={15} aria-hidden="true" />
+                Red team
+              </Link>
+            )}
+            <button
+              type="button"
+              aria-expanded={showSecurity}
+              onClick={() => setShowSecurity(!showSecurity)}
+              className={`btn-ghost px-3 py-2 text-xs ${
+                showSecurity ? '!border-tide-300/60 !bg-tide-400/10 !text-tide-200' : ''
               }`}
-            />
-          </button>
+            >
+              <ShieldCheck size={15} aria-hidden="true" />
+              Security view
+              <span
+                aria-hidden="true"
+                className={`size-1.5 rounded-full transition-colors ${
+                  chat.latestResponse ? 'bg-kelp-400' : 'bg-ink-500'
+                }`}
+              />
+            </button>
+          </>
         }
       />
 
