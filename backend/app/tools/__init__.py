@@ -8,6 +8,7 @@ from app.tools import (
     cost_estimator,
     handoff,
     pa,
+    plan_benefits,
     plan_documents,
     refills,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "cost_estimator",
     "handoff",
     "pa",
+    "plan_benefits",
     "plan_documents",
     "refills",
 ]
