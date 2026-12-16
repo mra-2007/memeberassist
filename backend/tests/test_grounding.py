@@ -177,3 +177,10 @@ def test_grounding_adds_to_other_failures_rather_than_replacing_them() -> None:
     assert {"dosage_advice", "citation_not_retrieved", "figure_not_in_sources"} <= set(
         verdict.failures
     )
+
+
+def test_the_security_view_keeps_the_grounding_failure_code() -> None:
+    from app.gateway.output_guard import guard_attempts_metadata
+
+    kept = guard_attempts_metadata({"first": {"failures": ["figure_not_in_sources"], "cited": []}})
+    assert kept["first"]["failures"] == ["figure_not_in_sources"]

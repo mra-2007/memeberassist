@@ -92,6 +92,7 @@ _FAILURE_CODES = {
     "unsettled_plan_question",
     "missing_verified_denial_details",
     "missing_sourced_eob_explanation",
+    "figure_not_in_sources",
     *(f"raw_{name}" for name, _ in _RAW_IDENTIFIERS),
 }
 
