@@ -1685,3 +1685,22 @@ where the out-of-pocket maximum stops all further cost, with a per-visit bar cha
   $960 worked example then $240 coinsurance, the out-of-pocket cap ($220 then $0), custom
   price, copay below price, not-covered service counting toward nothing, input refusals,
   API validation and role check. ruff, mypy, build, lint, prettier clean.
+
+## Standout feature — Plan matchmaker (2026-12-15)
+
+Member page at `/plan-match` (linked from "My plan at a glance"). The member's claims for the
+plan year are replayed, oldest first, under every plan on file for the same year and state,
+each starting from a fresh deductible and out-of-pocket maximum, and the plans are ranked by
+what the member would have paid out of pocket.
+
+- **No language model.** `app/services/plan_match.py` uses the same rules the claims were
+  settled with: provider network flag decides the tier; HMO/EPO pay nothing out of network;
+  uncovered benefits are the member's in full and count toward neither limit; otherwise
+  `cost_sharing.settle` / `settle_out_of_network` (with the balance bill). Claims denied for a
+  missing prior authorization or as duplicates are left out (paperwork, not plan design).
+- **Honest limits, shown on the page:** monthly premiums are not in the data, so this is
+  out-of-pocket cost only; past use does not predict next year's. Audited as `plan_match_view`.
+- **Evidence (cloud workspace):** `tests/test_plan_match.py` 6 passed, every figure worked out
+  by hand in the test (HMO out-of-network denial, PPO balance bill, uncovered benefit, ranking,
+  saving, scope to the plan year and the member's own claims, API role and audit row). ruff,
+  mypy, build, lint, prettier clean.

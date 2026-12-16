@@ -13,6 +13,7 @@ const Admin = lazy(() => import('./pages/Admin'))
 const RedTeam = lazy(() => import('./pages/RedTeam'))
 const PlanGlance = lazy(() => import('./pages/PlanGlance'))
 const CostWhatIf = lazy(() => import('./pages/CostWhatIf'))
+const PlanMatchmaker = lazy(() => import('./pages/PlanMatchmaker'))
 import type { UserRole } from './types/auth'
 
 function getHomePath(role: UserRole): string {
@@ -144,6 +145,17 @@ function AppRoutes() {
                 element={
                   user && user.role === 'member' ? (
                     <CostWhatIf key={user.username} user={user} signOut={auth.signOut} />
+                  ) : (
+                    <Navigate to={home} replace />
+                  )
+                }
+              />
+
+              <Route
+                path="/plan-match"
+                element={
+                  user && user.role === 'member' ? (
+                    <PlanMatchmaker key={user.username} user={user} signOut={auth.signOut} />
                   ) : (
                     <Navigate to={home} replace />
                   )
