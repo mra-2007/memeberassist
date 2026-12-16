@@ -1630,3 +1630,22 @@ Focused regression passed 138 tests and the complete fast suite passed 529 with 
 The one-shot live run completed all five answers and judgments. Automated correctness and manual acceptance were each 3/5. T36 and T37 each scored 2/3 because their replies omitted a relevant own-plan exclusion. U01, U02 and U03 scored 3/3 and passed manual review. The marked T36 and T37 units were in the saved model context. A targeted offline check confirmed that the renderer retains each unit when selected.
 
 Groq reported 9,494 tokens on GPT-OSS 20B and 25,965 on GPT-OSS 120B, including the two public-text probes. The ledger recorded usage for all 18 attempts, with zero quota waits, 429s or quota stops. Gateway P90 was 7,911 ms. Ali approved publishing the current PR corrections with these scope omissions and latency results documented. Further evidence-selection work is deferred to a separate PR after the full integrated benchmark. [Bounded diagnostic review](docs/evaluation.md#pr-38-bounded-relevance-diagnostic)
+
+### Staff analytics (2026-12-15, branch feat/staff-analytics)
+
+Standout plan item B. New admin-only router `/api/analytics` (beside, not replacing, Phase 17's
+`/api/admin/analytics`): a catalogue of four fixed, aggregate-only SQL templates
+(`app/services/analytics_templates.py`): claim denial rate by reason, top services by cost,
+prior-authorization turnaround, handoff volume. Callers pick a template id and parameter values
+only; every value is checked against an allowlist or range, unknown parameters are refused, and
+no template selects a member, claim or provider identifier. `POST /api/analytics/ask` lets the
+aux LLM (via `llm_router`, after the input guard and the masker) choose a template id and
+parameters; the model never writes SQL and never sees rows. Each ask is written to the audit
+chain (`analytics_query`). UI: "Staff analytics" tab on the admin console
+(`frontend/src/pages/Analytics.tsx`), one bar chart and an exact-values table per report.
+
+Evidence (cloud, 2026-12-15): `tests/test_staff_analytics.py` 27 passed, 1 skipped (the
+seeded-PostgreSQL check runs on the laptop); fast suite 386 passed (same 3 failed / 28 errors
+as `main` here, all from the unseeded cloud database). Member, provider and agent get 403;
+signed out gets 401. Screenshot: `reports/standout/B-staff-analytics.png` (throwaway SQLite
+fixture). Still owed on the laptop: the seeded test and one live "ask" with a real model.
