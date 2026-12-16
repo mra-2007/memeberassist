@@ -1080,6 +1080,7 @@ class _Run:
             "draft_appeal_letter": "Drafting your appeal letter…",
             "find_provider": "Finding providers…",
             "get_my_refills": "Checking your refills…",
+            "get_plan_benefit": "Checking your plan's benefit…",
         }
         ctx = ToolContext(
             db=self.db, user=self.user, member=self.member, vault=self.vault,

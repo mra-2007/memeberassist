@@ -1,0 +1,247 @@
+"""Plan-record lookup: the member's exact cost-sharing rule for one service.
+
+Answers "is an MRI covered, and what do I pay?" from the member's own plan
+filing in PostgreSQL (``plans`` and ``plan_benefits``, loaded from the CMS
+Marketplace PUFs) instead of from document search alone. The service is
+matched to the plan's benefit category with the verified mapping files
+(``procedure_synonyms.csv`` and ``code_to_benefit.csv``); when no procedure
+phrase matches, the words are compared with the plan's own category names
+(a plain lookup, not AI).
+
+The member comes only from the verified session (``ctx.member``). The tool has
+no argument that could name another member or plan. No amount is calculated
+here: the rule is reported as filed, and the cost-sharing type is named by
+``app/services/cost_sharing.BenefitRule``, the same class the estimator uses.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import select
+
+from app.db.models import Member, Plan, PlanBenefit
+from app.gateway.tool_registry import Tool, ToolContext, ToolResult, register
+from app.services.cost_sharing import BenefitRule
+from app.tools.reference import code_benefits, match_procedures
+
+NETWORK_TIERS = ("in_network", "out_of_network")
+
+#: Words that say nothing about which benefit is meant.
+_FILLER = frozenset(
+    {"a", "an", "and", "the", "my", "of", "for", "to", "in", "on", "or", "is", "get", "getting",
+     "service", "services", "cost", "costs", "covered", "coverage", "plan", "benefit"}
+)  # fmt: skip
+
+AUTHORIZATION_NOTE = (
+    "A general procedure flag is not confirmation of this plan's authorization requirements."
+)
+
+
+class PlanBenefitArgs(BaseModel):
+    """Arguments for ``get_plan_benefit``. There is deliberately no member argument."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    service: str = Field(
+        min_length=2,
+        max_length=120,
+        description='the service in plain words or a 5-digit code, e.g. "knee MRI", "urgent care"',
+    )
+    network: Literal["in_network", "out_of_network"] | None = Field(
+        default=None, description='"in_network" or "out_of_network"; omit to get both'
+    )
+
+    @field_validator("network", mode="before")
+    @classmethod
+    def _normalise_network(cls, value: object) -> object:
+        """Accept "in-network", "Out of network" or empty, as models send them."""
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        if isinstance(value, str):
+            key = value.strip().lower().replace("-", "_").replace(" ", "_")
+            if key in ("in_network", "innetwork", "in"):
+                return "in_network"
+            if key in ("out_of_network", "outofnetwork", "out_network", "oon", "out"):
+                return "out_of_network"
+        return value
+
+
+@dataclass(frozen=True)
+class BenefitMatch:
+    """Which plan benefit category a service falls under, and how it was found.
+
+    Attributes:
+        benefit_name: The plan's benefit category.
+        procedure_code: The HCPCS code, when a procedure phrase or code matched.
+        procedure: Plain description of that procedure.
+        matched_by: ``procedure_mapping`` or ``benefit_name``.
+    """
+
+    benefit_name: str
+    procedure_code: str | None
+    procedure: str | None
+    matched_by: str
+
+
+class AmbiguousServiceError(LookupError):
+    """The service words fit more than one benefit category equally well."""
+
+    def __init__(self, candidates: list[str]) -> None:
+        super().__init__(", ".join(candidates))
+        self.candidates = candidates
+
+
+def _words(text: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in _FILLER]
+
+
+def match_benefit(service: str, benefit_names: list[str]) -> BenefitMatch | None:
+    """Map a service to one of the plan's benefit categories.
+
+    A known procedure phrase or code wins (verified mapping files). Otherwise
+    each category scores one point per service word that starts one of its
+    words ("mri" matches "MRIs"); the single best category is returned.
+
+    Raises:
+        AmbiguousServiceError: when two or more categories tie for best.
+    """
+    codes = match_procedures(service)
+    if codes:
+        mapping = code_benefits()[codes[0]]
+        return BenefitMatch(
+            mapping.benefit_name, mapping.hcpcs_code, mapping.notes, "procedure_mapping"
+        )
+
+    wanted = _words(service)
+    if not wanted:
+        return None
+    scores: dict[str, int] = {}
+    for name in benefit_names:
+        name_words = re.findall(r"[a-z0-9]+", name.lower())
+        score = sum(1 for w in wanted if any(nw.startswith(w) for nw in name_words))
+        if score:
+            scores[name] = score
+    if not scores:
+        return None
+    best = max(scores.values())
+    top = sorted(name for name, score in scores.items() if score == best)
+    if len(top) > 1:
+        raise AmbiguousServiceError(top[:5])
+    return BenefitMatch(top[0], None, None, "benefit_name")
+
+
+def _percent(fraction: Decimal | None) -> str | None:
+    """A stored coinsurance fraction (0.4) shown as the filing states it (40%)."""
+    if fraction is None:
+        return None
+    return f"{fraction * 100:.2f}".rstrip("0").rstrip(".") + "%"
+
+
+def _rule_view(row: PlanBenefit) -> dict[str, Any]:
+    rule = BenefitRule(
+        benefit_name=row.benefit_name,
+        network_tier=row.network_tier,
+        copay=row.copay,
+        coinsurance=row.coinsurance,
+        after_deductible=row.after_deductible,
+        is_covered=row.is_covered,
+        display_text=row.display_text,
+    )
+    return {
+        "network": row.network_tier,
+        "covered": row.is_covered,
+        "plan_wording": row.display_text,
+        "cost_sharing_type": rule.kind,
+        "copay": f"${row.copay:,.2f}" if row.copay is not None else None,
+        "coinsurance": _percent(row.coinsurance),
+        "after_deductible": row.after_deductible,
+    }
+
+
+def lookup_plan_benefit(
+    ctx: ToolContext, member: Member, service: str, network: str | None = None
+) -> ToolResult:
+    """The member's plan rule for one service, as a tool result.
+
+    Shared with ``before_visit`` so both tools read the plan the same way.
+    ``member`` must be the session's member; callers never pass anything else.
+    """
+    plan = ctx.db.get(Plan, member.plan_id)
+    if plan is None:
+        return ToolResult(ok=False, error="Your plan record is not available right now.")
+    rows = ctx.db.scalars(select(PlanBenefit).where(PlanBenefit.plan_id == plan.plan_id)).all()
+    names = sorted({row.benefit_name for row in rows})
+    try:
+        match = match_benefit(service, names)
+    except AmbiguousServiceError as error:
+        return ToolResult(
+            ok=False,
+            error=(
+                "That service fits more than one benefit in your plan: "
+                f"{', '.join(error.candidates)}. Which one do you mean?"
+            ),
+        )
+    if match is None:
+        return ToolResult(
+            ok=False,
+            error="I couldn't match that service to a benefit in your plan's filing.",
+        )
+
+    tiers = (network,) if network else NETWORK_TIERS
+    found = sorted(
+        (r for r in rows if r.benefit_name == match.benefit_name and r.network_tier in tiers),
+        key=lambda r: NETWORK_TIERS.index(r.network_tier),
+    )
+    data: dict[str, Any] = {
+        "service_asked": service,
+        "plan": plan.name,
+        "plan_type": plan.plan_type,
+        "metal_level": plan.metal_level,
+        "plan_year": plan.year,
+        "plan_benefit": match.benefit_name,
+        "matched_by": match.matched_by,
+        "rules": [_rule_view(r) for r in found],
+        "plan_deductible": f"${plan.deductible_ind:,.2f}",
+        "plan_out_of_pocket_maximum": f"${plan.oop_max_ind:,.2f}",
+        "source": f"Plan filing ({plan.source})",
+        "source_url": plan.source_url,
+    }
+    if match.procedure_code:
+        mapping = code_benefits()[match.procedure_code]
+        data["procedure_code"] = match.procedure_code
+        data["procedure"] = match.procedure
+        data["prior_authorization_commonly_required"] = mapping.pa_commonly_required
+        data["authorization_note"] = AUTHORIZATION_NOTE
+    missing = [t for t in tiers if t not in {r.network_tier for r in found}]
+    if missing:
+        data["not_in_filing"] = [
+            f"{t.replace('_', '-')}: not listed in this plan's filing" for t in missing
+        ]
+    return ToolResult(ok=True, data=data)
+
+
+def get_plan_benefit(ctx: ToolContext, args: PlanBenefitArgs) -> ToolResult:
+    """Return the member's copay, coinsurance and deductible rule for one service."""
+    if ctx.member is None:
+        return ToolResult(ok=False, error="This is only available to members.")
+    return lookup_plan_benefit(ctx, ctx.member, args.service, args.network)
+
+
+register(
+    Tool(
+        name="get_plan_benefit",
+        description=(
+            "The member's own plan rule for one service, from their plan's filing: whether it "
+            "is covered, the copay or coinsurance, and whether the deductible applies first, "
+            "in network and out of network. Use for 'is X covered' and 'what is my copay for X'."
+        ),
+        args_model=PlanBenefitArgs,
+        roles=frozenset({"member"}),
+        handler=get_plan_benefit,
+    )
+)
