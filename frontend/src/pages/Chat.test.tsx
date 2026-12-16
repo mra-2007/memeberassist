@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import Chat from './Chat'
 import type { User } from '../types/auth'
@@ -33,8 +34,11 @@ const done: DoneEvent = {
 function setup(chat: (path: string, init: RequestInit | undefined) => Response) {
   document.cookie = 'ma_csrf=test-csrf-token'
   const fetchMock = mockFetch({ '/api/chat': chat, '/api/auth/me': () => json({ user: member }) })
+  // The chat header links to other pages, so it renders inside a router as in the app.
   const view = render(
-    <Chat user={member} signOut={vi.fn().mockResolvedValue(undefined)} error={null} />,
+    <MemoryRouter>
+      <Chat user={member} signOut={vi.fn().mockResolvedValue(undefined)} error={null} />
+    </MemoryRouter>,
   )
   return { fetchMock, ...view }
 }
