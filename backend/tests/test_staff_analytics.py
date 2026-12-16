@@ -402,8 +402,9 @@ def test_templates_on_seeded_database_match_sql() -> None:
         decided = session.scalar(
             select(func.count()).select_from(PaRequest).where(PaRequest.decided_at.is_not(None))
         )
-        for group_by in ("service", "day"):
-            templates.run(session, "pa_turnaround", {"group_by": "service"})
+        # Every grouping runs on the real database (PostgreSQL date and interval SQL).
+        templates.run(session, "pa_turnaround", {"group_by": "service"})
+        for group_by in ("status", "day"):
             templates.run(session, "handoff_volume", {"group_by": group_by})
     assert sum(r["denied"] for r in out["denial_rate_by_reason"]["rows"]) == denied
     assert sum(r["handoffs"] for r in out["handoff_volume"]["rows"]) == handoffs
