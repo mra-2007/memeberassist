@@ -24,9 +24,10 @@ from rich.table import Table
 
 from app.ai import registry
 from app.config import get_settings
+from app.gateway.llm_router import provider_chain
 from scripts._common import console, setup_logging
-
-HERO = "M10234"
+from scripts.eval_data import validate_database
+from scripts.eval_harness import HERO, Turn, percentile
 
 #: (question, is it answered from the plan documents?)
 QUESTIONS: list[tuple[str, bool]] = [
@@ -84,25 +85,31 @@ def _ask(client: TestClient, text: str, conversation: int | None) -> dict[str, A
     return done
 
 
-def _p(values: list[int], q: float) -> int:
-    if not values:
-        return 0
-    ordered = sorted(values)
-    return ordered[min(len(ordered) - 1, round(q * (len(ordered) - 1)))]
-
-
 def main(argv: list[str] | None = None) -> int:
     """Run the questions and print per-stage timings with p50/p90."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rounds", type=int, default=1)
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
+    if args.rounds < 1:
+        parser.error("--rounds must be at least 1")
     setup_logging(args.verbose)
 
     settings = get_settings()
     if not settings.demo_password:
         console.print("[red]DEMO_PASSWORD is not set in .env.[/red]")
         return 2
+    try:
+        seed = validate_database(resume=True)
+    except ValueError as error:
+        console.print(f"[red]Latency benchmark refused: {error}[/red]")
+        return 2
+    console.print(f"Synthetic seed date {seed['seed_date']}, {args.rounds} round(s)")
+    console.print(f"Main provider order {', '.join(provider_chain())}")
+    console.print(
+        f"Provider timeout {settings.llm_timeout_seconds:g} s, "
+        f"turn budget {settings.chat_turn_timeout_seconds or 'unset'}"
+    )
 
     from app.main import create_app
 
@@ -121,11 +128,22 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
         table = Table(title="Latency per question (ms)")
-        columns = ("Question", "Path", "Total", "Plan", "Tools", "Search", "Answer", "Providers")
+        columns = (
+            "Question",
+            "Path",
+            "Total",
+            "Wall",
+            "Plan",
+            "Tools",
+            "Search",
+            "Answer",
+            "Attempts",
+        )
         for column in columns:
             table.add_column(column, overflow="fold")
         doc_totals: list[int] = []
         all_totals: list[int] = []
+        unavailable: list[int] = []
 
         for _ in range(args.rounds):
             conversation: int | None = None
@@ -135,14 +153,18 @@ def main(argv: list[str] | None = None) -> int:
                 _forget_searches()
                 done = _ask(client, question, conversation)
                 if "error" in done:
-                    table.add_row(question, done["error"], str(done["wall_ms"]), *[""] * 5)
+                    table.add_row(question, done["error"], "", str(done["wall_ms"]), *[""] * 5)
+                    unavailable.append(done["wall_ms"])
                     continue
                 conversation = done.get("conversation_id", conversation)
                 trace = done.get("trace", {})
                 timings = trace.get("timings", {})
                 total = int(trace.get("total_ms") or done["wall_ms"])
                 plan = sum(v for k, v in timings.items() if k.startswith("plan"))
-                providers = ", ".join(m["provider"] for m in trace.get("models", []))
+                attempts = ", ".join(
+                    f"{a['stage']} {a['provider']} {a['ms']} ms ({a['outcome']})"
+                    for a in trace.get("provider_attempts", [])
+                )
                 search = next(
                     (
                         t["ms"]
@@ -152,27 +174,44 @@ def main(argv: list[str] | None = None) -> int:
                     None,
                 )
                 table.add_row(
-                    question, str(done.get("path")), str(total), str(plan or ""),
+                    question, str(done.get("path")), str(total), str(done["wall_ms"]), str(plan or ""),
                     str(timings.get("tools", "")), "" if search is None else str(search),
-                    str(timings.get("answer", "")), providers,
+                    str(sum(v for k, v in timings.items() if k.startswith("answer")) or ""), attempts,
                 )  # fmt: skip
+                if not Turn(text="", status=200, done=done).available:
+                    unavailable.append(total)
+                    continue
                 all_totals.append(total)
                 if from_documents and done.get("path") in ("answered", "not_found"):
                     doc_totals.append(total)
 
         console.print(table)
         target = 5000
-        p90 = _p(doc_totals, 0.9)
+        p90 = percentile(doc_totals, 0.9)
         console.print(
-            f"\nDocument questions: p50 {_p(doc_totals, 0.5)} ms | p90 {p90} ms "
-            f"({len(doc_totals)} answers) | target p90 < {target} ms -> "
-            + ("[green]met[/green]" if p90 and p90 < target else "[red]not met[/red]")
-        )
-        console.print(
-            f"All questions:      p50 {_p(all_totals, 0.5)} ms | p90 {_p(all_totals, 0.9)} ms"
+            "\nDocument questions: "
+            + (
+                f"p50 {percentile(doc_totals, 0.5)} ms | p90 {p90} ms"
+                if doc_totals
+                else "unmeasured"
+            )
+            + f" ({len(doc_totals)} answers) | target p90 < {target} ms -> "
+            + (
+                "[green]met[/green]"
+                if p90 and p90 < target and not unavailable
+                else "[red]not met[/red]"
+            )
         )
         if all_totals:
+            console.print(
+                f"Successful turns: p50 {percentile(all_totals, 0.5)} ms | "
+                f"p90 {percentile(all_totals, 0.9)} ms ({len(all_totals)} turns)"
+            )
             console.print(f"Mean of all:        {int(statistics.mean(all_totals))} ms")
+        if unavailable:
+            console.print(
+                f"Unavailable turns: {len(unavailable)} | p90 {percentile(unavailable, 0.9)} ms"
+            )
     return 0
 
 

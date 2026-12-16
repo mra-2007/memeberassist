@@ -13,6 +13,7 @@ const Admin = lazy(() => import('./pages/Admin'))
 const PlanGlance = lazy(() => import('./pages/PlanGlance'))
 const CostWhatIf = lazy(() => import('./pages/CostWhatIf'))
 const PlanMatchmaker = lazy(() => import('./pages/PlanMatchmaker'))
+const RedTeam = lazy(() => import('./pages/RedTeam'))
 import type { UserRole } from './types/auth'
 
 function getHomePath(role: UserRole): string {
@@ -60,7 +61,10 @@ function AppRoutes() {
   const location = useLocation()
 
   const user = auth.user
-  const customer = !user || user.role === 'member' || user.role === 'provider'
+  // The red-team panel is a staff-style screen, so it keeps the console look.
+  const customer =
+    (!user || user.role === 'member' || user.role === 'provider') &&
+    location.pathname !== '/red-team'
 
   if (auth.loading) {
     return (
@@ -141,6 +145,17 @@ function AppRoutes() {
                 element={
                   user && user.role === 'member' ? (
                     <PlanMatchmaker key={user.username} user={user} signOut={auth.signOut} />
+                  ) : (
+                    <Navigate to={home} replace />
+                  )
+                }
+              />
+
+              <Route
+                path="/red-team"
+                element={
+                  user && user.role === 'member' ? (
+                    <RedTeam user={user} signOut={auth.signOut} error={auth.error} />
                   ) : (
                     <Navigate to={home} replace />
                   )

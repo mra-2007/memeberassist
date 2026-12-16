@@ -1,23 +1,15 @@
 import { FileText, ExternalLink } from 'lucide-react'
 import type { ChatSource } from '../types/chat'
+import { getSafeUrl } from '../lib/safeUrl'
 
-function getSafeUrl(value: string | null): string | null {
-  if (!value) return null
-
-  try {
-    const url = new URL(value)
-
-    if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) {
-      return url.href
-    }
-
-    return null
-  } catch {
-    return null
-  }
+interface SourceCitationProps {
+  source: ChatSource
+  /** When given, the chip opens the source panel instead of the document. */
+  onOpen?: (label: string) => void
+  active?: boolean
 }
 
-export default function SourceCitation({ source }: { source: ChatSource }) {
+export default function SourceCitation({ source, onOpen, active = false }: SourceCitationProps) {
   const url = getSafeUrl(source.url)
 
   const content = (
@@ -39,6 +31,22 @@ export default function SourceCitation({ source }: { source: ChatSource }) {
 
   const style =
     'inline-flex max-w-full items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-xs text-ink-200'
+
+  if (onOpen) {
+    return (
+      <button
+        type="button"
+        onClick={() => onOpen(source.label)}
+        aria-pressed={active}
+        aria-label={`Show source ${source.label}: ${source.title}`}
+        className={`${style} text-left transition hover:-translate-y-0.5 hover:border-tide-300/45 hover:bg-tide-400/10 hover:text-tide-100 ${
+          active ? '!border-tide-300/60 !bg-tide-400/10' : ''
+        }`}
+      >
+        {content}
+      </button>
+    )
+  }
 
   if (!url) {
     return <span className={style}>{content}</span>
