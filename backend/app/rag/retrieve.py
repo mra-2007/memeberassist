@@ -86,6 +86,34 @@ OWN_PLAN_WEIGHT = 1.5
 #: answer, not a diversity problem.
 MAX_CHUNKS_PER_SHARED_DOC = 2
 
+#: How much more the cross-encoder score of a chunk from the member's own plan
+#: counts when the final top five are chosen.
+#:
+#: The cross-encoder scores how well a passage *reads* as an answer, not whose
+#: rule it is. A Medicare manual paragraph on therapy (Medicare rules, which do
+#: not apply to a Marketplace plan) or a glossary definition of "deductible"
+#: reads as a better match than the terse row of the member's own Summary of
+#: Benefits that actually answers the question, so the shared text took the top
+#: slots and the member's own row came fourth or fifth, or not at all.
+#:
+#: Only the order changes. ``rerank_score`` keeps the raw score, so the
+#: confidence check reads exactly what it read before.
+#:
+#: Measured 2026-12-15 with ``scripts/retrieval_diagnostics.py`` on the real
+#: index (85 questions: 29 test-set items, 40 member rewordings, 16 coverage
+#: probes; plan-row hit@1 / mean reciprocal rank):
+#:   weight 1 (before): 42/85, MRR 0.67
+#:   weight 3:          61/85, MRR 0.81
+#:   weight 4:          66/85, MRR 0.84  <- chosen; no item lost a hit
+#:   weight 6:          67/85, MRR 0.86, no item lost a hit
+#:   weight 10:         68/85, MRR 0.86, but appeal and EOB questions start to
+#:                      lose the shared guidance they need
+#: 4 is the middle of the range where nothing gets worse. Confirmed end to end
+#: on the full search path (with PR #38's evidence selection): hit@1 42 -> 66 of
+#: 85, MRR 0.67 -> 0.85, hit@5 unchanged or better everywhere (rewordings 37 -> 38
+#: of 40), ``eval-retrieval`` still 21/21 and every answerability verdict unchanged.
+OWN_PLAN_RERANK_WEIGHT = 4.0
+
 #: ``plan_id`` of a document that applies to every member.
 ALL_PLANS = "ALL"
 
@@ -141,7 +169,9 @@ class Retrieved:
         """Which search(es) surfaced this chunk — useful in the Security view."""
         if self.vector_rank is not None and self.bm25_rank is not None:
             return "both"
-        return "vector" if self.vector_rank is not None else "bm25"
+        if self.vector_rank is not None:
+            return "vector"
+        return "bm25" if self.bm25_rank is not None else "plan_document"
 
     def citation(self) -> dict[str, str | int]:
         """What the UI needs to render a source chip."""
@@ -324,6 +354,18 @@ def reciprocal_rank_fusion(
     return sorted(merged.values(), key=lambda r: -r.rrf_score)
 
 
+def _ranking_score(result: Retrieved, plan_id: str | None) -> float:
+    """The score the final order is chosen by: the member's own plan counts more.
+
+    See ``OWN_PLAN_RERANK_WEIGHT``. The raw cross-encoder score is not changed.
+    """
+    score = result.rerank_score or 0.0
+    chunk = result.chunk
+    if plan_id and chunk.plan_id == plan_id and chunk.plan_id != ALL_PLANS:
+        return score * OWN_PLAN_RERANK_WEIGHT
+    return score
+
+
 def _cap_per_document(
     ranked: list[Retrieved], *, top_k: int, plan_id: str | None
 ) -> list[Retrieved]:
@@ -368,6 +410,26 @@ def rerank_passage(chunk: Chunk) -> str:
     own imaging row rises into it.
     """
     return f"{chunk.title} - {chunk.section}: {chunk.text}"
+
+
+def plan_passages(plan_id: str) -> list[Retrieved]:
+    """Read a single verified plan's passages for exact evidence matches."""
+    if not plan_id or plan_id == ALL_PLANS:
+        return []
+    stored = search_collection().get(where={"plan_id": plan_id}, include=["documents", "metadatas"])
+    documents, metadatas = stored.get("documents"), stored.get("metadatas")
+    if documents is None or metadatas is None:
+        raise RuntimeError("Plan evidence lookup returned no document or metadata fields.")
+    passages = []
+    for text, metadata in zip(documents, metadatas, strict=True):
+        if metadata.get("plan_id") != plan_id:
+            raise RuntimeError("Plan evidence lookup returned a passage outside the session plan.")
+        chunk = _chunk_from_metadata(text, metadata)
+        passages.append(Retrieved(chunk, None, None, None, None, 0.0))
+    return sorted(
+        passages,
+        key=lambda hit: (hit.chunk.doc_id, hit.chunk.page, hit.chunk.chunk_id),
+    )
 
 
 def retrieve(
@@ -444,7 +506,7 @@ def _retrieve_uncached(
         )
         for candidate, score in zip(fused, scores, strict=True)
     ]
-    scored.sort(key=lambda r: -(r.rerank_score or 0.0))
+    scored.sort(key=lambda r: -_ranking_score(r, plan_id))
 
     kept = _cap_per_document(scored, top_k=top_k, plan_id=plan_id)
     leaked = [r.chunk.plan_id for r in kept if r.chunk.plan_id not in allowed_plan_ids(plan_id)]

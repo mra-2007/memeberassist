@@ -2,24 +2,28 @@
 
 from app.tools import (
     appeals,
+    before_visit,
     benefits,
     claims,
     codes,
     cost_estimator,
     handoff,
     pa,
+    plan_benefits,
     plan_documents,
     refills,
 )
 
 __all__ = [
     "appeals",
+    "before_visit",
     "benefits",
     "claims",
     "codes",
     "cost_estimator",
     "handoff",
     "pa",
+    "plan_benefits",
     "plan_documents",
     "refills",
 ]
