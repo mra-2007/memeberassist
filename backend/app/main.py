@@ -20,6 +20,7 @@ from app import __version__, logging_filter
 from app.ai import registry
 from app.api import (
     admin,
+    analytics,
     appeals,
     auth,
     chat,
@@ -130,6 +131,7 @@ def create_app() -> FastAPI:
         feedback,
         handoff,
         admin,
+        analytics,
         appeals,
         provider,
         uploads,

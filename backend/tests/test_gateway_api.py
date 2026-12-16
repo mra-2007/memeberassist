@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterator
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -86,6 +87,11 @@ class StubModel:
             elif "cost" in low:
                 args = {"procedure": "knee MRI", "network": "In-Network", "setting": "hospital"}
                 plan = {"intent": "cost", "tools": [{"name": "estimate_cost", "args": args}]}
+            elif "deductible" in low:
+                plan = {
+                    "intent": "balance",
+                    "tools": [{"name": "get_benefits_balance", "args": {}}],
+                }
             else:
                 plan = {
                     "intent": "coverage",
@@ -157,6 +163,15 @@ def test_coverage_question_is_answered_with_a_citation(api) -> None:
     done = _chat(client, "Is a knee MRI covered?")
     assert done["path"] == "answered" and done["sources"]
     assert "[S1]" in done["reply"] or "S1" in [s["label"] for s in done["sources"]]
+
+
+def test_cited_sources_carry_their_passage_text(api) -> None:
+    client, _ = api
+    done = _chat(client, "Is a knee MRI covered?")
+    assert done["sources"], done
+    for source in done["sources"]:
+        assert isinstance(source["text"], str) and source["text"].strip(), source
+        assert not RAW.search(source["text"]), "Raw identifier in passage text"
 
 
 def test_claim_question_calls_the_claim_tool(api) -> None:
@@ -247,6 +262,64 @@ def test_eob_question_adds_document_search(api):
     assert "search_plan_documents" in names
 
 
+@pytest.mark.parametrize("eob", [False, True])
+def test_claim_answer_keeps_verified_fields_separate_from_sourced_guidance(api, monkeypatch, eob):
+    from app.gateway import llm_router
+    from app.rag import answer
+    from app.rag.retrieve import Retrieved, bm25_search
+
+    client, stub = api
+    with session_scope() as db:
+        claim = db.scalar(
+            select(Claim).where(Claim.member_id == HERO, Claim.denial_code.is_not(None))
+        )
+        assert claim is not None
+        ref, code = claim.claim_id, claim.denial_code
+    (base, score), *_ = bm25_search("appeal", plan_id=None)
+    topic = "EOB purpose" if eob else "internal appeal deadline"
+    text = "An EOB is not necessarily a bill." if eob else "File an internal appeal within 90 days."
+    chunk = replace(base, plan_id="ALL", text=text)
+    hit = Retrieved(chunk, None, None, score, 1, 0, None)
+    answers = []
+
+    def complete(messages, **kwargs):
+        if "planning step" in messages[0].content:
+            return stub(messages, **kwargs)
+        answers.append(messages[-1].content)
+        if eob:
+            assert "EOB availability from the claim record as its own statement" in answers[0]
+            assert "Separately explain" in answers[0] and text in answers[0]
+            explanation = "An EOB is not a bill." if len(answers) == 1 else text
+            reply = f"The claim record does not confirm availability. {explanation} [S1]"
+        elif len(answers) == 1:
+            assert "exact denial code" in answers[0] and code in answers[0]
+            reply = "There was an authorization issue."
+        else:
+            reply = f"Claim <CLAIM_1> was denied with code {code}. {text} [S1]"
+        return llm_router.Completion(reply, "stub", "stub", 1)
+
+    question = (
+        f"Is an EOB available for claim {ref}?"
+        if eob
+        else f"What is the denial reason for claim {ref}?"
+    )
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            answer,
+            "search",
+            lambda question, **kw: answer.SearchOutcome(
+                [hit], True, 0.8, question, evidence_chunks={topic: chunk.chunk_id}
+            ),
+        )
+        patch.setattr(llm_router, "complete", complete)
+        done = _chat(client, question)
+    assert done["path"] == "answered"
+    assert [source["label"] for source in done["sources"]] == ["S1"]
+    assert len(answers) == 2
+    expected_guard = "missing_sourced_eob_explanation" if eob else "missing_verified_denial_details"
+    assert done["trace"]["output_guard_first_attempt"] == [expected_guard]
+
+
 def test_network_comparison_deduplicates_aliases(api):
     client, stub = api
     done = _chat(client, "Compare the cost of an in-network and out-of-network knee MRI.")
@@ -254,6 +327,7 @@ def test_network_comparison_deduplicates_aliases(api):
 
     assert len(tools) == 2
     assert all(t["ok"] for t in tools)
+    assert "search_plan_documents" in [t["name"] for t in done["trace"]["tools"]]
 
     payloads = [
         json.loads(message.split("<tool_results>", 1)[1].split("</tool_results>", 1)[0])
@@ -268,3 +342,40 @@ def test_network_comparison_deduplicates_aliases(api):
     assert isinstance(estimates, list)
     assert len(estimates) == 2
     assert {estimate["network"] for estimate in estimates} == {"in_network", "out_of_network"}
+    in_network, out_of_network = estimates
+    assert in_network["verified_cost_sharing_rule"]["after_deductible"] is True
+    assert "prior_authorization_commonly_required" not in in_network
+    assert out_of_network["estimate"] is None
+    assert out_of_network["verified_cost_sharing_rule"]["covered"] is False
+    assert out_of_network["coverage_source"] == "Member plan Summary of Benefits and Coverage"
+
+
+def test_deductible_plan_document_and_accumulator_are_separate(api):
+    client, stub = api
+    amount = _chat(client, "What is the annual deductible on my plan?")
+    progress = _chat(client, "How much of my deductible have I paid so far?")
+
+    assert [tool["name"] for tool in amount["trace"]["tools"]] == [
+        "get_benefits_balance",
+        "search_plan_documents",
+    ]
+    assert [tool["name"] for tool in progress["trace"]["tools"]] == ["get_benefits_balance"]
+    body = stub.seen[-1]
+    results = json.loads(body.split("<tool_results>", 1)[1].split("</tool_results>", 1)[0])
+    balance = results["get_benefits_balance"]
+    assert "deductible" in balance
+    assert balance["member_accumulator"]["balance_source"] == "Member accumulator record"
+    assert balance["member_accumulator"]["deductible_used"] is not None
+
+
+def test_elapsed_turn_budget_stops_models_and_preserves_urgent_routing(api, monkeypatch):
+    client, stub = api
+    monkeypatch.setattr(get_settings(), "chat_turn_timeout_seconds", 1e-12)
+    before = len(stub.seen)
+    done = _chat(client, "Is a knee MRI covered?")
+    assert done["path"] == "llm_unavailable"
+    assert done["trace"]["turn_budget_expired"] is True
+    assert not done["trace"]["provider_attempts"]
+    urgent = _chat(client, "I am having chest pain right now.")
+    assert urgent["path"] == "safety_route"
+    assert len(stub.seen) == before

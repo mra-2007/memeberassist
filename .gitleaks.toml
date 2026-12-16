@@ -1,0 +1,13 @@
+# gitleaks configuration: the built-in rules, plus narrow allowlists for values
+# that are public by design. Read by the pre-commit hook and the CI secret scan.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Published SHA-256 checksums pinned in code, not secrets"
+regexTarget = "line"
+# A constant named *_SHA256 holding exactly 64 hex characters is a checksum of a
+# public file (for example the gpt-oss tokenizer in backend/scripts/eval_limits.py);
+# the generic-api-key rule flags it only because it is long and random-looking.
+regexes = ['''^\s*[A-Z][A-Z0-9_]*_SHA256\s*=\s*"[0-9a-f]{64}"\s*$''']

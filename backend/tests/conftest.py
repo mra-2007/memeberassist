@@ -42,7 +42,10 @@ def isolated_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     automatically, and the outer transaction is still there to roll back.
     """
     from app.db import session as db_session
+    from app.gateway.secure_gateway import reset_states
 
+    # Rolled-back conversation IDs can be reused on SQLite.
+    reset_states()
     engine = db_session.get_engine()
     connection = engine.connect()
     outer_transaction = connection.begin()
@@ -71,3 +74,4 @@ def isolated_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     finally:
         outer_transaction.rollback()
         connection.close()
+        reset_states()
