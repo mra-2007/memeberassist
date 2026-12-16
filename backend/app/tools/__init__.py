@@ -2,6 +2,7 @@
 
 from app.tools import (
     appeals,
+    before_visit,
     benefits,
     claims,
     codes,
@@ -15,6 +16,7 @@ from app.tools import (
 
 __all__ = [
     "appeals",
+    "before_visit",
     "benefits",
     "claims",
     "codes",

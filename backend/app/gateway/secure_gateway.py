@@ -1081,6 +1081,7 @@ class _Run:
             "find_provider": "Finding providers…",
             "get_my_refills": "Checking your refills…",
             "get_plan_benefit": "Checking your plan's benefit…",
+            "before_visit": "Preparing your visit checklist…",
         }
         ctx = ToolContext(
             db=self.db, user=self.user, member=self.member, vault=self.vault,
