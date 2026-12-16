@@ -1650,6 +1650,18 @@ The one-shot live run completed all five answers and judgments. Automated correc
 
 Groq reported 9,494 tokens on GPT-OSS 20B and 25,965 on GPT-OSS 120B, including the two public-text probes. The ledger recorded usage for all 18 attempts, with zero quota waits, 429s or quota stops. Gateway P90 was 7,911 ms. Ali approved publishing the current PR corrections with these scope omissions and latency results documented. Further evidence-selection work is deferred to a separate PR after the full integrated benchmark. [Bounded diagnostic review](docs/evaluation.md#pr-38-bounded-relevance-diagnostic)
 
+## Standout — Agent copilot for handoffs (2026-12-15) 🟡 built, laptop check pending
+
+- Agent console shows a case brief for each handoff, built from the database and audit log
+  with no language model: what the member wants, what the assistant already tried, claims and
+  prior authorizations that are denied, pending or mentioned in chat.
+- Draft reply: one aux model call per handoff (cached), masked input only, every fact labelled
+  `[S1]`…; passes `check_output` with citations required, otherwise a plain template is shown
+  with the reason. The agent edits and sends; citation markers are stripped and the reply is
+  stored masked (`messages.role = 'system'`, `path = 'handoff'`), audited (`copilot_draft`,
+  `agent_reply`) and shown in the member's chat (polled every 8 s).
+- Evidence (cloud, stubbed model): `tests/test_copilot.py` 10 passed; ruff, mypy, ESLint,
+  Prettier and `npm run build` clean. Live draft with a real model still to check on the laptop.
 ### Staff analytics (2026-12-15, branch feat/staff-analytics)
 
 Standout plan item B. New admin-only router `/api/analytics` (beside, not replacing, Phase 17's
