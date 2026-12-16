@@ -1643,3 +1643,21 @@ Groq reported 9,494 tokens on GPT-OSS 20B and 25,965 on GPT-OSS 120B, including 
   `agent_reply`) and shown in the member's chat (polled every 8 s).
 - Evidence (cloud, stubbed model): `tests/test_copilot.py` 10 passed; ruff, mypy, ESLint,
   Prettier and `npm run build` clean. Live draft with a real model still to check on the laptop.
+### Staff analytics (2026-12-15, branch feat/staff-analytics)
+
+Standout plan item B. New admin-only router `/api/analytics` (beside, not replacing, Phase 17's
+`/api/admin/analytics`): a catalogue of four fixed, aggregate-only SQL templates
+(`app/services/analytics_templates.py`): claim denial rate by reason, top services by cost,
+prior-authorization turnaround, handoff volume. Callers pick a template id and parameter values
+only; every value is checked against an allowlist or range, unknown parameters are refused, and
+no template selects a member, claim or provider identifier. `POST /api/analytics/ask` lets the
+aux LLM (via `llm_router`, after the input guard and the masker) choose a template id and
+parameters; the model never writes SQL and never sees rows. Each ask is written to the audit
+chain (`analytics_query`). UI: "Staff analytics" tab on the admin console
+(`frontend/src/pages/Analytics.tsx`), one bar chart and an exact-values table per report.
+
+Evidence (cloud, 2026-12-15): `tests/test_staff_analytics.py` 27 passed, 1 skipped (the
+seeded-PostgreSQL check runs on the laptop); fast suite 386 passed (same 3 failed / 28 errors
+as `main` here, all from the unseeded cloud database). Member, provider and agent get 403;
+signed out gets 401. Screenshot: `reports/standout/B-staff-analytics.png` (throwaway SQLite
+fixture). Still owed on the laptop: the seeded test and one live "ask" with a real model.

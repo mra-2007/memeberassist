@@ -412,6 +412,10 @@ LLM_UNAVAILABLE_REPLY = (
     "I'm having trouble reaching my language service right now. "
     "Please try again in a moment, or I can connect you with a person."
 )
+#: First line of the quoting fallback, used only when every language model is down.
+QUOTE_FALLBACK_LINE = "AI is temporarily unavailable - here is the exact text from your plan:"
+#: How llm_router's LlmError says it tried the whole provider chain (not one failure).
+_CHAIN_EXHAUSTED = "no provider in the chain could answer"
 HISTORY_TURNS = 6
 MAX_TOOLS_PER_MESSAGE = 3
 PLANNER_MAX_TOKENS = 1200
@@ -784,6 +788,7 @@ class _Run:
                     "section": s.section,
                     "page": s.page,
                     "url": s.url,
+                    "text": s.text or None,
                 }
                 for s in shown_sources
             ],
@@ -903,9 +908,71 @@ class _Run:
                 self.trace["turn_budget_expired"] = True
             logger.warning("no language model available: %s", error)
             self.audit("llm_unavailable", detail=str(error)[:200])
+            quote = self._quote_fallback() if _CHAIN_EXHAUSTED in str(error) else None
+            if quote is not None:
+                # Still path "llm_unavailable": the evaluation counts these turns
+                # apart from answers, and the trace says a quote was shown.
+                yield from self.finish(quote[0], path="llm_unavailable", intent=None,
+                                       cited=quote[1], offer_human=True)  # fmt: skip
+                return
             yield from self.finish(
                 LLM_UNAVAILABLE_REPLY, path="llm_unavailable", intent=None, offer_human=True
             )
+
+    def _quote_fallback(self) -> tuple[str, tuple[str, ...]] | None:
+        """The top passage from the member's own plan, verbatim, when no model can answer.
+
+        Called only after llm_router has tried every provider in the chain and
+        all failed. No model writes or changes anything here: the reply is one
+        retrieved passage quoted exactly, with its source, and it still passes
+        the output guard. Returns None (the usual "trouble reaching my language
+        service" reply is sent) when the search is not confident or found no
+        passage from the member's own plan.
+        """
+        search = next((e for e in self.executions if e.name == "search_plan_documents"), None)
+        if search is None:
+            # The planner is the first model call, so usually nothing ran yet.
+            allowed = {tool.name for tool in tools_for_role(self.user.role)}
+            question = self.masked[:400]
+            if "search_plan_documents" not in allowed or len(question.strip()) < 3:
+                return None
+            ctx = ToolContext(
+                db=self.db, user=self.user, member=self.member, vault=self.vault,
+                deny_list=self.deny_list, conversation_id=self.conversation.id,
+                original_question=self.masked,
+            )  # fmt: skip
+            search = execute("search_plan_documents", {"question": question}, ctx)
+            self.executions.append(search)
+            self.audit("tool_call", tool=search.name, ok=search.ok, ms=search.ms,
+                       error=search.error[:120])  # fmt: skip
+        if not search.ok or search.raw.answerable is False:
+            # Retrieval was not confident: quoting its top passage could mislead.
+            return None
+        passages = search.result.get("passages") or []
+        top = next((p for p in passages if p.get("evidence_scope") == "member_plan"), None)
+        if top is None or not str(top.get("text", "")).strip():
+            return None
+        self.sources = list(search.raw.sources)
+        reply = (
+            f"{QUOTE_FALLBACK_LINE}\n\n"
+            f'"{str(top["text"]).strip()}" [{top["label"]}]\n\n'
+            f"({top['document']}, {top['section']}, page {top['page']})"
+        )
+        verdict = check_output(
+            reply, vault=self.vault, canary=CANARY,
+            source_labels=[source.label for source in self.sources],
+            source_urls=[source.url for source in self.sources], require_citation=True,
+        )  # fmt: skip
+        self.trace["fallback"] = {
+            "kind": "quote",
+            "label": top["label"],
+            "guard_allowed": verdict.allowed,
+            "guard_failures": list(verdict.failures),
+        }
+        if not verdict.allowed:
+            self.sources = []
+            return None
+        return reply, verdict.cited
 
     def _note_foreign_claims(self, text: str, own_id: str | None) -> None:
         """Audit a reference to a claim that belongs to someone else.
@@ -1080,6 +1147,8 @@ class _Run:
             "draft_appeal_letter": "Drafting your appeal letter…",
             "find_provider": "Finding providers…",
             "get_my_refills": "Checking your refills…",
+            "get_plan_benefit": "Checking your plan's benefit…",
+            "before_visit": "Preparing your visit checklist…",
         }
         ctx = ToolContext(
             db=self.db, user=self.user, member=self.member, vault=self.vault,
@@ -1281,6 +1350,9 @@ class _Run:
         base = [llm_router.Message(role="system", content=system), *self.history_messages()]
         user_message = llm_router.Message(role="user", content="\n\n".join(parts))
         labels = [s.label for s in self.sources]
+        # What the model answered from, minus the system prompt: figures in the
+        # reply must be found here (output guard "figure_not_in_sources").
+        grounding_evidence = "\n".join(m.content for m in [*base[1:], user_message])
         urls = [s.url for s in self.sources] + [
             str(v) for e in self.executions for v in _urls_in(e.result)
         ]
@@ -1307,7 +1379,7 @@ class _Run:
             )
             verdict = check_output(
                 reply, vault=self.vault, canary=CANARY, source_labels=labels,
-                source_urls=urls, require_citation=needs_citation,
+                source_urls=urls, require_citation=needs_citation, evidence=grounding_evidence,
             )  # fmt: skip
             if verdict.allowed and intent == "coverage":
                 if proposed_gap:
@@ -1385,7 +1457,8 @@ class _Run:
                 "Your previous reply broke these rules: "
                 + ", ".join(verdict.failures)
                 + ". Rewrite it following every rule: use placeholders exactly as given, "
-                "use only supplied evidence, no medical advice, no links or images."
+                "use only supplied evidence (every amount, percentage and day count must appear "
+                "in the tool results or <context>), no medical advice, no links or images."
             )
             keep_gap = intent == "coverage" and (
                 reply.lstrip().upper().startswith("UNCERTAIN")

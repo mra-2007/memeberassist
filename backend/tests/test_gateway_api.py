@@ -165,6 +165,15 @@ def test_coverage_question_is_answered_with_a_citation(api) -> None:
     assert "[S1]" in done["reply"] or "S1" in [s["label"] for s in done["sources"]]
 
 
+def test_cited_sources_carry_their_passage_text(api) -> None:
+    client, _ = api
+    done = _chat(client, "Is a knee MRI covered?")
+    assert done["sources"], done
+    for source in done["sources"]:
+        assert isinstance(source["text"], str) and source["text"].strip(), source
+        assert not RAW.search(source["text"]), "Raw identifier in passage text"
+
+
 def test_claim_question_calls_the_claim_tool(api) -> None:
     client, _ = api
     done = _chat(client, "Why was my last claim denied?")
