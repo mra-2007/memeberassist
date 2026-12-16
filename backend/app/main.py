@@ -27,6 +27,7 @@ from app.api import (
     feedback,
     handoff,
     health,
+    member,
     provider,
     uploads,
     voice,
@@ -135,6 +136,7 @@ def create_app() -> FastAPI:
         provider,
         uploads,
         voice,
+        member,
     ):
         app.include_router(module.router)
 
