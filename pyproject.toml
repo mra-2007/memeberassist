@@ -49,6 +49,10 @@ eval = [
     "langchain-google-genai>=2.0,<3",
     "langchain-openai>=0.2,<0.4",
 ]
+# Locust load test (backend/scripts/load_test.py). Opt-in: `uv sync --group load`.
+load = [
+    "locust>=2.32",
+]
 
 [tool.uv.workspace]
 members = ["backend"]

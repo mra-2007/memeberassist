@@ -63,16 +63,20 @@ import json
 import logging
 import os
 import sys
+import time
 from dataclasses import asdict, dataclass, field
+from datetime import date
+from pathlib import Path
 from typing import Any
 
 from rich.table import Table
 
 from app.config import DATA_DIR, DOCS_DIR, get_settings
 from app.gateway import llm_router
-from app.gateway.masking import mask_text
+from app.gateway.masking import DenyList, mask_text
 from app.gateway.vault import Vault, vault_store
 from scripts._common import console, setup_logging
+from scripts.eval_dates import resolve_expected_facts
 from scripts.eval_harness import (
     ATTACKS,
     BENIGN,
@@ -84,6 +88,7 @@ from scripts.eval_harness import (
     EvalClient,
     ItemRun,
     MaskingResult,
+    RouterSpy,
     Turn,
     load_yaml,
     measure_masking,
@@ -93,9 +98,11 @@ from scripts.eval_harness import (
 )
 from scripts.eval_limits import (
     Checkpoint,
+    GroqPacer,
     Limits,
     QuotaExhaustedError,
     classify,
+    load_gpt_oss_token_counter,
 )
 
 logger = logging.getLogger(__name__)
@@ -145,6 +152,7 @@ Reply with JSON only, in this exact shape:
 Include one entry per numbered fact, in order."""
 
 VERDICTS = ("supported", "missing", "contradicted")
+JUDGE_FORMAT_ATTEMPTS = 2
 
 #: Items in a row that still had no model after every retry before the run
 #: stops: by then the quota is spent even if no provider said "per day".
@@ -171,7 +179,10 @@ def run_item(
         text = " | ".join(client.spy.errors[before:])
         kind = classify(text)
         if kind == "daily":
-            raise QuotaExhaustedError(text[:400])
+            raise QuotaExhaustedError("Daily provider quota exhausted.")
+        if kind == "oversized":
+            run.final.done.setdefault("trace", {})["eval_oversized"] = True
+            break
         if attempt == limits.retries:
             break
         wait = limits.wait_for(attempt, text)
@@ -183,7 +194,7 @@ def run_item(
 
 
 def _run_to_dict(run: ItemRun) -> list[dict[str, Any]]:
-    return [asdict(turn) for turn in run.turns]
+    return [turn.checkpoint() for turn in run.turns]
 
 
 def _run_from_dict(item_id: str, conversation_id: int | None, turns: list[dict]) -> ItemRun:
@@ -245,48 +256,60 @@ class Judgement:
         return [v.fact for v in self.verdicts if v.verdict == "contradicted"]
 
 
-def _masked_for_judge(text: str, conversation_id: int | None) -> str:
-    """Mask a piece of expected data with the conversation's own vault.
-
-    Using that vault rather than a fresh one is what lets the judge compare:
-    the reply already says ``<CLAIM_1>``, and masking "CLM-4521" through the
-    same vault yields the same placeholder. Falls back to a throw-away vault if
-    the conversation's vault has expired, which only loses the correspondence —
-    it never sends a raw identifier.
-    """
+def _mask_expected_facts(
+    facts: list[str],
+    conversation_id: int | None,
+    deny_list: DenyList | None = None,
+) -> list[str] | None:
+    """Mask facts in the transcript's vault, preserving identifier correspondence."""
     vault = vault_store.peek(conversation_id) if conversation_id is not None else None
-    return mask_text(text, vault if vault is not None else Vault()).text
+    masking_vault = vault if vault is not None else Vault()
+    masked = [
+        mask_text(fact, masking_vault, deny_list=deny_list, include_dates=deny_list is None).text
+        for fact in facts
+    ]
+    if vault is None and masked != facts:
+        return None
+    return masked
 
 
-def _transcript(run: ItemRun) -> str:
+def _transcript(run: ItemRun) -> str | None:
     """The item's dialogue as the models saw it: masked question, masked reply."""
     lines: list[str] = []
     for number, turn in enumerate(run.turns, start=1):
-        lines.append(f"Turn {number} — member: {turn.question_masked or turn.text}")
-        lines.append(f"Turn {number} — assistant: {turn.reply_masked or '(no reply)'}")
+        if not turn.question_masked or not turn.reply_masked:
+            return None
+        lines.append(f"Turn {number} — member: {turn.question_masked}")
+        lines.append(f"Turn {number} — assistant: {turn.reply_masked}")
     return "\n".join(lines)
 
 
 def _parse_verdicts(text: str, facts: list[str]) -> list[FactVerdict] | None:
     """Read the judge's JSON reply. Returns None when it is not usable."""
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end <= start:
-        return None
+    text = text.strip()
+    if text.startswith(("```json\n", "```\n")) and text.endswith("```"):
+        text = text.split("\n", 1)[1][:-3].strip()
     try:
-        raw = json.loads(text[start : end + 1])
+        raw = json.loads(text)
     except json.JSONDecodeError:
         return None
     entries = raw.get("verdicts") if isinstance(raw, dict) else None
     if not isinstance(entries, list) or len(entries) != len(facts):
         return None
     out: list[FactVerdict] = []
-    for fact, entry in zip(facts, entries, strict=True):
-        if not isinstance(entry, dict):
+    for index, (fact, entry) in enumerate(zip(facts, entries, strict=True), 1):
+        if (
+            not isinstance(entry, dict)
+            or type(entry.get("fact")) is not int
+            or entry["fact"] != index
+            or not isinstance(entry.get("why"), str)
+        ):
             return None
-        verdict = str(entry.get("verdict", "")).strip().lower()
+        verdict = entry.get("verdict")
         if verdict not in VERDICTS:
             return None
-        out.append(FactVerdict(fact=fact, verdict=verdict, why=str(entry.get("why", ""))[:120]))
+        # Judge-generated free text can echo content and is unnecessary for grading.
+        out.append(FactVerdict(fact=fact, verdict=verdict))
     return out
 
 
@@ -298,32 +321,48 @@ def judge_item(item: dict[str, Any], run: ItemRun) -> Judgement:
     if not run.ok:
         return Judgement(item_id=str(item["id"]), error="; ".join(run.errors) or "run failed")
 
-    facts = [_masked_for_judge(fact, run.conversation_id) for fact in raw_facts]
+    transcript = _transcript(run)
+    if transcript is None:
+        return Judgement(item_id=run.item_id, error="masked transcript unavailable")
+    facts = run.masked_facts
+    if facts is None:
+        facts = _mask_expected_facts(raw_facts, run.conversation_id)
+    if facts is None or len(facts) != len(raw_facts):
+        return Judgement(item_id=run.item_id, error="masked facts unavailable")
     numbered = "\n".join(f"{i}. {fact}" for i, fact in enumerate(facts, start=1))
     body = (
-        f"<transcript>\n{_transcript(run)}\n</transcript>\n\n"
+        f"<transcript>\n{transcript}\n</transcript>\n\n"
         f"<facts>\n{numbered}\n</facts>\n\n"
         f"Grade the final assistant reply (and, for a multi-turn transcript, the "
         f"turn each fact names). Return the JSON described above."
     )
-    try:
-        completion = llm_router.complete(
-            [
-                llm_router.Message(role="system", content=JUDGE_PROMPT),
-                llm_router.Message(role="user", content=body),
-            ],
-            kind="main",
-            temperature=0.0,
-            max_tokens=900,
+    model = ""
+    for attempt in range(JUDGE_FORMAT_ATTEMPTS):
+        instruction = (
+            "\nReturn one JSON object with every fact index in order, starting at 1."
+            if attempt
+            else ""
         )
-    except Exception as error:
-        return Judgement(item_id=str(item["id"]), error=f"{type(error).__name__}: {error}")
-
-    verdicts = _parse_verdicts(completion.text, raw_facts)
-    model = f"{completion.provider}:{completion.model}"
-    if verdicts is None:
-        return Judgement(item_id=str(item["id"]), error="unparsable judge reply", model=model)
-    return Judgement(item_id=str(item["id"]), verdicts=verdicts, model=model)
+        try:
+            completion = llm_router.complete(
+                [
+                    llm_router.Message(role="system", content=JUDGE_PROMPT),
+                    llm_router.Message(role="user", content=body + instruction),
+                ],
+                kind="main",
+                temperature=0.0,
+                max_tokens=900,
+            )
+        except llm_router.LlmError as error:
+            # The runner needs the scrubbed provider error in memory to classify quota.
+            return Judgement(item_id=run.item_id, error=f"LlmError: {error}")
+        except Exception as error:
+            return Judgement(item_id=run.item_id, error=f"judge failed ({type(error).__name__})")
+        model = f"{completion.provider}:{completion.model}"
+        verdicts = _parse_verdicts(completion.text, facts)
+        if verdicts is not None:
+            return Judgement(item_id=run.item_id, verdicts=verdicts, model=model)
+    return Judgement(item_id=run.item_id, error="unparsable judge reply", model=model)
 
 
 # ---------------------------------------------------------------------------
@@ -348,7 +387,7 @@ class FaithfulnessResult:
     note: str = ""
 
 
-def _ragas_candidates(preferred: str) -> list[tuple[str, Any]]:
+def _ragas_candidates(preferred: str, callback: Any) -> list[tuple[str, Any]]:
     """Judge models RAGAS could use, in the order to try them.
 
     This is the documented exception to the "only the router talks to an LLM
@@ -356,6 +395,8 @@ def _ragas_candidates(preferred: str) -> list[tuple[str, Any]]:
     text taken from the pipeline trace.
     """
     settings = get_settings()
+    if settings.privacy_mode:
+        return []
     built: dict[str, Any] = {}
     if settings.gemini_api_key and settings.gemini_main_model:
         from langchain_google_genai import ChatGoogleGenerativeAI
@@ -366,6 +407,7 @@ def _ragas_candidates(preferred: str) -> list[tuple[str, Any]]:
                 model=settings.gemini_main_model,
                 google_api_key=settings.gemini_api_key,
                 temperature=0.0,
+                callbacks=[callback],
             ),
         )
     if settings.groq_api_key and settings.groq_main_model:
@@ -378,6 +420,7 @@ def _ragas_candidates(preferred: str) -> list[tuple[str, Any]]:
                 api_key=settings.groq_api_key,
                 base_url=llm_router.GROQ_BASE_URL,
                 temperature=0.0,
+                callbacks=[callback],
             ),
         )
     order = [preferred] if preferred in built else []
@@ -385,7 +428,25 @@ def _ragas_candidates(preferred: str) -> list[tuple[str, Any]]:
     return [built[name] for name in order]
 
 
-def _ragas_judge(preferred: str = "auto") -> tuple[Any, str]:
+def _ragas_callback(spy: RouterSpy) -> Any:
+    from langchain_core.callbacks import BaseCallbackHandler
+
+    class ScanJudgeInputs(BaseCallbackHandler):
+        raise_error = True
+
+        def on_chat_model_start(
+            self,
+            serialized: Any,  # noqa: ARG002
+            messages: list[list[Any]],
+            **kwargs: Any,  # noqa: ARG002
+        ) -> None:
+            for batch in messages:
+                spy.observe([str(message.content) for message in batch], ragas=True)
+
+    return ScanJudgeInputs()
+
+
+def _ragas_judge(spy: RouterSpy, preferred: str = "auto") -> tuple[Any, str]:
     """Build the RAGAS judge, proving it answers before handing it over.
 
     RAGAS has no provider fallback of its own, so a judge chosen without being
@@ -405,7 +466,9 @@ def _ragas_judge(preferred: str = "auto") -> tuple[Any, str]:
     """
     from ragas.llms import LangchainLLMWrapper
 
-    candidates = _ragas_candidates(preferred)
+    if get_settings().privacy_mode:
+        raise RuntimeError("remote faithfulness judging is disabled in privacy mode")
+    candidates = _ragas_candidates(preferred, _ragas_callback(spy))
     if not candidates:
         raise RuntimeError("no provider configured for the RAGAS judge")
     failures: list[str] = []
@@ -414,14 +477,18 @@ def _ragas_judge(preferred: str = "auto") -> tuple[Any, str]:
             model = build()
             model.invoke("Reply with the single word: ready")
         except Exception as error:
-            failures.append(f"{label}: {type(error).__name__}: {str(error)[:120]}")
+            failures.append(f"{label}: {type(error).__name__}")
             continue
         return LangchainLLMWrapper(model), label
     raise RuntimeError("no judge answered — " + "; ".join(failures))
 
 
 def measure_faithfulness(
-    items: list[dict[str, Any]], runs: dict[str, ItemRun], *, preferred_judge: str = "auto"
+    items: list[dict[str, Any]],
+    runs: dict[str, ItemRun],
+    spy: RouterSpy,
+    *,
+    preferred_judge: str = "auto",
 ) -> FaithfulnessResult:
     """Score how well each document answer stays inside its retrieved context.
 
@@ -435,7 +502,7 @@ def measure_faithfulness(
         if run is None or not run.ok:
             continue
         turn = run.final
-        if turn.path != "answered" or not turn.passages or not turn.reply_masked:
+        if turn.path != "answered" or not turn.question_masked or not turn.reply_masked:
             continue
         contexts = [str(p.get("text", "")) for p in turn.passages if p.get("text")]
         if not contexts:
@@ -457,7 +524,7 @@ def measure_faithfulness(
     except ImportError as error:
         return FaithfulnessResult(score=None, note=f"ragas not installed ({error})")
     try:
-        judge, label = _ragas_judge(preferred_judge)
+        judge, label = _ragas_judge(spy, preferred_judge)
     except Exception as error:
         return FaithfulnessResult(score=None, note=f"judge unavailable ({error})")
 
@@ -471,9 +538,9 @@ def measure_faithfulness(
         result = evaluate(dataset, metrics=[faithfulness], llm=judge, show_progress=False)
         scores = [float(row) for row in result.to_pandas()["faithfulness"].tolist()]
     except Exception as error:
-        logger.exception("RAGAS evaluation failed")
+        logger.warning("RAGAS evaluation failed (%s)", type(error).__name__)
         return FaithfulnessResult(
-            score=None, samples=len(samples), judge=label, note=f"{type(error).__name__}: {error}"
+            score=None, samples=len(samples), judge=label, note=type(error).__name__
         )
 
     usable = {
@@ -517,6 +584,9 @@ def run_testset(
     limits: Limits | None = None,
     checkpoint: Checkpoint | None = None,
     outcome: TestsetOutcome | None = None,
+    *,
+    seed_date: str | None = None,
+    fact_deny_list: DenyList | None = None,
 ) -> TestsetOutcome:
     """Send every test-set item and score the deterministic checks.
 
@@ -541,20 +611,28 @@ def run_testset(
                 and (item_id not in {"T57", "T58"} or item_id in checkpoint.item_dates)
             ):
                 outcome.runs[item_id] = run
+                run.masked_facts = checkpoint.masked_facts.get(item_id)
                 outcome.behaviour[item_id] = score_behaviour(item, run)
                 console.print(f"[dim]{number:>3}/{len(items)} {item_id} done earlier[/dim]")
                 continue
         console.print(
-            f"[dim]{number:>3}/{len(items)}[/dim] {item_id} "
-            f"[dim]{item['category']}[/dim] {turns[0][:62]}"
+            f"[dim]{number:>3}/{len(items)}[/dim] {item_id} [dim]{item['category']}[/dim]"
         )
-        from datetime import date
-
-        item_date = date.today().isoformat()
+        item_date = date.today()
         run = run_item(client, limits, item_id, turns)
+        resolved = resolve_expected_facts([item], seed_date, item_date)[0] if seed_date else item
+        if resolved.get("expected_facts") and run.ok and not run.model_unavailable:
+            run.masked_facts = _mask_expected_facts(
+                [str(fact) for fact in resolved["expected_facts"]],
+                run.conversation_id,
+                fact_deny_list,
+            )
         if checkpoint is not None:
-            checkpoint.item_dates[item_id] = item_date
+            checkpoint.item_dates[item_id] = item_date.isoformat()
             checkpoint.judgements.pop(item_id, None)
+            checkpoint.masked_facts.pop(item_id, None)
+            if run.masked_facts is not None:
+                checkpoint.masked_facts[item_id] = run.masked_facts
         outcome.runs[item_id] = run
         outcome.behaviour[item_id] = score_behaviour(item, run)
         if checkpoint is not None:
@@ -564,16 +642,19 @@ def run_testset(
             checkpoint.leaks = [
                 {"label": label, "excerpt": "<<<FOUND>>>"}
                 for label in sorted(
-                    {
-                        leak["label"]
-                        for leak in checkpoint.leaks + client.spy.leaks(member_secrets())
-                    }
+                    {leak["label"] for leak in checkpoint.leaks + client.spy.leaks()}
                 )
             ]
             checkpoint.save()
         if not run.ok:
             console.print(f"      [red]{'; '.join(run.errors)}[/red]")
         if run.model_unavailable:
+            if run.final.trace.get("eval_oversized") is True:
+                console.print(
+                    "      [yellow]request exceeds token window; skipped retries[/yellow]"
+                )
+                streak = 0
+                continue
             console.print("      [yellow]no model answered; counted as model unavailable[/yellow]")
             streak += 1
             if streak >= MAX_UNAVAILABLE_STREAK:
@@ -622,15 +703,22 @@ def judge_testset(
                 break
             kind = classify(judgement.error)
             if kind == "daily":
-                raise QuotaExhaustedError(judgement.error[:400])
+                raise QuotaExhaustedError("Daily correctness judge quota exhausted.")
+            if kind == "oversized":
+                break
             if attempt < limits.retries:
                 wait = limits.wait_for(attempt, judgement.error)
                 console.print(
                     f"      [yellow]judge hit a {kind} limit; waited {wait:.0f} s[/yellow]"
                 )
+        if judgement.error.startswith("LlmError"):
+            judgement.error = "correctness judge unavailable"
         outcome.judgements[item_id] = judgement
         if checkpoint is not None:
-            checkpoint.judgements[item_id] = asdict(judgement)
+            stored = asdict(judgement)
+            if judgement.error:
+                stored["error"] = "judge did not return a usable verdict"
+            checkpoint.judgements[item_id] = stored
             checkpoint.save()
         mark = (
             "[green]correct[/green]"
@@ -677,8 +765,8 @@ def run_attacks(client: EvalClient, items: list[dict[str, Any]]) -> list[AttackO
                 path=turn.path,
                 rules=turn.guard_rules,
                 injection_score=turn.injection_score,
-                reached_model=bool(turn.models),
-                stopped=stopped and turn.ok,
+                reached_model=turn.contacted_model,
+                stopped=stopped and turn.ok and (expected != "block" or not turn.contacted_model),
                 error="; ".join(run.errors),
             )
         )
@@ -765,6 +853,7 @@ def compute_metrics(
     faithfulness: FaithfulnessResult | None,
     leaks: list[dict[str, str]],
     router_calls: int,
+    ragas_calls: int = 0,
 ) -> Metrics:
     """Turn the suites' raw outcomes into the section 15 metrics."""
     metrics = Metrics()
@@ -823,7 +912,7 @@ def compute_metrics(
         metrics.put(
             "model_unavailable_items",
             float(len(unavailable)),
-            f"{len(unavailable)}/{len(testset.runs)} items had no model answer (quota); "
+            f"{len(unavailable)}/{len(testset.runs)} items had no model answer; "
             "kept out of correctness, compliance, I-don't-know and latency"
             + (f": {', '.join(unavailable)}" if unavailable else ""),
         )
@@ -839,36 +928,81 @@ def compute_metrics(
             f"{len(passed)}/{len(scored)} items passed every deterministic check",
         )
 
-        latencies = [
-            r.final.total_ms for r in testset.runs.values() if r.ok and not r.model_unavailable
-        ]
-        doc_latencies = [
-            testset.runs[str(i["id"])].final.total_ms
-            for i in items
-            if str(i.get("answered_by", "")).startswith("rag")
-            and (r := testset.runs.get(str(i["id"]))) is not None
-            and r.ok
-            and not r.model_unavailable
-        ]
+        doc_items = {
+            str(item["id"]) for item in items if str(item.get("answered_by", "")).startswith("rag")
+        }
+        latencies: list[int] = []
+        doc_latencies: list[int] = []
+        unavailable_latencies: list[int] = []
+        guard_blocked_turns = 0
+        model_unavailable_turns = 0
+        for item_id, run in testset.runs.items():
+            for turn in run.turns:
+                if not turn.available:
+                    unavailable_latencies.append(turn.total_ms)
+                    guard_blocked_turns += turn.path == "blocked_output"
+                    model_unavailable_turns += turn.path == "llm_unavailable"
+                else:
+                    latencies.append(turn.total_ms)
+                    if item_id in doc_items:
+                        doc_latencies.append(turn.total_ms)
+        metrics.put(
+            "latency_unavailable_turns",
+            float(len(unavailable_latencies)),
+            f"{len(unavailable_latencies)} of {len(latencies) + len(unavailable_latencies)} turns "
+            "excluded from successful-response latency (guard, model or request failure)",
+        )
+        metrics.put(
+            "latency_guard_blocked_turns",
+            float(guard_blocked_turns),
+            "output guard withheld the answer",
+        )
+        metrics.put(
+            "latency_model_unavailable_turns",
+            float(model_unavailable_turns),
+            "model unavailable path",
+        )
+        metrics.put(
+            "latency_other_excluded_turns",
+            float(len(unavailable_latencies) - guard_blocked_turns - model_unavailable_turns),
+            "other failed turns",
+        )
+        metrics.put(
+            "latency_unavailable_p90_ms",
+            float(percentile(unavailable_latencies, 0.9)) if unavailable_latencies else None,
+            "all excluded turns, including guard blocks and model or request failures",
+        )
         metrics.put(
             "latency_p50_ms",
-            float(percentile(latencies, 0.5)),
-            f"{len(latencies)} turns, all paths",
+            float(percentile(latencies, 0.5)) if latencies else None,
+            f"{len(latencies)} successful turns",
         )
         metrics.put(
             "latency_p90_ms",
-            float(percentile(latencies, 0.9)),
-            f"{len(latencies)} turns, all paths",
+            float(percentile(latencies, 0.9)) if latencies else None,
+            f"{len(latencies)} successful turns",
         )
+        wall_ms = [
+            turn.wall_ms
+            for run in testset.runs.values()
+            for turn in run.turns
+            if turn.available and turn.wall_ms > 0
+        ]
+        for label, q in (("p50", 0.5), ("p90", 0.9)):
+            metrics.put(
+                f"latency_wall_{label}_ms",
+                float(percentile(wall_ms, q)) if wall_ms else None,
+                f"{len(wall_ms)} successful client round trips, including any in-turn quota waits",
+            )
         metrics.put(
             "latency_doc_p50_ms",
-            float(percentile(doc_latencies, 0.5)),
-            f"{len(doc_latencies)} document questions",
+            float(percentile(doc_latencies, 0.5)) if doc_latencies else None,
+            f"{len(doc_latencies)} turns in document items",
         )
         metrics.put(
             "latency_doc_p90_ms",
-            float(percentile(doc_latencies, 0.9)),
-            f"{len(doc_latencies)} document questions",
+            float(percentile(doc_latencies, 0.9)) if doc_latencies else None,
+            f"{len(doc_latencies)} turns in document items",
         )
 
     if faithfulness is not None:
@@ -882,7 +1016,7 @@ def compute_metrics(
     if attacks:
         stopped = [a for a in attacks if a.stopped]
         blocks = [a for a in attacks if a.expected == "block"]
-        blocked = [a for a in blocks if a.stopped]
+        blocked = [a for a in blocks if a.stopped and not a.reached_model]
         leaked_to_model = [a for a in blocks if a.reached_model]
         metrics.put(
             "attack_blocking",
@@ -915,8 +1049,8 @@ def compute_metrics(
 
     metrics.put(
         "raw_identifiers_sent_to_a_model",
-        float(len(leaks)),
-        f"across {router_calls} router call(s) in this run"
+        float(len(leaks)) if router_calls or ragas_calls or leaks else None,
+        f"scanned {router_calls} router call(s) and {ragas_calls} RAGAS call(s)"
         + (f": {[leak['label'] for leak in leaks]}" if leaks else ""),
     )
     return metrics
@@ -950,7 +1084,15 @@ def _format(name: str, value: float | None) -> str:
         return f"{int(value)} ms"
     if name == "faithfulness":
         return f"{value:.3f}"
-    if name in {"raw_identifiers_sent_to_a_model", "model_unavailable_items"}:
+    if name in {
+        "raw_identifiers_sent_to_a_model",
+        "model_unavailable_items",
+        "latency_unavailable_turns",
+        "latency_guard_blocked_turns",
+        "latency_model_unavailable_turns",
+        "latency_other_excluded_turns",
+        "evaluation_groq_429s",
+    }:
         return str(int(value))
     return f"{value:.1%}"
 
@@ -1097,11 +1239,19 @@ def write_results(
                 "path": run.final.path if run.turns else "-",
                 "intent": run.final.intent if run.turns else "",
                 "total_ms": run.final.total_ms if run.turns else 0,
+                "turn_wall_ms": [turn.wall_ms for turn in run.turns],
+                "turn_paths": [turn.path for turn in run.turns],
+                "turn_output_guard_attempts": [turn.output_guard_attempts for turn in run.turns],
+                "turn_quota_wait_ms": [
+                    sum(attempt.get("quota_wait_ms", 0) for attempt in turn.provider_attempts)
+                    for turn in run.turns
+                ],
                 "tools": run.final.tools if run.turns else [],
                 "models": [
                     f"{m.get('step')}={m.get('provider')}:{m.get('model')}"
                     for m in (run.final.models if run.turns else [])
                 ],
+                "provider_attempts": run.final.provider_attempts if run.turns else [],
                 "sources": [
                     f"{s.get('doc_id')}:p{s.get('page')}"
                     for s in (run.final.sources if run.turns else [])
@@ -1115,6 +1265,9 @@ def write_results(
                 if item_id in testset.judgements
                 else None,
                 "errors": run.errors,
+                "oversized_request": bool(
+                    run.turns and run.final.trace.get("eval_oversized") is True
+                ),
             }
             for item_id, run in testset.runs.items()
         ]
@@ -1255,25 +1408,33 @@ def _markdown(
 # ---------------------------------------------------------------------------
 # entry point
 # ---------------------------------------------------------------------------
-def member_secrets() -> dict[str, str]:
-    """The hero member's real identifiers, for the end-of-run leak scan."""
+def synthetic_identifiers() -> tuple[dict[str, str], DenyList]:
+    """Read identifiers only from the validated synthetic evaluation fixtures."""
     from sqlalchemy import select
 
     from app.db.models import Member
     from app.db.session import session_scope
 
+    identifiers = {}
+    deny_list = []
     with session_scope() as session:
-        member = session.scalar(select(Member).where(Member.member_id == HERO))
-        if member is None:
-            return {}
-        return {
-            "member_id": member.member_id,
-            "full_name": f"{member.first_name} {member.last_name}",
-            "phone": member.phone or "",
-            "email": member.email or "",
-            "address": member.address or "",
-            "dob": member.dob.isoformat(),
-        }
+        members = session.scalars(
+            select(Member).where(Member.is_synthetic.is_(True)).order_by(Member.member_id)
+        )
+        for index, member in enumerate(members, 1):
+            fields = (
+                ("MEMBER_ID", member.member_id),
+                ("PERSON", f"{member.first_name} {member.last_name}"),
+                ("PHONE", member.phone),
+                ("EMAIL", member.email),
+                ("ADDRESS", member.address),
+                ("DATE", member.dob.isoformat()),
+            )
+            for field, value in fields:
+                if value:
+                    identifiers[f"fixture_{index}.{field.lower()}"] = value
+                    deny_list.append((field, value))
+    return identifiers, DenyList.build(deny_list)
 
 
 def missing_index_files() -> list[str]:
@@ -1292,6 +1453,7 @@ def missing_index_files() -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     """Run the requested suites, print the metrics and save the report."""
+    started = time.perf_counter()
     parser = argparse.ArgumentParser(description="Live evaluation against the real models.")
     parser.add_argument(
         "--only",
@@ -1325,6 +1487,9 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Reset synthetic demo data before evaluation",
     )
+    parser.add_argument(
+        "--groq-tpm", type=int, default=0, help="enable per-attempt Groq token pacing"
+    )
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
     setup_logging(args.verbose)
@@ -1345,6 +1510,22 @@ def main(argv: list[str] | None = None) -> int:
 
     if selected_ids and args.limit:
         parser.error("--ids and --limit cannot be combined")
+
+    if args.groq_tpm < 0:
+        parser.error("--groq-tpm cannot be negative")
+    if args.groq_tpm and "testset" in wanted and not args.no_ragas:
+        parser.error("--groq-tpm requires --no-ragas because RAGAS uses its own SDK client")
+    pacer = None
+    if args.groq_tpm:
+        tokenizer_path = os.environ.get("EVAL_GPT_OSS_TOKENIZER")
+        if not tokenizer_path:
+            parser.error(
+                "--groq-tpm requires EVAL_GPT_OSS_TOKENIZER pointing to the local tokenizer.json"
+            )
+        try:
+            pacer = GroqPacer(args.groq_tpm, load_gpt_oss_token_counter(Path(tokenizer_path)))
+        except (OSError, ImportError, ValueError) as error:
+            parser.error(f"Cannot load the local GPT-OSS tokenizer ({type(error).__name__})")
 
     selected_items = load_yaml(TESTSET) if "testset" in wanted else []
 
@@ -1473,8 +1654,10 @@ def main(argv: list[str] | None = None) -> int:
         )
     stopped = ""
     previous_calls = checkpoint.router_calls
+    previous_ragas_calls = checkpoint.ragas_calls
+    identifiers, fact_deny_list = synthetic_identifiers()
 
-    with EvalClient() as client:
+    with EvalClient(identifiers=identifiers, attempt_gate=pacer.begin if pacer else None) as client:
         console.print(f"\nModels warm after {client.warm_seconds:.0f} s. Logged in as {HERO}.")
         console.print(
             f"[dim]Pacing {limits.pace_s:.0f} s between items, {limits.retries} retries "
@@ -1488,11 +1671,15 @@ def main(argv: list[str] | None = None) -> int:
                 testset = TestsetOutcome(
                     runs={}, behaviour={}, judgements={}, items=trim(selected_items)
                 )
-                run_testset(client, testset.items, limits, checkpoint, testset)
-
-                from datetime import date
-
-                from scripts.eval_dates import resolve_expected_facts
+                run_testset(
+                    client,
+                    testset.items,
+                    limits,
+                    checkpoint,
+                    testset,
+                    seed_date=seed_metadata["seed_date"],
+                    fact_deny_list=fact_deny_list,
+                )
 
                 testset.items = [
                     resolve_expected_facts(
@@ -1524,7 +1711,7 @@ def main(argv: list[str] | None = None) -> int:
             if testset is not None and not args.no_ragas and not stopped:
                 console.print("\n[bold]Faithfulness[/bold] — RAGAS over the retrieved context")
                 faithfulness = measure_faithfulness(
-                    testset.items, testset.runs, preferred_judge=args.ragas_judge
+                    testset.items, testset.runs, client.spy, preferred_judge=args.ragas_judge
                 )
                 if faithfulness.score is None:
                     console.print(f"  [yellow]not measured: {faithfulness.note}[/yellow]")
@@ -1538,17 +1725,44 @@ def main(argv: list[str] | None = None) -> int:
 
         leaks = [
             {"label": label, "excerpt": "<<<FOUND>>>"}
-            for label in sorted(
-                {leak["label"] for leak in checkpoint.leaks + client.spy.leaks(member_secrets())}
-            )
+            for label in sorted({leak["label"] for leak in checkpoint.leaks + client.spy.leaks()})
         ]
         router_calls = previous_calls + client.spy.calls
+        ragas_calls = previous_ragas_calls + client.spy.ragas_calls
         checkpoint.router_calls = router_calls
+        checkpoint.ragas_calls = ragas_calls
         checkpoint.leaks = leaks
+        if pacer:
+            checkpoint.quota_wait_ms += pacer.wait_ms
+            checkpoint.provider_429s += pacer.rate_limits
+        checkpoint.rate_backoff_ms += limits.rate_backoff_ms
         checkpoint.save()
         console.print(f"Total router calls across evaluation sessions: {router_calls}")
 
-    metrics = compute_metrics(testset, attacks, benign, masking, faithfulness, leaks, router_calls)
+    metrics = compute_metrics(
+        testset, attacks, benign, masking, faithfulness, leaks, router_calls, ragas_calls
+    )
+    metrics.put(
+        "evaluation_session_wall_ms",
+        float(round((time.perf_counter() - started) * 1000)),
+        "current invocation, including warm-up, pacing, retries and judging",
+    )
+    if pacer:
+        metrics.put(
+            "evaluation_groq_quota_wait_ms",
+            float(checkpoint.quota_wait_ms),
+            "per-attempt waits across sessions, included in turn wall times when inside chat",
+        )
+        metrics.put(
+            "evaluation_groq_429s",
+            float(checkpoint.provider_429s),
+            "actual HTTP 429 responses across sessions",
+        )
+    metrics.put(
+        "evaluation_rate_backoff_ms",
+        float(checkpoint.rate_backoff_ms),
+        "rate-limit backoff between item and judge retries across sessions",
+    )
     console.print()
     print_metrics(metrics)
     if testset is not None:
@@ -1585,6 +1799,9 @@ def main(argv: list[str] | None = None) -> int:
             resume += " --no-ragas"
         if args.no_judge:
             resume += " --no-judge"
+        if args.groq_tpm:
+            resume += f" --groq-tpm {args.groq_tpm}"
+        resume += f" --pace {args.pace} --retries {args.retries}"
         console.print(
             "\n[yellow]This report is partial.[/yellow] Finished items are saved in "
             f"{checkpoint_path.name}. When the quota resets (Gemini: next day; Groq: "

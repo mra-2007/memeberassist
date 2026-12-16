@@ -68,6 +68,7 @@ class Source:
         doc_id: Knowledge-base document id.
         score: Reranker score, shown in the Security view.
         found_by: ``vector``, ``bm25`` or ``both``.
+        text: The passage text, shown to the member when they open a citation.
     """
 
     label: str
@@ -78,6 +79,7 @@ class Source:
     doc_id: str
     score: float | None = None
     found_by: str = ""
+    text: str = ""
 
 
 @dataclass
@@ -134,10 +136,13 @@ class Tool:
 
 
 _REGISTRY: dict[str, Tool] = {}
+REJECTED_TOOL_NAME = "rejected_tool"
 
 
 def register(tool: Tool) -> Tool:
     """Add a tool to the allowlist. Registering the same name twice is a bug."""
+    if tool.name == REJECTED_TOOL_NAME:
+        raise ValueError("The rejected tool label is reserved.")
     if tool.name in _REGISTRY and _REGISTRY[tool.name] is not tool:
         raise ValueError(f"Tool {tool.name!r} is already registered")
     _REGISTRY[tool.name] = tool
@@ -148,6 +153,12 @@ def tools_for_role(role: str) -> list[Tool]:
     """The allowlist for one role, in registration order."""
     _ensure_loaded()
     return [tool for tool in _REGISTRY.values() if role in tool.roles]
+
+
+def canonical_tool_name(name: str) -> str:
+    """Allow only registry names or the fixed rejection label in metadata."""
+    _ensure_loaded()
+    return name if name in _REGISTRY else REJECTED_TOOL_NAME
 
 
 def _ensure_loaded() -> None:
@@ -174,7 +185,7 @@ class Execution:
     """Record of one tool call, for the trace and the audit log.
 
     Attributes:
-        name: Tool requested.
+        name: Registered tool or the fixed rejection label.
         ok: Whether it succeeded.
         result: The result as given to the model (masked).
         raw: The unmasked result, kept server-side for the gateway only.
@@ -203,23 +214,23 @@ def execute(name: str, args: dict[str, Any] | None, ctx: ToolContext) -> Executi
     started = time.perf_counter()
     args_masked = dict(args or {})
 
-    def failed(reason: str) -> Execution:
+    def failed(reason: str, *, rejected: bool = False) -> Execution:
         return Execution(
-            name=name,
+            name=REJECTED_TOOL_NAME if rejected else name,
             ok=False,
             result={"ok": False, "error": reason},
             raw=ToolResult(ok=False, error=reason),
-            args_masked=args_masked,
+            args_masked={} if rejected else args_masked,
             error=reason,
             ms=int((time.perf_counter() - started) * 1000),
         )
 
     tool = _REGISTRY.get(name)
     if tool is None:
-        return failed("That tool does not exist.")
+        return failed("That tool does not exist.", rejected=True)
     if ctx.user.role not in tool.roles:
-        logger.warning("role %s asked for tool %s outside its allowlist", ctx.user.role, name)
-        return failed("That tool is not available for this account.")
+        logger.warning("role %s requested a tool outside its allowlist", ctx.user.role)
+        return failed("That tool is not available for this account.", rejected=True)
 
     try:
         parsed = tool.args_model.model_validate(_resolve_placeholders(args_masked, ctx.vault))
