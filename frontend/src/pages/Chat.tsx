@@ -36,6 +36,7 @@ import type { LucideIcon } from 'lucide-react'
 import { useChat } from '../hooks/useChat'
 import { useVoiceInput } from '../hooks/useVoiceInput'
 import StatementUpload from '../components/StatementUpload'
+import AgentReplies from '../components/AgentReplies'
 import SuggestionChips from '../components/SuggestionChips'
 import DownloadLinks from '../components/DownloadLinks'
 import PrivacyReceipt from '../components/PrivacyReceipt'
@@ -580,6 +581,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                           'Your conversation has been referred to a human agent.'}
                       </p>
                       <p className="mt-1 text-xs">Reference: #{chat.handoffId}</p>
+                      <AgentReplies conversationId={chat.conversationId} />
                     </div>
                   </motion.div>
                 )}
