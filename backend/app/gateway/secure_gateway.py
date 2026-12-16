@@ -1283,6 +1283,9 @@ class _Run:
         base = [llm_router.Message(role="system", content=system), *self.history_messages()]
         user_message = llm_router.Message(role="user", content="\n\n".join(parts))
         labels = [s.label for s in self.sources]
+        # What the model answered from, minus the system prompt: figures in the
+        # reply must be found here (output guard "figure_not_in_sources").
+        grounding_evidence = "\n".join(m.content for m in [*base[1:], user_message])
         urls = [s.url for s in self.sources] + [
             str(v) for e in self.executions for v in _urls_in(e.result)
         ]
@@ -1309,7 +1312,7 @@ class _Run:
             )
             verdict = check_output(
                 reply, vault=self.vault, canary=CANARY, source_labels=labels,
-                source_urls=urls, require_citation=needs_citation,
+                source_urls=urls, require_citation=needs_citation, evidence=grounding_evidence,
             )  # fmt: skip
             if verdict.allowed and intent == "coverage":
                 if proposed_gap:
@@ -1387,7 +1390,8 @@ class _Run:
                 "Your previous reply broke these rules: "
                 + ", ".join(verdict.failures)
                 + ". Rewrite it following every rule: use placeholders exactly as given, "
-                "use only supplied evidence, no medical advice, no links or images."
+                "use only supplied evidence (every amount, percentage and day count must appear "
+                "in the tool results or <context>), no medical advice, no links or images."
             )
             keep_gap = intent == "coverage" and (
                 reply.lstrip().upper().startswith("UNCERTAIN")
