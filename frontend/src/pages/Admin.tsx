@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { LayoutDashboard, BrainCircuit, ShieldCheck, ChartColumn } from 'lucide-react'
+import { LayoutDashboard, BrainCircuit, ShieldCheck, ChartColumn, BadgeCheck } from 'lucide-react'
 import AppHeader from '../components/ui/AppHeader'
 import type { User } from '../types/auth'
 import InsightsPanel from '../components/admin/InsightsPanel'
@@ -9,6 +9,7 @@ import ClaimsAnalyticsPanel from '../components/admin/ClaimsAnalyticsPanel'
 import ModelsPanel from '../components/admin/ModelsPanel'
 import AuditPanel from '../components/admin/AuditPanel'
 import Analytics from './Analytics'
+import TrustCenterPanel from '../components/admin/TrustCenterPanel'
 
 interface AdminProps {
   user: User
@@ -16,7 +17,7 @@ interface AdminProps {
   error: string | null
 }
 
-type AdminTab = 'insights' | 'analytics' | 'models' | 'audit'
+type AdminTab = 'insights' | 'analytics' | 'trust' | 'models' | 'audit'
 
 const TABS = [
   {
@@ -28,6 +29,11 @@ const TABS = [
     id: 'analytics',
     label: 'Staff analytics',
     icon: ChartColumn,
+  },
+  {
+    id: 'trust',
+    label: 'Trust Center',
+    icon: BadgeCheck,
   },
   {
     id: 'models',
@@ -108,6 +114,7 @@ export default function Admin({ user, signOut, error }: AdminProps) {
               </div>
             )}
             {tab === 'analytics' && <Analytics />}
+            {tab === 'trust' && <TrustCenterPanel />}
             {tab === 'models' && <ModelsPanel />}
             {tab === 'audit' && <AuditPanel />}
           </motion.div>
