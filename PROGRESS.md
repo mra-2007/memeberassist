@@ -1283,6 +1283,25 @@ directly comparable. Both predate the latest functional corrections.
 - Live validation of the latest prompt and routing configuration is pending.
 - Integration branch: verify/all-quality-stages.
 
+## Standout feature — My plan at a glance (2026-12-15)
+
+A member-only page at `/plan` (linked from the chat sidebar) that shows the plan year on one
+screen: deductible and out-of-pocket progress rings, year-to-date claim totals, open prior
+authorizations with missing documents, appeal deadline countdowns, refills due, and a short
+"next steps" list whose items open the chat with the matching question.
+
+- **No language model.** `GET /api/member/glance` (`app/api/member.py`) reads the database and
+  does date and money arithmetic in `app/services/plan_glance.py`. The member comes only from
+  the verified session; there is no member id in the request. Each view is written to the
+  audit log as `plan_glance_view` (counts only).
+- **Appeal deadline rule:** 180 days, the same ACA rule the claims tool quotes. The denial
+  notice date is not stored, so the countdown starts at the service date, which can only make
+  the shown deadline earlier than the real one, never later. The page says this.
+- **Evidence (cloud workspace):** `tests/test_plan_glance.py` 13 passed (in-memory SQLite:
+  meters, caps, missing accumulator, year-to-date, open PAs, appeal windows, refills, next-step
+  order, member isolation, API role checks and audit row). ruff, ruff format, mypy on the new
+  modules, `npm run build`, `npm run lint`, prettier all clean. Browser check at 1440 px and
+  390 px against the real API on a throwaway SQLite database.
 ### Final quality optimization — 2026-12-13
 
 PR #26 was verified merged at `254cd71`. Local work is on
