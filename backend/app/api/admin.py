@@ -15,6 +15,7 @@ from app.db.session import get_db
 from app.gateway import audit
 from app.services import insights as insights_service
 from app.services import sentiment
+from app.services import trust as trust_service
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 _admin = require_role("admin")
@@ -167,3 +168,12 @@ def analytics(_: User = Depends(_admin), db: Session = Depends(get_db)) -> dict[
     reason, top procedures and diagnoses by cost, PA turnaround, answer latency
     percentiles and model fallbacks, computed from the live tables."""
     return insights_service.overview(db)
+
+
+@router.get("/trust")
+def trust(
+    refresh: bool = Query(False), _: User = Depends(_admin), db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    """Trust Center: saved evaluation results, live rule-based guard checks, the
+    audit chain and the latest CI run on main. ``refresh=true`` skips the CI cache."""
+    return trust_service.overview(db, refresh=refresh)

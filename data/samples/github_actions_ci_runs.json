@@ -1,0 +1,67 @@
+{
+ "_note": "Sample of the two GitHub REST responses the Trust Center reads (trimmed to the fields used). Retrieved 2026-12-15.",
+ "runs": {
+  "total_count": 1,
+  "workflow_runs": [
+   {
+    "id": 49606566797,
+    "name": "CI",
+    "head_branch": "main",
+    "head_sha": "c6774459f91f660d79ee0e3615f45de25ee4140a",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "failure",
+    "html_url": "https://github.com/mra-2007/memeberassist/actions/runs/49606566797",
+    "created_at": "2026-12-15T17:46:27Z",
+    "updated_at": "2026-12-15T17:49:30Z",
+    "run_number": 3,
+    "jobs_url": "https://api.github.com/repos/mra-2007/memeberassist/actions/runs/49606566797/jobs"
+   }
+  ]
+ },
+ "jobs": {
+  "total_count": 5,
+  "jobs": [
+   {
+    "name": "Backend tests (Postgres)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-15T17:46:30Z",
+    "completed_at": "2026-12-15T17:48:23Z",
+    "html_url": "https://github.com/mra-2007/memeberassist/actions/runs/49606566797/job/152764010147"
+   },
+   {
+    "name": "Secret scan (gitleaks)",
+    "status": "completed",
+    "conclusion": "failure",
+    "started_at": "2026-12-15T17:46:29Z",
+    "completed_at": "2026-12-15T17:46:35Z",
+    "html_url": "https://github.com/mra-2007/memeberassist/actions/runs/49606566797/job/152764010225"
+   },
+   {
+    "name": "Backend tests on seeded data (best effort)",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-15T17:46:29Z",
+    "completed_at": "2026-12-15T17:49:30Z",
+    "html_url": "https://github.com/mra-2007/memeberassist/actions/runs/49606566797/job/152764011114"
+   },
+   {
+    "name": "Backend lint and types",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-15T17:46:29Z",
+    "completed_at": "2026-12-15T17:46:48Z",
+    "html_url": "https://github.com/mra-2007/memeberassist/actions/runs/49606566797/job/152764015152"
+   },
+   {
+    "name": "Frontend lint and build",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-15T17:46:31Z",
+    "completed_at": "2026-12-15T17:46:53Z",
+    "html_url": "https://github.com/mra-2007/memeberassist/actions/runs/49606566797/job/152764028808"
+   }
+  ]
+ }
+}
