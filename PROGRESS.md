@@ -1302,6 +1302,23 @@ authorizations with missing documents, appeal deadline countdowns, refills due, 
   order, member isolation, API role checks and audit row). ruff, ruff format, mypy on the new
   modules, `npm run build`, `npm run lint`, prettier all clean. Browser check at 1440 px and
   390 px against the real API on a throwaway SQLite database.
+
+## Standout feature — Cost what-if slider (2026-12-15)
+
+Member page at `/what-if` (linked from "My plan at a glance"). The member picks a service, slides
+the number of visits (1-24) and the price per visit (Medicare benchmark by default), and sees
+what they would pay, what the plan pays, the visit where the deductible is met and the visit
+where the out-of-pocket maximum stops all further cost, with a per-visit bar chart.
+
+- **No language model.** `GET /api/member/what-if` settles every visit with
+  `cost_sharing.settle` (the same function as claims and `estimate_cost`), carrying the
+  remaining deductible and out-of-pocket maximum forward. Nothing is written; stored balances
+  never change. In-network only. Not audited per request (it fires on every slider move);
+  the member comes only from the session.
+- **Evidence (cloud workspace):** `tests/test_what_if.py` 11 passed: the specification's
+  $960 worked example then $240 coinsurance, the out-of-pocket cap ($220 then $0), custom
+  price, copay below price, not-covered service counting toward nothing, input refusals,
+  API validation and role check. ruff, mypy, build, lint, prettier clean.
 ### Final quality optimization — 2026-12-13
 
 PR #26 was verified merged at `254cd71`. Local work is on

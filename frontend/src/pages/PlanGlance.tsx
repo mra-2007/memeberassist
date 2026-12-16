@@ -7,6 +7,7 @@ import {
   ArrowRight,
   BadgeCheck,
   CalendarClock,
+  Calculator,
   ClipboardCheck,
   FileWarning,
   MessageSquareText,
@@ -407,14 +408,24 @@ export default function PlanGlance({ user, signOut }: PlanGlanceProps) {
         role={user.role}
         onSignOut={() => void signOut().catch(() => undefined)}
         actions={
-          <button
-            type="button"
-            onClick={() => navigate('/chat')}
-            className="btn-ghost px-3 py-2 text-xs"
-          >
-            <MessageSquareText size={15} aria-hidden="true" />
-            Back to chat
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => navigate('/what-if')}
+              className="btn-ghost px-3 py-2 text-xs"
+            >
+              <Calculator size={15} aria-hidden="true" />
+              Cost what-if
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/chat')}
+              className="btn-ghost px-3 py-2 text-xs"
+            >
+              <MessageSquareText size={15} aria-hidden="true" />
+              Back to chat
+            </button>
+          </>
         }
       />
 
@@ -543,6 +554,30 @@ export default function PlanGlance({ user, signOut }: PlanGlanceProps) {
                 </div>
               </motion.section>
             </div>
+
+            <motion.button
+              {...rise(0.24)}
+              type="button"
+              onClick={() => navigate('/what-if')}
+              className="panel interactive group mt-4 flex w-full items-center gap-3 p-4 text-left"
+            >
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-signal-400/30 bg-signal-400/10 text-signal-300">
+                <Calculator size={16} aria-hidden="true" />
+              </span>
+              <span className="flex-1">
+                <span className="block text-sm font-semibold text-ink-50">
+                  Planning more care this year?
+                </span>
+                <span className="block text-xs text-ink-400">
+                  Slide the number of visits and see what you'd pay under your plan.
+                </span>
+              </span>
+              <ArrowRight
+                size={15}
+                aria-hidden="true"
+                className="shrink-0 text-tide-300 transition group-hover:translate-x-0.5"
+              />
+            </motion.button>
 
             {glance.next_steps.length > 0 && (
               <motion.section
