@@ -24,6 +24,7 @@ that nothing leaves the machine.
 
 from __future__ import annotations
 
+import contextvars
 import logging
 import re
 import time
@@ -237,6 +238,31 @@ class _Adapter(Protocol):
     def list_models(self) -> tuple[str, ...]:
         """Model ids the provider reports as available."""
         ...
+
+
+# ---------------------------------------------------------------------------
+# outgoing-text observer (privacy receipt)
+# ---------------------------------------------------------------------------
+#: Called with every conversation that passed the masking backstop, just before
+#: it is sent. The gateway sets it for one message so it can check, after the
+#: fact, that no value from the member's record left in any AI request.
+_observer: contextvars.ContextVar[Callable[[list[Message]], None] | None] = contextvars.ContextVar(
+    "llm_observer", default=None
+)
+
+
+def observe(callback: Callable[[list[Message]], None] | None) -> contextvars.Token:  # type: ignore[type-arg]
+    """Register ``callback`` for calls made in the current context.
+
+    Returns:
+        A token for :func:`stop_observing`.
+    """
+    return _observer.set(callback)
+
+
+def stop_observing(token: contextvars.Token) -> None:  # type: ignore[type-arg]
+    """Undo :func:`observe`."""
+    _observer.reset(token)
 
 
 # ---------------------------------------------------------------------------
@@ -635,6 +661,9 @@ def complete(
         LlmError: when no provider in the chain could answer.
     """
     _assert_masked(messages)
+    observer = _observer.get()
+    if observer is not None:
+        observer(messages)
     settings = get_settings()
     chain = provider_chain(kind)
     deadline = _deadline.get()

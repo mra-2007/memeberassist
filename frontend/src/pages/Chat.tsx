@@ -39,6 +39,7 @@ import StatementUpload from '../components/StatementUpload'
 import AgentReplies from '../components/AgentReplies'
 import SuggestionChips from '../components/SuggestionChips'
 import DownloadLinks from '../components/DownloadLinks'
+import PrivacyReceipt from '../components/PrivacyReceipt'
 import SecurityPanel from '../components/SecurityPanel'
 import AppHeader from '../components/ui/AppHeader'
 import { LogoMark } from '../components/ui/Logo'
@@ -546,6 +547,7 @@ export default function Chat({ user, signOut, error: authError }: ChatProps) {
                         )}
 
                         <DownloadLinks response={message.response} />
+                        <PrivacyReceipt response={message.response} />
 
                         {message.response && message.response === chat.latestResponse && (
                           <SuggestionChips
