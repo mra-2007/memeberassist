@@ -1,7 +1,8 @@
 """Member self-service pages that read the database directly, with no language model.
 
-``GET /api/member/glance`` backs the "My plan at a glance" page and
-``GET /api/member/what-if`` the cost what-if slider. The member is taken from
+``GET /api/member/glance`` backs the "My plan at a glance" page,
+``GET /api/member/what-if`` the cost what-if slider and
+``GET /api/member/plan-match`` the plan matchmaker. The member is taken from
 the verified session only; there is no member id in the path or query, so one
 member can never ask for another's data.
 """
@@ -18,7 +19,7 @@ from app.auth.deps import require_role
 from app.db.models import Member, User
 from app.db.session import get_db
 from app.gateway import audit
-from app.services import plan_glance, what_if
+from app.services import plan_glance, plan_match, what_if
 
 router = APIRouter(prefix="/api/member", tags=["member"])
 member_only = require_role("member")
@@ -88,5 +89,22 @@ def what_if_estimate(
         result = what_if.what_if(db, _member(db, user), code=code, visits=visits, price=price)
     except what_if.WhatIfError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(error)) from error
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.get("/plan-match")
+def plan_matchmaker(
+    response: Response, user: User = Depends(member_only), db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    """This plan year's claims re-priced under every plan on file, cheapest first."""
+    try:
+        result = plan_match.match(db, _member(db, user))
+    except plan_match.PlanMatchError as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(error)) from error
+    audit.append_event(
+        db, event="plan_match_view", user_id=user.id,
+        details={"plans": len(result["plans"]), "claims": result["claims_compared"]},
+    )  # fmt: skip
     response.headers["Cache-Control"] = "no-store"
     return result

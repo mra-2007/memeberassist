@@ -15,6 +15,7 @@ import {
   Receipt,
   RefreshCw,
   ShieldCheck,
+  Trophy,
   Wallet,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -570,6 +571,30 @@ export default function PlanGlance({ user, signOut }: PlanGlanceProps) {
                 </span>
                 <span className="block text-xs text-ink-400">
                   Slide the number of visits and see what you'd pay under your plan.
+                </span>
+              </span>
+              <ArrowRight
+                size={15}
+                aria-hidden="true"
+                className="shrink-0 text-tide-300 transition group-hover:translate-x-0.5"
+              />
+            </motion.button>
+
+            <motion.button
+              {...rise(0.25)}
+              type="button"
+              onClick={() => navigate('/plan-match')}
+              className="panel interactive group mt-3 flex w-full items-center gap-3 p-4 text-left"
+            >
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-tide-300/25 bg-tide-400/10 text-tide-300">
+                <Trophy size={16} aria-hidden="true" />
+              </span>
+              <span className="flex-1">
+                <span className="block text-sm font-semibold text-ink-50">
+                  Is another plan cheaper for you?
+                </span>
+                <span className="block text-xs text-ink-400">
+                  See what this year's care would have cost under every plan available to you.
                 </span>
               </span>
               <ArrowRight
