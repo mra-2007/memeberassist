@@ -77,6 +77,10 @@ class Vault:
             {m.group(0) for m in PLACEHOLDER_PATTERN.finditer(text)} - set(self._by_placeholder)
         )
 
+    def values(self) -> tuple[str, ...]:
+        """Every real value this vault holds (for the privacy receipt's check)."""
+        return tuple(self._by_placeholder.values())
+
     def __len__(self) -> int:
         return len(self._by_placeholder)
 

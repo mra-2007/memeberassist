@@ -41,8 +41,8 @@ from sqlalchemy.orm import Session
 
 from app.ai import signals
 from app.config import get_settings
-from app.db.models import Claim, Conversation, Member, Message, User
-from app.gateway import audit, llm_router
+from app.db.models import AuditLog, Claim, Conversation, Member, Message, User
+from app.gateway import audit, llm_router, privacy_receipt
 from app.gateway.input_guard import POLITE_REFUSAL, check_input
 from app.gateway.masking import DenyList, mask_text, mask_value, ner_backend
 from app.gateway.output_guard import (
@@ -622,13 +622,14 @@ class _Run:
         self.masked = ""
         self.sources: list[Source] = []
         self.executions: list[Execution] = []
+        self.outgoing = privacy_receipt.OutgoingLog()
 
     # -- helpers -------------------------------------------------------------
     def timed(self, stage: str, started: float) -> None:
         self.timings[stage] = int((time.perf_counter() - started) * 1000)
 
-    def audit(self, event: str, **details: Any) -> None:
-        audit.append_event(
+    def audit(self, event: str, **details: Any) -> AuditLog:
+        return audit.append_event(
             self.db,
             event=event,
             user_id=self.user.id,
@@ -756,7 +757,7 @@ class _Run:
                 "suggestions": [c.kind for c in chips],
             }
         )  # fmt: skip
-        self.audit(
+        audit_row = self.audit(
             "message",
             path=path,
             intent=intent,
@@ -798,6 +799,16 @@ class _Run:
             "can_expand": path in ("answered",) and bool(self.executions),
             "suggestions": [c.as_event() for c in chips],
             **self._cards(),
+            "privacy": privacy_receipt.build(
+                entities=self.trace.get("entities"),
+                log=self.outgoing,
+                deny_list=self.deny_list,
+                vault=self.vault,
+                models=self.models,
+                tools=[e.name for e in self.executions],
+                audit_id=audit_row.id,
+                audit_hash=audit_row.hash,
+            ),
             "trace": self.trace,
         }
 
@@ -1552,6 +1563,23 @@ def _urls_in(value: Any) -> Iterator[str]:
             yield from _urls_in(item)
 
 
+def _observed(events: Iterator[Event], log: privacy_receipt.OutgoingLog) -> Iterator[Event]:
+    """Record every AI request made while ``events`` runs, for the privacy receipt.
+
+    The observer is set around each step rather than once, because a streaming
+    response may resume the generator on a different worker thread.
+    """
+    while True:
+        token = llm_router.observe(log.record)
+        try:
+            event = next(events)
+        except StopIteration:
+            return
+        finally:
+            llm_router.stop_observing(token)
+        yield event
+
+
 def handle_message(
     db: Session, *, user: User, conversation: Conversation, text: str, detailed: bool = False
 ) -> Iterator[Event]:
@@ -1571,7 +1599,7 @@ def handle_message(
     """
     run = _Run(db, user, conversation, text)
     try:
-        yield from run.run(detailed=detailed)
+        yield from _observed(run.run(detailed=detailed), run.outgoing)
     except Exception:
         logger.exception("gateway failed on a message")
         db.rollback()
