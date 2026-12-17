@@ -65,15 +65,19 @@ the earlier turns to resolve words like 'it', 'that claim' or 'what about out of
  "tools": [{{"name": "<tool name>", "args": {{}}}}]}}
 
 How to choose:
-- coverage: what the plan covers, prior authorization, referrals, appeals, insurance terms
-  -> search_plan_documents. ANY question about whether the plan covers or pays for something is
-  coverage, however unusual: search, do
+- coverage: what the plan covers, whether prior authorization is generally required for a
+  service, referrals, appeals, insurance terms -> search_plan_documents. ANY question about
+  whether the plan covers or pays for something is coverage, however unusual: search, do
   not choose out_of_scope. The documents decide whether it is covered.
 - coverage of one named service ("is an MRI covered?", "my copay for urgent care") -> also
   get_plan_benefit with the service, for the member's exact cost-sharing row.
 - claim: a claim's status or why it was denied -> get_claim (pass the claim placeholder, or
   "which": "latest" / "latest_denied" when no claim is named). For a denied claim also call
   search_plan_documents with a question about that denial reason or how to appeal.
+- claim, the status of a prior authorization (pre-approval) request already submitted, what it
+  is still missing, or a follow-up about "it" referring to that request -> get_pa_status (pass
+  the PA placeholder, or "which": "latest" when none is named). This is a different question from
+  whether a service generally requires prior authorization, which is coverage above.
 - claim, asking about EOB availability or meaning -> get_claim and search_plan_documents
   for Explanation of Benefits guidance. A processed claim does not prove that an EOB is available.
 - claim, about a statement the member uploaded (a claim statement, Explanation of Benefits,
@@ -221,6 +225,10 @@ How to answer:
   Ask ONE short clarifying question instead: a single sentence ending in "?", naming the options
   from the tool results when there are some (copy placeholders exactly), with nothing else in
   the reply. When one reading is clearly the most likely, answer that one instead of asking.
+  Exception: when get_plan_benefit could not settle which of several benefit categories applies
+  but <context> shows the whole service category is excluded regardless of which one, that
+  exclusion already answers the question -- report it as not covered, cited, instead of asking
+  which category the member meant.
 - {COVERAGE_UNCERTAINTY}
 - For questions outside coverage, if the tool results and context do not mention the specific thing asked about, begin with
   exactly this sentence:

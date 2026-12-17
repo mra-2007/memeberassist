@@ -85,6 +85,11 @@ PARTIAL_SENTENCE = f"Your plan documents {PARTIAL_MARK}."
 NOT_FOUND_OFFER = "Would you like me to connect you with a person who can help?"
 NOT_FOUND_REPLY = f"{NOT_FOUND_SENTENCE} {NOT_FOUND_OFFER}"
 OFFER_PERSON_LINE = "Would you like me to connect you with a person who can confirm this?"
+#: Tools that look up one named record (a claim or a PA request). When every one of these
+#: requested fails, the member asked about something specific that is not on their account --
+#: the tool's own error already says so honestly, and no model should guess why or invite more
+#: detail instead of offering a person.
+RECORD_LOOKUP_TOOLS = frozenset({"get_claim", "get_pa_status", "list_my_claims"})
 _PLAN_QUOTE = re.compile(r'["\u201c](.+)["\u201d]\s+\[(S\d+)\]\.?')
 _PLAN_BULLET = re.compile(r"^(?:[•●▪]|[-*]\s)\s*")
 _LINK = re.compile(r"https?://", re.IGNORECASE)
@@ -1122,13 +1127,24 @@ class _Run:
                                    handoff_id=handoff.id)  # fmt: skip
             return
 
-        if search is not None and not search.ok and not useful:
+        record_lookup_failed = (
+            plan.intent == "claim"
+            and bool(self.executions)
+            and not useful
+            and all(e.name in RECORD_LOOKUP_TOOLS for e in self.executions)
+        )
+        if (search is not None and not search.ok and not useful) or record_lookup_failed:
             self.state.low_confidence += 1
             handoff = self._maybe_handoff()
+            base = (
+                next((e.error for e in self.executions if e.error), NOT_FOUND_SENTENCE)
+                if record_lookup_failed
+                else NOT_FOUND_SENTENCE
+            )
             reply = (
-                NOT_FOUND_REPLY
+                f"{base} {NOT_FOUND_OFFER}"
                 if handoff is None
-                else ("I couldn't find this in your plan documents. " + handoffs.HANDOFF_NOTICE)
+                else f"{base} {handoffs.HANDOFF_NOTICE}"
             )
             yield from self.finish(reply, path="not_found", intent=plan.intent,
                                    retrieval_conf=retrieval_conf, offer_human=handoff is None,
@@ -1253,6 +1269,26 @@ class _Run:
                        error=execution.error[:120])  # fmt: skip
             if execution.error == "The tool could not complete the request.":
                 self.state.failed_tools += 1
+
+        benefit_call = next((e for e in self.executions if e.name == "get_plan_benefit"), None)
+        if (
+            benefit_call is not None
+            and not benefit_call.ok
+            and plan.intent == "coverage"
+            and "search_plan_documents" not in names
+        ):
+            # get_plan_benefit could not pin the service to one priced row (ambiguous
+            # between benefit categories, or not matched at all). That says nothing
+            # about whether the service is covered at all -- a whole-category
+            # exclusion in the plan's own documents can still settle the question,
+            # so check there before leaving the member with only the lookup's error.
+            yield {"type": "stage", "label": labels["search_plan_documents"]}
+            with self._provider_stage("search_plan_documents"):
+                fallback = execute("search_plan_documents", {"question": question}, ctx)
+            self.executions.append(fallback)
+            self.audit("tool_call", tool="search_plan_documents", ok=fallback.ok,
+                       ms=fallback.ms, error=fallback.error[:120])  # fmt: skip
+            self.trace["supporting_document_search_added"] = True
         self.timed("tools", stage)
 
     def _pin_appeal_claim(self, args: Any) -> Any:

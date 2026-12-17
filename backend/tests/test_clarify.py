@@ -42,6 +42,29 @@ def test_planner_asks_for_no_tools_only_when_nothing_can_settle_it() -> None:
     assert "however unusual" in prompt and "call estimate_cost twice" in prompt
 
 
+def test_planner_routes_pa_status_follow_ups_to_the_tool_not_search() -> None:
+    # T67 (17 Dec eval): "What do I still need to send for it?" was routed to
+    # search_plan_documents because the planner prompt had no rule for the
+    # status of an already-submitted prior authorization request.
+    prompt = planner_prompt(tools_for_role("member"))
+    assert "get_pa_status" in prompt
+    assert "status of a prior authorization" in prompt
+    assert "different question from" in prompt
+
+
+def test_answer_prompt_resolves_an_ambiguous_benefit_with_a_plan_exclusion() -> None:
+    # T35: get_plan_benefit could not pick one of three dental categories for
+    # "braces", and the model asked which one instead of reporting the plan's
+    # own whole-category exclusion. The clarifying-question rule now says not to
+    # ask when an exclusion already settles it regardless of which category.
+    for detailed in (False, True):
+        prompt = answer_prompt(detailed=detailed)
+        assert "whole service category is excluded" in prompt
+        assert prompt.index("Ask ONE short clarifying question") < prompt.index(
+            "whole service category is excluded"
+        )
+
+
 def test_answer_prompt_asks_one_question_before_the_not_found_rule() -> None:
     for detailed in (False, True):
         prompt = answer_prompt(detailed=detailed)
