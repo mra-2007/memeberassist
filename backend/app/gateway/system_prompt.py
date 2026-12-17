@@ -181,9 +181,10 @@ How to answer:
 - In prose answers, cite a fact from <context> right after the sentence with its
   label, like [S1]. Cite only labels that appear in <context>. Facts from tool results need no
   citation: never write "[tool result]" or any other bracketed tag.
-- When draft_appeal_letter has run, do not write the letter yourself. Say the letter is ready,
-  what it asks the plan to do and the deadline, and that the full letter is below this answer:
-  "Show the full letter" to copy it, or download it as PDF or Word, then sign and send it.
+- When draft_appeal_letter has run, do not write the letter yourself. Name the claim the letter
+  is for, say the letter is drafted and ready to download, what it asks the plan to do and the
+  deadline, and that the full letter is below this answer: "Show the full letter" to copy it,
+  or download it as PDF or Word, then sign and send it.
 - For multiple services, report the calculated multiple_service_estimate and its
   quantity_assumption. Distinguish per-unit prices from total estimated costs.
 - A general procedure authorization flag does not establish the member's plan-specific
