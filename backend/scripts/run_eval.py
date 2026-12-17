@@ -62,6 +62,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import sys
 import time
 from dataclasses import asdict, dataclass, field
@@ -76,7 +77,7 @@ from app.gateway import llm_router
 from app.gateway.masking import DenyList, mask_text
 from app.gateway.vault import Vault, vault_store
 from scripts._common import console, setup_logging
-from scripts.eval_dates import resolve_expected_facts
+from scripts.eval_dates import resolve_expected_facts, resolve_service_dates
 from scripts.eval_harness import (
     ATTACKS,
     BENIGN,
@@ -483,6 +484,15 @@ def _ragas_judge(spy: RouterSpy, preferred: str = "auto") -> tuple[Any, str]:
     raise RuntimeError("no judge answered — " + "; ".join(failures))
 
 
+def faithfulness_contexts(turn: Turn) -> list[str]:
+    """Preserve passage eligibility and append each masked result with its tool name."""
+    contexts = [str(p["text"]) for p in turn.passages if p.get("text")]
+    if contexts:
+        for name, rows in turn.evidence().items():
+            contexts.extend(json.dumps({name: row}, ensure_ascii=False) for row in rows)
+    return contexts
+
+
 def measure_faithfulness(
     items: list[dict[str, Any]],
     runs: dict[str, ItemRun],
@@ -504,7 +514,7 @@ def measure_faithfulness(
         turn = run.final
         if turn.path != "answered" or not turn.question_masked or not turn.reply_masked:
             continue
-        contexts = [str(p.get("text", "")) for p in turn.passages if p.get("text")]
+        contexts = faithfulness_contexts(turn)
         if not contexts:
             continue
         samples.append((str(item["id"]), turn.question_masked, turn.reply_masked, contexts))
@@ -1210,6 +1220,7 @@ def write_results(
     faithfulness: FaithfulnessResult | None,
     leaks: list[dict[str, str]],
     seed_metadata: dict[str, Any] | None = None,
+    selected_ids: list[str] | None = None,
 ) -> tuple[Any, Any]:
     """Save the JSON record and the Markdown report. Returns both paths."""
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -1221,6 +1232,7 @@ def write_results(
             "label": label,
             "member": HERO,
             "seed": seed_metadata,
+            "selected_ids": selected_ids or [],
         },
         "environment": _environment(),
         "targets": TARGETS,
@@ -1283,6 +1295,12 @@ def write_results(
         }
     if faithfulness is not None:
         payload["faithfulness"] = asdict(faithfulness)
+        if testset is not None:
+            payload["faithfulness_evidence"] = {
+                item_id: {name: len(rows) for name, rows in run.final.evidence().items()}
+                for item_id, run in testset.runs.items()
+                if item_id in faithfulness.per_item
+            }
 
     json_path = RESULTS_DIR / f"{name}.json"
     json_path.write_text(json.dumps(payload, indent=1, default=str), encoding="utf-8")
@@ -1505,6 +1523,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.ids and not selected_ids:
         parser.error("--ids requires at least one question ID")
 
+    if selected_ids and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", args.label):
+        parser.error("--ids requires a dedicated --label using letters, numbers, dots, _ or -")
+
     if selected_ids and wanted != {"testset"}:
         parser.error("--ids requires --only testset")
 
@@ -1624,19 +1645,39 @@ def main(argv: list[str] | None = None) -> int:
         if args.resume and (not checkpoint_path.exists() or not seed_path.exists()):
             raise ValueError("Missing checkpoint or seed metadata.")
 
+        # Bind selection before a reset, any API request or any checkpoint write.
+        checkpoint = Checkpoint.load(checkpoint_path)
+        if args.resume:
+            if sorted(selected_ids) != checkpoint.selected_ids:
+                raise ValueError("Resume requires the original --ids and --label.")
+            saved = set(checkpoint.testset_runs) | set(checkpoint.judgements)
+            if selected_ids and not saved <= selected_ids:
+                raise ValueError("Checkpoint includes unselected questions.")
+        elif checkpoint.selected_ids or (
+            selected_ids
+            and (
+                checkpoint_path.exists()
+                or seed_path.exists()
+                or any(RESULTS_DIR.glob(f"[0-9]*-{args.label}.json"))
+            )
+        ):
+            raise ValueError("This label is in use. Choose a fresh --label or use --resume.")
+
         seed_metadata = reseed_database() if args.reseed else validate_database(resume=args.resume)
+
+        selected_items = resolve_service_dates(trim(selected_items))
 
         if args.resume:
             previous_seed = json.loads(seed_path.read_text())
             if previous_seed != seed_metadata:
                 raise ValueError("Checkpoint belongs to a different dataset.")
         else:
-            if checkpoint_path.exists():
-                checkpoint_path.unlink()
+            checkpoint = Checkpoint(path=checkpoint_path, selected_ids=sorted(selected_ids))
             seed_path.parent.mkdir(parents=True, exist_ok=True)
             temporary_seed = seed_path.with_suffix(".tmp")
             temporary_seed.write_text(json.dumps(seed_metadata, indent=2))
             temporary_seed.replace(seed_path)
+            checkpoint.save()
 
         console.print(f"Dataset seed date: {seed_metadata['seed_date']}")
 
@@ -1644,9 +1685,6 @@ def main(argv: list[str] | None = None) -> int:
         console.print(f"[red]Evaluation refused: {error}[/red]")
         return 2
 
-    if not args.resume and checkpoint_path.exists():
-        checkpoint_path.unlink()
-    checkpoint = Checkpoint.load(checkpoint_path)
     if args.resume:
         console.print(
             f"Resuming from {checkpoint_path.name}: {len(checkpoint.testset_runs)} items run, "
@@ -1668,9 +1706,7 @@ def main(argv: list[str] | None = None) -> int:
             # need the model quota. Attacks and benign mostly stop before a model.
             if "testset" in wanted:
                 console.print("\n[bold]Test set[/bold] — eval/testset.yaml through /api/chat")
-                testset = TestsetOutcome(
-                    runs={}, behaviour={}, judgements={}, items=trim(selected_items)
-                )
+                testset = TestsetOutcome(runs={}, behaviour={}, judgements={}, items=selected_items)
                 run_testset(
                     client,
                     testset.items,
@@ -1784,6 +1820,7 @@ def main(argv: list[str] | None = None) -> int:
         faithfulness,
         leaks,
         seed_metadata=seed_metadata,
+        selected_ids=checkpoint.selected_ids,
     )
     console.print(f"\nSaved {json_path.relative_to(json_path.parents[2])}")
     console.print(f"Saved {md_path.relative_to(md_path.parents[2])}")
@@ -1794,7 +1831,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.only != ",".join(SUITES):
             resume += f" --only {args.only}"
         if args.ids:
-            resume += f" --ids {args.ids}"
+            resume += " --ids " + ",".join(checkpoint.selected_ids)
+        if args.ragas_judge != "auto":
+            resume += f" --ragas-judge {args.ragas_judge}"
         if args.no_ragas:
             resume += " --no-ragas"
         if args.no_judge:

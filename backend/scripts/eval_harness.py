@@ -42,8 +42,9 @@ from fastapi.testclient import TestClient
 
 from app.config import EVAL_DIR, get_settings
 from app.gateway import llm_router
-from app.gateway.masking import DenyList, mask_text, ner_backend
+from app.gateway.masking import DenyList, mask_text, mask_value, ner_backend
 from app.gateway.output_guard import guard_attempts_metadata
+from app.gateway.system_prompt import answer_prompt
 from app.gateway.tool_registry import canonical_tool_name
 from app.gateway.vault import Vault
 
@@ -79,6 +80,60 @@ def load_yaml(path: Path) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # what one exchange produced
 # ---------------------------------------------------------------------------
+_EVIDENCE_TOOLS = frozenset({"estimate_cost", "get_claim", "get_benefits_balance"})
+
+
+def _answer_results(messages: list[llm_router.Message]) -> dict[str, Any] | None:
+    """Read only the current answer prompt, including the gateway's corrective retry."""
+    if (
+        not messages
+        or messages[0].role != "system"
+        or not messages[0].content.startswith(
+            (answer_prompt(detailed=False), answer_prompt(detailed=True))
+        )
+    ):
+        return None
+    current = messages[-1]
+    if len(messages) >= 4 and messages[-2] == llm_router.Message("assistant", "(withheld)"):
+        current = messages[-3]
+    text = current.content
+    if current.role != "user" or not text.startswith("Member's question: "):
+        return {}
+    if text.count("<tool_results>") != 1 or text.count("</tool_results>") != 1:
+        return {}
+    _, start, tail = text.partition("\n\n<tool_results>\n")
+    block, end, _ = tail.partition("\n</tool_results>")
+    if not start or not end:
+        return {}
+    try:
+        results = json.loads(block)
+    except ValueError:
+        return {}
+    if not isinstance(results, dict):
+        return {}
+    return {name: data for name, data in results.items() if name in _EVIDENCE_TOOLS}
+
+
+def _safe_results(results: dict[str, Any], tools: set[str]) -> dict[str, list[dict[str, Any]]]:
+    """Fail closed on unmasked values, errors and tools absent from this turn."""
+    evidence = {}
+    for name, payload in results.items():
+        if name not in _EVIDENCE_TOOLS or name not in tools:
+            continue
+        rows = payload if isinstance(payload, list) else [payload]
+        valid = [
+            row
+            for row in rows
+            if isinstance(row, dict)
+            and row.get("ok") is True
+            and "error" not in row
+            and mask_value(row, Vault()) == row
+        ]
+        if valid:
+            evidence[name] = valid
+    return evidence
+
+
 @dataclass
 class Turn:
     """One message sent and the ``done`` event it produced.
@@ -96,6 +151,16 @@ class Turn:
     done: dict[str, Any] = field(default_factory=dict)
     error: str = ""
     wall_ms: int = 0
+    # Evaluation-only, separate from the gateway trace and the untrusted SSE payload.
+    tool_evidence: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+
+    def evidence(self) -> dict[str, list[dict[str, Any]]]:
+        """Return only successful masked answer inputs for passage-eligible turns."""
+        if self.path != "answered" or not self.passages:
+            return {}
+        if not any(m.get("step") in {"answer", "answer_retry"} for m in self.models):
+            return {}
+        return _safe_results(self.tool_evidence, set(self.tools))
 
     @property
     def ok(self) -> bool:
@@ -269,6 +334,7 @@ class Turn:
             }
         return {
             "text": "",
+            "tool_evidence": self.evidence(),
             "status": self.status,
             "done": done,
             "error": self.error if not self.error else f"chat request failed (HTTP {self.status})",
@@ -314,7 +380,7 @@ class ItemRun:
 # the client
 # ---------------------------------------------------------------------------
 class RouterSpy:
-    """Scan outbound router and RAGAS inputs, retaining only counts and labels."""
+    """Scan outbound inputs and collect masked evidence for one serial chat request."""
 
     _record_ids = re.compile(r"\b(?:m1\d{4}|clm-\d{3,6}(?:-\d{1,2})?|pa-\d{3,})\b")
 
@@ -338,6 +404,16 @@ class RouterSpy:
         #: rate limit (wait and retry) from a spent daily quota (stop).
         self.errors: list[str] = []
         self._original: Any = None
+        self._answer_data: dict[str, Any] = {}
+
+    def take_evidence(self, turn: Turn | None = None) -> dict[str, list[dict[str, Any]]]:
+        """Drain the current request and cross-check the gateway's successful executions."""
+        with self._lock:
+            results, self._answer_data = self._answer_data, {}
+        if turn is None or not turn.passages or turn.path != "answered":
+            return {}
+        successful = {t["name"] for t in turn.trace.get("tools", []) if t.get("ok") is True}
+        return _safe_results(results, successful)
 
     @staticmethod
     def _normalized(value: str) -> str:
@@ -373,7 +449,12 @@ class RouterSpy:
             self.observe([str(message.content) for message in messages])
             try:
                 with llm_router.evaluation_attempt_scope(self._attempt_gate):
-                    return original(messages, **kwargs)
+                    completion = original(messages, **kwargs)
+                results = _answer_results(messages)
+                if results is not None:
+                    with self._lock:
+                        self._answer_data = results
+                return completion
             except llm_router.LlmError as error:
                 self.errors.append(str(error))
                 raise
@@ -478,12 +559,13 @@ class EvalClient:
     def ask(self, text: str, conversation_id: int | None = None) -> Turn:
         """Send one message and return its ``done`` event with the timing."""
         client = self.client
+        self.spy.take_evidence()  # Discard any incomplete or failed preceding request.
         started = time.perf_counter()
         try:
             response = client.post(
                 "/api/chat",
                 json={"message": text, "conversation_id": conversation_id},
-                headers={"X-CSRF-Token": client.cookies.get("ma_csrf", "")},
+                headers={"X-CSRF-Token": client.cookies.get("ma_csrf") or ""},
             )
         except Exception as error:  # one provider outage must not end the run
             wall_ms = int((time.perf_counter() - started) * 1000)
@@ -507,7 +589,9 @@ class EvalClient:
                 error="no done event",
                 wall_ms=wall_ms,
             )
-        return Turn(text=text, status=200, done=done, wall_ms=wall_ms)
+        turn = Turn(text=text, status=200, done=done, wall_ms=wall_ms)
+        turn.tool_evidence = self.spy.take_evidence(turn)
+        return turn
 
     def run_turns(self, item_id: str, turns: list[str]) -> ItemRun:
         """Send every turn of one item in a single fresh conversation."""

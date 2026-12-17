@@ -327,6 +327,7 @@ class Checkpoint:
     quota_wait_ms: int = 0
     rate_backoff_ms: int = 0
     provider_429s: int = 0
+    selected_ids: list[str] = field(default_factory=list)
 
     @classmethod
     def load(cls, path: Path) -> Checkpoint:
@@ -371,6 +372,7 @@ class Checkpoint:
             quota_wait_ms=data.get("quota_wait_ms", 0),
             rate_backoff_ms=data.get("rate_backoff_ms", 0),
             provider_429s=data.get("provider_429s", 0),
+            selected_ids=data.get("selected_ids", []),
         )
 
     def save(self) -> None:
