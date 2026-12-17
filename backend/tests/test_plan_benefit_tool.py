@@ -78,6 +78,8 @@ def db() -> Iterator[Session]:
                          copay=Decimal("75.00"), text="$75.00 Copay"),
                 _benefit("P-OWN", "Specialist Visit", "in_network", copay=Decimal("90.00"),
                          text="$90.00 Copay"),
+                _benefit("P-OWN", "Specialist Visit", "out_of_network", is_covered=True,
+                         coinsurance=Decimal("1.0000"), after_deductible=False, text="100.00%"),
                 _benefit("P-OWN", "Primary Care Visit to Treat an Injury or Illness",
                          "in_network", copay=Decimal("30.00"), text="$30.00 Copay"),
                 _benefit("P-OTHER", IMAGING, "in_network", coinsurance=Decimal("0.1000"),
@@ -120,6 +122,21 @@ def test_mri_coverage_returns_the_exact_imaging_rows(db: Session) -> None:
     assert oon["covered"] is False
     assert oon["cost_sharing_type"] == "not_covered"
     assert result.data["plan_deductible"] == "$3,500.00"
+
+
+def test_out_of_network_100_percent_coinsurance_is_reported_not_covered(db: Session) -> None:
+    # Real CMS filings sometimes mark an out-of-network tier "Covered" at 100%
+    # coinsurance with no copay: the plan pays nothing for it either way. That
+    # must read as "not covered" to the member, not "covered with 100%".
+    result = get_plan_benefit(
+        _ctx(db), PlanBenefitArgs(service="specialist", network="out_of_network")
+    )
+    assert result.ok
+    oon = result.data["rules"][0]
+    assert oon["covered"] is False
+    assert oon["cost_sharing_type"] == "not_covered"
+    assert oon["coinsurance"] == "100%"  # the filed figure is still shown
+    assert "not covered" in oon["note"]
 
 
 def test_named_procedure_uses_the_verified_mapping_and_flags_authorization(db: Session) -> None:

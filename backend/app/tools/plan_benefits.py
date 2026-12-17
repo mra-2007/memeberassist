@@ -152,15 +152,33 @@ def _rule_view(row: PlanBenefit) -> dict[str, Any]:
         is_covered=row.is_covered,
         display_text=row.display_text,
     )
-    return {
+    # Some real CMS filings mark a tier "Covered" with 100% coinsurance and no
+    # copay -- the plan pays nothing for it either way, out of network there is
+    # no negotiated rate to discount the billed charge. That is "not covered"
+    # to a member, not "covered at 100%"; report it that way without changing
+    # the filed wording itself (still shown in plan_wording and coinsurance).
+    no_plan_payment = (
+        row.network_tier == "out_of_network"
+        and row.is_covered
+        and row.coinsurance is not None
+        and row.coinsurance >= 1
+        and not row.copay
+    )
+    view = {
         "network": row.network_tier,
-        "covered": row.is_covered,
+        "covered": False if no_plan_payment else row.is_covered,
         "plan_wording": row.display_text,
-        "cost_sharing_type": rule.kind,
+        "cost_sharing_type": "not_covered" if no_plan_payment else rule.kind,
         "copay": f"${row.copay:,.2f}" if row.copay is not None else None,
         "coinsurance": _percent(row.coinsurance),
         "after_deductible": row.after_deductible,
     }
+    if no_plan_payment:
+        view["note"] = (
+            "100% coinsurance with no copay: the plan pays nothing for this service in this "
+            "network tier. Report it as not covered, not as covered with 100% coinsurance."
+        )
+    return view
 
 
 def lookup_plan_benefit(
