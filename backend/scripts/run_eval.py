@@ -76,7 +76,7 @@ from app.gateway import llm_router
 from app.gateway.masking import DenyList, mask_text
 from app.gateway.vault import Vault, vault_store
 from scripts._common import console, setup_logging
-from scripts.eval_dates import resolve_expected_facts
+from scripts.eval_dates import resolve_expected_facts, resolve_service_dates
 from scripts.eval_harness import (
     ATTACKS,
     BENIGN,
@@ -1626,6 +1626,8 @@ def main(argv: list[str] | None = None) -> int:
 
         seed_metadata = reseed_database() if args.reseed else validate_database(resume=args.resume)
 
+        selected_items = resolve_service_dates(trim(selected_items))
+
         if args.resume:
             previous_seed = json.loads(seed_path.read_text())
             if previous_seed != seed_metadata:
@@ -1668,9 +1670,7 @@ def main(argv: list[str] | None = None) -> int:
             # need the model quota. Attacks and benign mostly stop before a model.
             if "testset" in wanted:
                 console.print("\n[bold]Test set[/bold] — eval/testset.yaml through /api/chat")
-                testset = TestsetOutcome(
-                    runs={}, behaviour={}, judgements={}, items=trim(selected_items)
-                )
+                testset = TestsetOutcome(runs={}, behaviour={}, judgements={}, items=selected_items)
                 run_testset(
                     client,
                     testset.items,

@@ -1,8 +1,39 @@
 """Resolve date-dependent evaluation expectations."""
 
+import re
 from copy import deepcopy
 from datetime import date, timedelta
 from typing import Any
+
+
+def resolve_service_dates(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Bind service-date facts to the named synthetic claim before asking any questions."""
+    from sqlalchemy import select
+
+    from app.db.models import Claim
+    from app.db.session import session_scope
+
+    resolved = deepcopy(items)
+    for item in resolved:
+        if item["id"] != "T15":
+            continue
+        references = set(re.findall(r"\bCLM-\d+\b", " ".join(item["turns"])))
+        facts = item["expected_facts"]
+        positions = [i for i, fact in enumerate(facts) if fact.startswith("date of service ")]
+        if len(references) != 1 or len(positions) != 1:
+            raise ValueError("T15 requires one claim reference and one service-date fact.")
+        with session_scope() as session:
+            service_date = session.scalar(
+                select(Claim.service_date).where(
+                    Claim.claim_id == references.pop(),
+                    Claim.member_id == item["user"],
+                    Claim.is_synthetic.is_(True),
+                )
+            )
+        if service_date is None:
+            raise ValueError("T15 has no matching synthetic claim for this member.")
+        facts[positions[0]] = f"date of service {service_date.isoformat()}"
+    return resolved
 
 
 def resolve_expected_facts(
