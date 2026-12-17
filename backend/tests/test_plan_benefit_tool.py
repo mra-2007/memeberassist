@@ -124,6 +124,45 @@ def test_mri_coverage_returns_the_exact_imaging_rows(db: Session) -> None:
     assert result.data["plan_deductible"] == "$3,500.00"
 
 
+def test_citation_is_attached_when_the_sbc_row_is_indexed(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.rag.retrieve as retrieve
+
+    chunk = SimpleNamespace(
+        doc_type="sbc", title="Own Silver HMO SBC", section="Imaging", page=3,
+        source_url="https://example.org/sbc.pdf", doc_id="sbc_P-OWN",
+        text=f"For {IMAGING} you pay: {IMAGING_IN}",
+    )  # fmt: skip
+    monkeypatch.setattr(retrieve, "plan_passages", lambda plan_id: [SimpleNamespace(chunk=chunk)])
+
+    result = get_plan_benefit(_ctx(db), PlanBenefitArgs(service="MRI"))
+    assert result.ok
+    assert len(result.sources) == 1
+    citation = result.sources[0]
+    assert (citation.doc_id, citation.page) == ("sbc_P-OWN", 3)
+    assert result.data["passages"] == [
+        {
+            "label": citation.label,
+            "document": citation.title,
+            "evidence_scope": "member_plan",
+            "section": citation.section,
+            "page": citation.page,
+            "text": citation.text,
+        }
+    ]
+
+
+def test_no_citation_when_the_index_has_nothing_for_this_benefit(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.rag.retrieve as retrieve
+
+    monkeypatch.setattr(retrieve, "plan_passages", lambda plan_id: [])
+    result = get_plan_benefit(_ctx(db), PlanBenefitArgs(service="MRI"))
+    assert result.ok and result.sources == [] and "passages" not in result.data
+
+
 def test_out_of_network_100_percent_coinsurance_is_reported_not_covered(db: Session) -> None:
     # Real CMS filings sometimes mark an out-of-network tier "Covered" at 100%
     # coinsurance with no copay: the plan pays nothing for it either way. That
@@ -257,7 +296,7 @@ class PlanRecordModel:
             text = "Wants: help\nFound: nothing yet\nNext: call the member"
         else:
             self.answer_inputs.append(last)
-            text = "Your plan covers MRIs under its imaging benefit."
+            text = "Your plan covers MRIs under its imaging benefit [S1]."
         return llm_router.Completion(text=text, provider="stub", model="stub", latency_ms=1)
 
 
@@ -318,3 +357,21 @@ def test_mri_coverage_question_reaches_the_model_with_the_exact_row(chat: Any) -
     sent = model.answer_inputs[-1]
     assert "get_plan_benefit" in sent
     assert json.dumps(wording)[1:-1] in sent
+
+
+def test_mri_coverage_question_gets_a_citable_sbc_passage(chat: Any) -> None:
+    # get_plan_benefit alone answers this (no search_plan_documents call), so
+    # this exercises the gateway's own merge of its citation into <context>.
+    client, model = chat
+    r = client.post(
+        "/api/chat",
+        json={"message": "Is an MRI covered by my plan?"},
+        headers={"X-CSRF-Token": client.cookies.get("ma_csrf", "")},
+    )
+    assert r.status_code == 200, r.text
+    events = [json.loads(b.split("data: ", 1)[1]) for b in r.text.split("\n\n") if "data: " in b]
+    assert events[-1]["path"] == "answered"
+    assert model.answer_inputs, "the answering call never ran"
+    sent = model.answer_inputs[-1]
+    assert "<context>" in sent
+    assert "[S1]" in sent  # the SBC passage is labelled and quotable

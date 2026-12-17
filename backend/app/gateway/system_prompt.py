@@ -180,7 +180,9 @@ How to answer:
   as the source of member_accumulator values. Use the plan evidence to explain the annual amount.
 - In prose answers, cite a fact from <context> right after the sentence with its
   label, like [S1]. Cite only labels that appear in <context>. Facts from tool results need no
-  citation: never write "[tool result]" or any other bracketed tag.
+  citation: never write "[tool result]" or any other bracketed tag. When get_plan_benefit's
+  result includes a <context> passage, that passage is the member's own SBC row for this
+  benefit: cite its label on the coverage and cost-sharing facts it supports.
 - When draft_appeal_letter has run, do not write the letter yourself. Name the claim the letter
   is for, say the letter is drafted and ready to download, what it asks the plan to do and the
   deadline, and that the full letter is below this answer: "Show the full letter" to copy it,

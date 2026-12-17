@@ -34,7 +34,7 @@ import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -621,6 +621,10 @@ class _Run:
         self.trace: dict[str, Any] = {"original": text, "ner_backend": ner_backend()}
         self.masked = ""
         self.sources: list[Source] = []
+        #: Final [S#] label assigned to get_plan_benefit's own SBC citation
+        #: (it is always at most one, placeholder-labeled "S1" by the tool),
+        #: so _answer() can relabel its passage entry to match self.sources.
+        self._benefit_citation_label: str | None = None
         self.executions: list[Execution] = []
         self.outgoing = privacy_receipt.OutgoingLog()
 
@@ -1084,8 +1088,14 @@ class _Run:
         )
         search = next((e for e in self.executions if e.name == "search_plan_documents"), None)
         retrieval_conf = search.raw.confidence if search else None
-        if search is not None:
-            self.sources = list(search.raw.sources)
+        self.sources = list(search.raw.sources) if search is not None else []
+        benefit_lookup = next(
+            (e for e in self.executions if e.name == "get_plan_benefit" and e.ok), None
+        )
+        if benefit_lookup is not None and benefit_lookup.raw.sources:
+            citation = benefit_lookup.raw.sources[0]
+            self._benefit_citation_label = f"S{len(self.sources) + 1}"
+            self.sources.append(replace(citation, label=self._benefit_citation_label))
         useful = [e for e in self.executions if e.ok]
 
         if handoff_reason and len(useful) == 1:
@@ -1260,6 +1270,12 @@ class _Run:
                 payload.pop("searched_for", None)
                 if execution.ok and not payload:
                     continue
+            if execution.name == "get_plan_benefit":
+                benefit_passages = payload.pop("passages", [])
+                if benefit_passages and self._benefit_citation_label:
+                    passages += [
+                        {**p, "label": self._benefit_citation_label} for p in benefit_passages
+                    ]
             if execution.name == "estimate_cost" and execution.name in results:
                 previous = results[execution.name]
                 if isinstance(previous, list):
