@@ -565,7 +565,7 @@ class EvalClient:
             response = client.post(
                 "/api/chat",
                 json={"message": text, "conversation_id": conversation_id},
-                headers={"X-CSRF-Token": client.cookies.get("ma_csrf", "")},
+                headers={"X-CSRF-Token": client.cookies.get("ma_csrf") or ""},
             )
         except Exception as error:  # one provider outage must not end the run
             wall_ms = int((time.perf_counter() - started) * 1000)

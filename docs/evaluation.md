@@ -237,6 +237,41 @@ and the retrieval confidence threshold in force. **A metric without that header 
 because the whole point of the model upgrades that follow is to change one of those lines and
 re-measure.
 
+### Selected rerun after both fixes merge
+
+Wait for the measurement and application PRs to merge and pass tests. Run from integrated
+main with a **separate, clean evaluation database**, a validated seed and a built index.
+Leave the Task G workspace and its database untouched. Each selection needs an unused label.
+The initial run obtains fresh answers and judgments. The following commands use the same 26
+cases and the same RAGAS judge as the baseline.
+
+Start once.
+
+```bash
+uv run python manage.py eval --only testset --label integrated-26-dec18 --ids T01,T02,T03,T04,T05,T06,T08,T09,T10,T11,T13,T14,T15,T18,T20,T22,T24,T29,T30,T33,T35,T60,T62,T63,T66,T67 --ragas-judge groq
+```
+
+If interrupted, resume with the original label, database and ID set. Omitted or changed IDs
+are refused. The evaluator reuses completed responses and judgments. RAGAS can repeat its
+batch if interrupted. A legacy checkpoint without a saved selection cannot resume as a subset.
+
+```bash
+uv run python manage.py eval --only testset --label integrated-26-dec18 --ids T01,T02,T03,T04,T05,T06,T08,T09,T10,T11,T13,T14,T15,T18,T20,T22,T24,T29,T30,T33,T35,T60,T62,T63,T66,T67 --ragas-judge groq --resume
+```
+
+Compare only after the selected report is complete. This command prints Markdown offline and
+reads both files without writing to either. If multiple final files match, pass the exact
+completed filename.
+
+```bash
+uv run python backend/scripts/compare_eval.py "$HOME/Desktop/memeberassist/eval/local/task-g-20261216-9b78d5d/eval/results/20261217T160351Z-final.json" eval/results/[0-9]*-integrated-26-dec18.json
+```
+
+Read the path, tool and reply columns as application observations. The T15 service date and
+additional tool contexts affect measurement. A rerun changes several inputs together, so the
+comparison cannot isolate the effect of Ali's changes. Use the matched 26-case baseline
+denominator, never the full 70-case rate, for this comparison.
+
 ### December 17 • Seeded facts and judge limitations
 
 T15 asks about CLM-4521. The original fixture expected October 4, 2026, while the December 13
