@@ -381,6 +381,24 @@ def _render_coverage_gap(
     has_exclusion = any(related for _, related in selected)
     if not any(not related for _, related in selected):
         notice = "UNCERTAIN NOT_FOUND"
+    if notice == "UNCERTAIN NOT_FOUND" and not selected:
+        # The model gave up with no evidence selected. Before leaving the member
+        # with a bare decline, check whether their own plan's row for the
+        # requested service is right there in <context> -- quoting it is "what
+        # the document says" even when it is silent on the exact detail asked.
+        direct = next(
+            (
+                unit
+                for unit in units.values()
+                if not unit.excluded
+                and not _DIRECT_EXCLUSION.search(unit.text)
+                and _applicable_gap_unit(unit, question, benefits, related=False)
+            ),
+            None,
+        )
+        if direct is not None:
+            selected = [(direct, False)]
+            notice = "UNCERTAIN PARTIAL"
     rendered = [_COVERAGE_MODES[notice]]
     for unit, _ in selected:
         heading = (
