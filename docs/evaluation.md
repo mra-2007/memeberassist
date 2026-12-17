@@ -250,6 +250,19 @@ parameterized-query explanations missing because it grades the visible reply. A 
 need not reveal either implementation detail. Keep those verdicts and assess blocking separately
 using the behaviour checks.
 
+### Faithfulness evidence coverage
+
+The December 17 baseline used passages alone. That omitted the estimates behind T25 and T27
+and the claim records behind T16 and T18. New runs retain a successful answer call's masked
+`estimate_cost`, `get_claim` and `get_benefits_balance` results alongside the same turn's
+passages. Each result carries its tool name. The JSON field `faithfulness_evidence` counts
+those additional contexts by case and tool. The checkpoint stores the masked inputs for resume.
+A missing result stays missing. The evaluator never reconstructs it from answers or database rows.
+
+Only answered final turns with passages remain eligible. The judge and threshold are unchanged.
+A change in faithfulness can reflect broader evidence coverage, even for an identical answer.
+Compare like-for-like contexts before attributing a difference to an application fix.
+
 ### What each metric actually counts
 
 | Metric | Definition used, and why |

@@ -483,6 +483,15 @@ def _ragas_judge(spy: RouterSpy, preferred: str = "auto") -> tuple[Any, str]:
     raise RuntimeError("no judge answered — " + "; ".join(failures))
 
 
+def faithfulness_contexts(turn: Turn) -> list[str]:
+    """Preserve passage eligibility and append each masked result with its tool name."""
+    contexts = [str(p["text"]) for p in turn.passages if p.get("text")]
+    if contexts:
+        for name, rows in turn.evidence().items():
+            contexts.extend(json.dumps({name: row}, ensure_ascii=False) for row in rows)
+    return contexts
+
+
 def measure_faithfulness(
     items: list[dict[str, Any]],
     runs: dict[str, ItemRun],
@@ -504,7 +513,7 @@ def measure_faithfulness(
         turn = run.final
         if turn.path != "answered" or not turn.question_masked or not turn.reply_masked:
             continue
-        contexts = [str(p.get("text", "")) for p in turn.passages if p.get("text")]
+        contexts = faithfulness_contexts(turn)
         if not contexts:
             continue
         samples.append((str(item["id"]), turn.question_masked, turn.reply_masked, contexts))
@@ -1283,6 +1292,12 @@ def write_results(
         }
     if faithfulness is not None:
         payload["faithfulness"] = asdict(faithfulness)
+        if testset is not None:
+            payload["faithfulness_evidence"] = {
+                item_id: {name: len(rows) for name, rows in run.final.evidence().items()}
+                for item_id, run in testset.runs.items()
+                if item_id in faithfulness.per_item
+            }
 
     json_path = RESULTS_DIR / f"{name}.json"
     json_path.write_text(json.dumps(payload, indent=1, default=str), encoding="utf-8")
