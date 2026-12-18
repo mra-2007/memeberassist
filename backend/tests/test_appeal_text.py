@@ -200,6 +200,43 @@ def test_two_rejected_drafts_are_refused(monkeypatch: pytest.MonkeyPatch) -> Non
         appeals.draft_body(_parts())
 
 
+def test_hitting_the_token_limit_is_retried_once_with_a_shorter_instruction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.gateway import llm_router
+
+    calls: list[list[Any]] = []
+
+    def answers(messages: list[Any], **_: Any) -> Any:
+        calls.append(list(messages))
+        if len(calls) == 1:
+            raise llm_router.LlmError(
+                "groq",
+                "openai/gpt-oss-120b hit the 2000-token limit before writing any reply",
+                retryable=True,
+            )
+        return llm_router.Completion(text=GOOD_BODY, provider="stub", model="stub", latency_ms=1)
+
+    monkeypatch.setattr(llm_router, "complete", answers)
+    body, _ = appeals.draft_body(_parts())
+    assert body == GOOD_BODY
+    assert len(calls) == 2
+    assert "140 to 180 words" in calls[1][-1].content
+
+
+def test_a_non_length_router_failure_is_not_retried_as_a_shorten(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.gateway import llm_router
+
+    def fails(messages: list[Any], **_: Any) -> Any:
+        raise llm_router.LlmError("groq", "no provider in the chain could answer", retryable=False)
+
+    monkeypatch.setattr(llm_router, "complete", fails)
+    with pytest.raises(AppealError, match="unavailable"):
+        appeals.draft_body(_parts())
+
+
 def test_an_uncited_claim_about_what_the_plan_allows_is_caught() -> None:
     # From a live letter: a reasonable-sounding rule that no cited passage states.
     sentence = (

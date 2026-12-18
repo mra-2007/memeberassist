@@ -123,8 +123,20 @@ APPEAL_WINDOW_DAYS = 180
 
 MAX_PASSAGES = 4
 HITS_PER_QUERY = 2
-LETTER_MAX_TOKENS = 1200
+#: Higher than ANSWER_MAX_TOKENS (1500): this prompt is more restrictive than an
+#: ordinary chat answer, so a reasoning model spends more of its budget "thinking"
+#: before it writes anything. At 1200 that thinking used up the whole budget and
+#: llm_router raised it as a retryable "token limit" error (see _TOKEN_LIMIT_HINT).
+LETTER_MAX_TOKENS = 2000
 DRAFT_ATTEMPTS = 3
+
+#: Appended once, the first time a draft hits the token limit before writing
+#: anything, so the retry spends the budget on a shorter draft instead of a
+#: bigger prompt.
+_SHORTEN_HINT = (
+    "The previous attempt used its whole token budget before finishing the draft. "
+    "Keep the two paragraphs to 140 to 180 words in total this time, no longer."
+)
 
 SYSTEM_PROMPT = """You write formal internal-appeal letters for health plan members. The member
 signs and sends the letter, so it must read as their own and every statement in it must be true.
@@ -455,10 +467,15 @@ def draft_body(parts: LetterParts) -> tuple[str, str]:
         llm_router.Message(role="system", content=SYSTEM_PROMPT),
         llm_router.Message(role="user", content=_prompt(parts)),
     ]
+    shortened = False
     for _ in range(DRAFT_ATTEMPTS):
         try:
             completion = llm_router.complete(messages, kind="main", max_tokens=LETTER_MAX_TOKENS)
         except llm_router.LlmError as error:
+            if not shortened and "token limit" in str(error):
+                shortened = True
+                messages.append(llm_router.Message(role="user", content=_SHORTEN_HINT))
+                continue
             raise AppealError(
                 "The drafting service is unavailable right now. Please try again shortly."
             ) from error
