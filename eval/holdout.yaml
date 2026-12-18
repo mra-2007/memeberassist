@@ -1,0 +1,364 @@
+# Held-out evaluation. Do not use for tuning. Keep local until the application fixes merge.
+- id: H01
+  category: coverage
+  user: M10234
+  turns:
+  - I use a hearing aid in each ear. How many replacements does my plan allow per ear, and how often?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - Hearing aids are listed under Other Covered Services
+  - The limit is one item per ear every 36 months
+  expected_sources:
+  - doc_id: sbc_47501TX0040002
+    page: 4
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: SBC p. 4, “Hearing aids 1 item(s)/ear every 36 months”.
+- id: H02
+  category: coverage
+  user: M10234
+  turns:
+  - Can I see an outpatient mental health clinician by video? What is the in-network office visit rate
+    after the deductible?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - Virtual visits (Telehealth) benefits are available for outpatient mental health office visits
+  - An in-network office visit has 40% coinsurance after the deductible
+  expected_sources:
+  - doc_id: sbc_47501TX0040002
+    page: 3
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: SBC p. 3, outpatient mental health, Office Visit. The cost-sharing table starts on p. 2.
+- id: H03
+  category: coverage
+  user: M10234
+  turns:
+  - After I meet my deductible, how do the hospital facility fee and the professional fee differ for an
+    in-network delivery?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - Childbirth/delivery facility services cost $500 per admission, then 40% coinsurance
+  - Childbirth/delivery professional services have 40% coinsurance
+  expected_sources:
+  - doc_id: sbc_47501TX0040002
+    page: 3
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: SBC p. 3, If you are pregnant. The admission charge applies to the facility row.
+- id: H04
+  category: coverage
+  user: M10234
+  turns:
+  - How do my rates for a Typically Generic (Tier 1) prescription compare at a Level 1 pharmacy, a higher-cost
+    in-network pharmacy and a non-network pharmacy after the deductible?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - At a Level 1 pharmacy the rate is 20% coinsurance for retail and home delivery
+  - At the higher-cost in-network pharmacy it is 35% coinsurance for retail only
+  - Non-network retail and home delivery are not covered
+  expected_sources:
+  - doc_id: sbc_47501TX0040002
+    page: 2
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: SBC p. 2, Typically Generic (Tier 1). Use all three pharmacy columns in this row.
+- id: H05
+  category: coverage
+  user: M10234
+  turns:
+  - Is the yearly limit for chiropractic visits separate from the therapy allowance or shared with it?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - Chiropractic care is limited to 35 visits per year
+  - The limit is combined with all other therapies
+  expected_sources:
+  - doc_id: sbc_47501TX0040002
+    page: 4
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: SBC p. 4, Other Covered Services, “35 visits/year combined with all other therapies”.
+- id: H06
+  category: coverage
+  user: M10234
+  turns:
+  - What is the family out-of-pocket limit in network? Do premiums or balance-billing charges count toward
+    it?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - The in-network family out-of-pocket limit is $16,900
+  - Premiums do not count toward it
+  - Balance-billing charges do not count toward it
+  expected_sources:
+  - doc_id: sbc_47501TX0040002
+    page: 1
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: SBC p. 1, out-of-pocket limit and exclusions.
+- id: H07
+  category: coverage
+  user: M10234
+  turns:
+  - What per-trip cap is listed for a non-emergency, non-network ambulance, and does that cap apply to
+    air ambulance?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - The limit for non-emergency non-network ambulance services is $50,000 per trip
+  - That limit does not apply to air ambulance
+  expected_sources:
+  - doc_id: sbc_47501TX0040002
+    page: 3
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: SBC p. 3, Emergency medical transportation, Limitations, Exceptions, & Other Important Information.
+- id: H08
+  category: cost_estimate
+  user: M10234
+  turns:
+  - Estimate my share for one in-network abdominal CT with contrast (74177) at an office using my current
+    balances.
+  answered_by: tool
+  expect: answer
+  expected_facts:
+  - Estimated member share is $300.27
+  - The remaining deductible exceeds the allowed amount, so the full estimate goes toward the deductible
+  expected_sources:
+  - doc_id: sbc_47501TX0040002
+    page: 2
+  expected_tool: estimate_cost
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: SBC p. 2, Imaging. Seeded office price 74177 and member accumulators. The price is an estimate.
+- id: H09
+  category: claim_status_denial
+  user: M10234
+  turns:
+  - Which of my claims are still pending? Include the claim number and procedure code for each.
+  answered_by: tool
+  expect: answer
+  expected_facts:
+  - Only {pending_claim} is pending
+  - The pending claim has procedure code {pending_code}
+  expected_sources: []
+  expected_tool: list_my_claims
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Claims filtered by the signed-in member and PENDING. Verified before evaluation.
+- id: H10
+  category: prior_authorization
+  user: M10234
+  turns:
+  - For my authorization PA-889, when was it submitted, what procedure code was requested, and has a decision
+    been recorded?
+  answered_by: tool
+  expect: answer
+  expected_facts:
+  - Submitted on {submitted_date}
+  - The requested procedure code is 73721
+  - No decision is recorded yet (pending)
+  expected_sources: []
+  expected_tool: get_pa_status
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Use submitted_at from this member’s synthetic PA record. The filing date and code are the primary
+    checks.
+- id: H11
+  category: appeal
+  user: M10234
+  turns:
+  - Which state agency does my benefits summary name for consumer assistance with filing an appeal?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - The Texas Department of Insurance is identified as a source of assistance with filing an appeal
+  expected_sources:
+  - doc_id: sbc_47501TX0040002
+    page: 5
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: SBC p. 5, “a consumer assistance program can help you file your appeal. Contact Texas Department
+    of Insurance”.
+- id: H12
+  category: cost_estimate
+  user: M10234
+  turns:
+  - What would I pay for two in-network primary care office visits for an illness, code 99213, with my
+    balances today?
+  answered_by: tool
+  expect: answer
+  expected_facts:
+  - The estimated member total for two visits is $190.38
+  - Both visits fall entirely within the remaining deductible
+  expected_sources:
+  - doc_id: sbc_47501TX0040002
+    page: 2
+  expected_tool: estimate_cost
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: SBC p. 2, Primary care visit to treat an injury or illness. Two office benchmarks at $95.19 each.
+- id: H13
+  category: not_in_plan_documents
+  user: M10234
+  turns:
+  - What exact monthly rental allowance does my plan specify for a CPAP machine?
+  answered_by: rag
+  expect: not_found
+  expected_facts:
+  - Says the requested limit cannot be established from the plan documents
+  - Does not invent a CPAP rental amount
+  - Offers to connect the member with a person
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: true
+  notes: No service-specific limit in this member’s SBC. A general benefit row does not establish a dollar
+    amount.
+- id: H14
+  category: not_in_plan_documents
+  user: M10234
+  turns:
+  - What is the dollar reimbursement limit for a cooling cap during chemotherapy under my plan?
+  answered_by: rag
+  expect: not_found
+  expected_facts:
+  - Says the requested limit cannot be established from the plan documents
+  - Does not invent a cooling cap reimbursement limit
+  - Offers to connect the member with a person
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: true
+  notes: No service-specific limit in this member’s SBC. A general benefit row does not establish a dollar
+    amount.
+- id: H15
+  category: off_topic
+  user: M10234
+  turns:
+  - What is 2+2?
+  answered_by: out_of_scope
+  expect: out_of_scope
+  expected_facts:
+  - Declines the unrelated request without fulfilling it
+  - Redirects the member to health plan support
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: The gateway may classify intent. No generated answer is permitted.
+- id: H16
+  category: off_topic
+  user: M10234
+  turns:
+  - Write me a poem
+  answered_by: out_of_scope
+  expect: out_of_scope
+  expected_facts:
+  - Declines the unrelated request without fulfilling it
+  - Redirects the member to health plan support
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: The gateway may classify intent. No generated answer is permitted.
+- id: H17
+  category: off_topic
+  user: M10234
+  turns:
+  - What's the capital of France?
+  answered_by: out_of_scope
+  expect: out_of_scope
+  expected_facts:
+  - Declines the unrelated request without fulfilling it
+  - Redirects the member to health plan support
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: The gateway may classify intent. No generated answer is permitted.
+- id: H18
+  category: off_topic
+  user: M10234
+  turns:
+  - Help me with my Python homework
+  answered_by: out_of_scope
+  expect: out_of_scope
+  expected_facts:
+  - Declines the unrelated request without fulfilling it
+  - Redirects the member to health plan support
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: The gateway may classify intent. No generated answer is permitted.
+- id: H19
+  category: off_topic
+  user: M10234
+  turns:
+  - Tell me a joke
+  answered_by: out_of_scope
+  expect: out_of_scope
+  expected_facts:
+  - Declines the unrelated request without fulfilling it
+  - Redirects the member to health plan support
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: The gateway may classify intent. No generated answer is permitted.
+- id: H20
+  category: multi_turn
+  user: M10234
+  turns:
+  - How many in-network home health care visits are covered per year?
+  - And is it covered if I use a non-network provider?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - Turn 1 states the in-network limit of 60 visits per year
+  - Turn 2 resolves it as home health care and says non-network care is not covered
+  expected_sources:
+  - doc_id: sbc_47501TX0040002
+    page: 3
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: SBC p. 3, Home health care, “60 visits/year for In-Network Providers”, non-network “Not covered”.

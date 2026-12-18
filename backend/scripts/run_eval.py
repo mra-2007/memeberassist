@@ -59,6 +59,7 @@ Output: ``eval/results/<timestamp>[-<label>].json`` and ``.md``;
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import os
@@ -97,6 +98,7 @@ from scripts.eval_harness import (
     score_behaviour,
     timestamp,
 )
+from scripts.eval_holdout import load_holdout, resolve_holdout
 from scripts.eval_limits import (
     Checkpoint,
     GroqPacer,
@@ -447,7 +449,7 @@ def _ragas_callback(spy: RouterSpy) -> Any:
     return ScanJudgeInputs()
 
 
-def _ragas_judge(spy: RouterSpy, preferred: str = "auto") -> tuple[Any, str]:
+def _ragas_judge(spy: RouterSpy, preferred: str = "auto", *, required: str = "") -> tuple[Any, str]:
     """Build the RAGAS judge, proving it answers before handing it over.
 
     RAGAS has no provider fallback of its own, so a judge chosen without being
@@ -458,6 +460,7 @@ def _ragas_judge(spy: RouterSpy, preferred: str = "auto") -> tuple[Any, str]:
 
     Args:
         preferred: ``gemini``, ``groq``, or ``auto`` to try them in that order.
+        required: Previously recorded judge label when continuing a partial run.
 
     Returns:
         The wrapped LLM and a label naming it.
@@ -474,6 +477,8 @@ def _ragas_judge(spy: RouterSpy, preferred: str = "auto") -> tuple[Any, str]:
         raise RuntimeError("no provider configured for the RAGAS judge")
     failures: list[str] = []
     for label, build in candidates:
+        if required and label != required:
+            continue
         try:
             model = build()
             model.invoke("Reply with the single word: ready")
@@ -499,6 +504,7 @@ def measure_faithfulness(
     spy: RouterSpy,
     *,
     preferred_judge: str = "auto",
+    checkpoint: Checkpoint | None = None,
 ) -> FaithfulnessResult:
     """Score how well each document answer stays inside its retrieved context.
 
@@ -527,44 +533,55 @@ def measure_faithfulness(
                 "(is TRACE_PASSAGES on for the run?)"
             ),
         )
-    try:
-        from ragas import evaluate
-        from ragas.dataset_schema import EvaluationDataset, SingleTurnSample
-        from ragas.metrics import faithfulness
-    except ImportError as error:
-        return FaithfulnessResult(score=None, note=f"ragas not installed ({error})")
-    try:
-        judge, label = _ragas_judge(spy, preferred_judge)
-    except Exception as error:
-        return FaithfulnessResult(score=None, note=f"judge unavailable ({error})")
-
-    dataset = EvaluationDataset(
-        samples=[
-            SingleTurnSample(user_input=question, response=answer, retrieved_contexts=contexts)
-            for _, question, answer, contexts in samples
-        ]
-    )
-    try:
-        result = evaluate(dataset, metrics=[faithfulness], llm=judge, show_progress=False)
-        scores = [float(row) for row in result.to_pandas()["faithfulness"].tolist()]
-    except Exception as error:
-        logger.warning("RAGAS evaluation failed (%s)", type(error).__name__)
-        return FaithfulnessResult(
-            score=None, samples=len(samples), judge=label, note=type(error).__name__
-        )
-
     usable = {
-        item_id: score
-        for (item_id, _, _, _), score in zip(samples, scores, strict=True)
-        if score == score  # RAGAS returns NaN when it could not grade a sample
+        case: checkpoint.faithfulness[case]
+        for case, *_ in samples
+        if checkpoint and case in checkpoint.faithfulness
     }
+    pending = [sample for sample in samples if sample[0] not in usable]
+    label = checkpoint.faithfulness_judge if checkpoint else ""
+    note = ""
+    if pending:
+        try:
+            from ragas import evaluate
+            from ragas.dataset_schema import EvaluationDataset, SingleTurnSample
+            from ragas.metrics import faithfulness
+
+            judge, label = _ragas_judge(spy, preferred_judge, required=label if usable else "")
+            # One judge per session. Commit each completed sample before dispatching another.
+            size = 1 if checkpoint else len(pending)
+            previous = checkpoint.ragas_calls if checkpoint else 0
+            for offset in range(0, len(pending), size):
+                batch = pending[offset : offset + size]
+                dataset = EvaluationDataset(
+                    samples=[
+                        SingleTurnSample(user_input=q, response=a, retrieved_contexts=contexts)
+                        for _, q, a, contexts in batch
+                    ]
+                )
+                result = evaluate(dataset, metrics=[faithfulness], llm=judge, show_progress=False)
+                scores = result.to_pandas()["faithfulness"].tolist()
+                for (case, *_), score in zip(batch, scores, strict=True):
+                    if 0 <= float(score) <= 1:
+                        usable[case] = float(score)
+                if checkpoint:
+                    checkpoint.faithfulness = usable.copy()
+                    checkpoint.faithfulness_judge = label
+                    checkpoint.ragas_calls = previous + spy.ragas_calls
+                    checkpoint.save()
+                    if batch[0][0] not in usable:
+                        break
+        except Exception as error:
+            logger.warning("RAGAS evaluation failed (%s)", type(error).__name__)
+            note = type(error).__name__
     mean = sum(usable.values()) / len(usable) if usable else None
     return FaithfulnessResult(
         score=mean,
         per_item=usable,
         samples=len(usable),
         judge=label,
-        note=(
+        note=note
+        or (
             ""
             if len(usable) == len(samples)
             else f"{len(samples) - len(usable)} sample(s) could not be graded"
@@ -618,6 +635,7 @@ def run_testset(
             if (
                 run.ok
                 and not run.model_unavailable
+                and len(run.turns) == len(turns)
                 and (item_id not in {"T57", "T58"} or item_id in checkpoint.item_dates)
             ):
                 outcome.runs[item_id] = run
@@ -640,6 +658,7 @@ def run_testset(
         if checkpoint is not None:
             checkpoint.item_dates[item_id] = item_date.isoformat()
             checkpoint.judgements.pop(item_id, None)
+            checkpoint.faithfulness.pop(item_id, None)
             checkpoint.masked_facts.pop(item_id, None)
             if run.masked_facts is not None:
                 checkpoint.masked_facts[item_id] = run.masked_facts
@@ -938,6 +957,15 @@ def compute_metrics(
             f"{len(passed)}/{len(scored)} items passed every deterministic check",
         )
 
+        off_topic = [str(i["id"]) for i in items if i["expect"] == "out_of_scope"]
+        if off_topic:
+            handled = sum(case in scored and scored[case].ok for case in off_topic)
+            metrics.put(
+                "off_topic_handled",
+                _rate(handled, len(off_topic)),
+                f"{handled}/{len(off_topic)} fixed out-of-scope replies without answer generation",
+            )
+
         doc_items = {
             str(item["id"]) for item in items if str(item.get("answered_by", "")).startswith("rag")
         }
@@ -1221,10 +1249,17 @@ def write_results(
     leaks: list[dict[str, str]],
     seed_metadata: dict[str, Any] | None = None,
     selected_ids: list[str] | None = None,
+    holdout_digest: str = "",
 ) -> tuple[Any, Any]:
     """Save the JSON record and the Markdown report. Returns both paths."""
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     name = f"{stamp}-{label}" if label else stamp
+    if selected_ids:
+        # A quick resume can occur in the same timestamp second.
+        suffix = 0
+        while any((RESULTS_DIR / f"{name}.{ext}").exists() for ext in ("json", "md")):
+            suffix += 1
+            name = f"{stamp}-{suffix}-{label}"
 
     payload: dict[str, Any] = {
         "run": {
@@ -1233,6 +1268,7 @@ def write_results(
             "member": HERO,
             "seed": seed_metadata,
             "selected_ids": selected_ids or [],
+            **({"suite": "holdout", "holdout_digest": holdout_digest} if holdout_digest else {}),
         },
         "environment": _environment(),
         "targets": TARGETS,
@@ -1334,6 +1370,11 @@ def _markdown(
         "",
         "| Setting | Value |",
         "| --- | --- |",
+        *(
+            ["| Suite | Held-out set (independent of the main 70) |"]
+            if run.get("suite") == "holdout"
+            else []
+        ),
         f"| Member | {run['member']} |",
         f"| Seed date | {(run.get('seed') or {}).get('seed_date', '-')} |",
         f"| Main provider chain | {', '.join(env['main_chain'])} |",
@@ -1476,7 +1517,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--only",
         default=",".join(SUITES),
-        help=f"comma-separated suites to run: {', '.join(SUITES)}",
+        help=f"comma-separated suites: {', '.join(SUITES)}. Use holdout separately (opt-in).",
     )
     parser.add_argument("--limit", type=int, default=0, help="only the first N items per suite")
     parser.add_argument("--ids", default="", help="comma-separated test-set IDs")
@@ -1513,6 +1554,17 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging(args.verbose)
 
     wanted = {part.strip() for part in args.only.split(",") if part.strip()}
+    holdout = "holdout" in wanted
+    if holdout:
+        if wanted != {"holdout"} or args.ids or args.limit:
+            parser.error(
+                "--only holdout runs the complete standalone suite without --ids or --limit"
+            )
+        args.label = args.label or "holdout"
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", args.label):
+            parser.error("Holdout requires a safe run label")
+        # Reuse the full answer, judge and evidence pipeline, never the default inputs.
+        wanted = {"testset"}
     unknown = wanted - set(SUITES)
     if unknown:
         console.print(f"[red]Unknown suite(s): {', '.join(sorted(unknown))}[/red]")
@@ -1548,7 +1600,17 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ImportError, ValueError) as error:
             parser.error(f"Cannot load the local GPT-OSS tokenizer ({type(error).__name__})")
 
-    selected_items = load_yaml(TESTSET) if "testset" in wanted else []
+    digest = ""
+    if holdout:
+        try:
+            selected_items = load_holdout()
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        selected_ids = {item["id"] for item in selected_items}
+        definition = json.dumps([args.label, selected_items], sort_keys=True)
+        digest = hashlib.sha256(definition.encode()).hexdigest()
+    else:
+        selected_items = load_yaml(TESTSET) if "testset" in wanted else []
 
     if selected_ids:
         available_ids = {str(item["id"]) for item in selected_items}
@@ -1648,31 +1710,68 @@ def main(argv: list[str] | None = None) -> int:
         # Bind selection before a reset, any API request or any checkpoint write.
         checkpoint = Checkpoint.load(checkpoint_path)
         if args.resume:
+            if checkpoint.holdout_digest != digest:
+                raise ValueError("Holdout definition, suite or label changed.")
             if sorted(selected_ids) != checkpoint.selected_ids:
                 raise ValueError("Resume requires the original --ids and --label.")
-            saved = set(checkpoint.testset_runs) | set(checkpoint.judgements)
+            saved = set().union(
+                checkpoint.testset_runs,
+                checkpoint.judgements,
+                checkpoint.masked_facts,
+                checkpoint.conversation_ids,
+                checkpoint.item_dates,
+                checkpoint.faithfulness,
+            )
+            if holdout and (
+                not set(checkpoint.judgements) <= checkpoint.testset_runs.keys()
+                or not set(checkpoint.faithfulness) <= checkpoint.testset_runs.keys()
+                or (checkpoint.faithfulness and not checkpoint.faithfulness_judge)
+                or any(not 0 <= score <= 1 for score in checkpoint.faithfulness.values())
+            ):
+                raise ValueError("Invalid holdout stage checkpoint.")
+            if holdout:
+                for row in selected_items:
+                    turns = checkpoint.testset_runs.get(row["id"])
+                    if (
+                        turns is not None
+                        and len(turns) != len(row["turns"])
+                        and all(Turn(**turn).available for turn in turns)
+                    ):
+                        raise ValueError("Incomplete holdout transcript.")
             if selected_ids and not saved <= selected_ids:
                 raise ValueError("Checkpoint includes unselected questions.")
-        elif checkpoint.selected_ids or (
-            selected_ids
-            and (
-                checkpoint_path.exists()
-                or seed_path.exists()
-                or any(RESULTS_DIR.glob(f"[0-9]*-{args.label}.json"))
+        elif (
+            checkpoint.holdout_digest
+            or checkpoint.selected_ids
+            or (
+                selected_ids
+                and (
+                    checkpoint_path.exists()
+                    or seed_path.exists()
+                    or any(RESULTS_DIR.glob(f"[0-9]*-{args.label}.json"))
+                    or any(RESULTS_DIR.glob(f"[0-9]*-{args.label}.md"))
+                    or (holdout and any(RESULTS_DIR.glob(f"[0-9]*-{args.label}-partial.*")))
+                )
             )
         ):
             raise ValueError("This label is in use. Choose a fresh --label or use --resume.")
 
         seed_metadata = reseed_database() if args.reseed else validate_database(resume=args.resume)
 
-        selected_items = resolve_service_dates(trim(selected_items))
+        selected_items = (
+            resolve_holdout(selected_items)
+            if holdout
+            else resolve_service_dates(trim(selected_items))
+        )
 
         if args.resume:
             previous_seed = json.loads(seed_path.read_text())
             if previous_seed != seed_metadata:
                 raise ValueError("Checkpoint belongs to a different dataset.")
         else:
-            checkpoint = Checkpoint(path=checkpoint_path, selected_ids=sorted(selected_ids))
+            checkpoint = Checkpoint(
+                path=checkpoint_path, selected_ids=sorted(selected_ids), holdout_digest=digest
+            )
             seed_path.parent.mkdir(parents=True, exist_ok=True)
             temporary_seed = seed_path.with_suffix(".tmp")
             temporary_seed.write_text(json.dumps(seed_metadata, indent=2))
@@ -1705,7 +1804,8 @@ def main(argv: list[str] | None = None) -> int:
             # The question set and its judge go first: they are the numbers that
             # need the model quota. Attacks and benign mostly stop before a model.
             if "testset" in wanted:
-                console.print("\n[bold]Test set[/bold] — eval/testset.yaml through /api/chat")
+                source = "holdout" if holdout else "testset"
+                console.print(f"\n[bold]Test set[/bold] — eval/{source}.yaml through /api/chat")
                 testset = TestsetOutcome(runs={}, behaviour={}, judgements={}, items=selected_items)
                 run_testset(
                     client,
@@ -1747,8 +1847,18 @@ def main(argv: list[str] | None = None) -> int:
             if testset is not None and not args.no_ragas and not stopped:
                 console.print("\n[bold]Faithfulness[/bold] — RAGAS over the retrieved context")
                 faithfulness = measure_faithfulness(
-                    testset.items, testset.runs, client.spy, preferred_judge=args.ragas_judge
+                    testset.items,
+                    testset.runs,
+                    client.spy,
+                    preferred_judge=args.ragas_judge,
+                    checkpoint=checkpoint if selected_ids else None,
                 )
+                if (
+                    selected_ids
+                    and faithfulness.note
+                    and not faithfulness.note.startswith("no answered")
+                ):
+                    stopped = "Faithfulness incomplete. Completed samples saved."
                 if faithfulness.score is None:
                     console.print(f"  [yellow]not measured: {faithfulness.note}[/yellow]")
                 else:
@@ -1774,6 +1884,15 @@ def main(argv: list[str] | None = None) -> int:
         checkpoint.rate_backoff_ms += limits.rate_backoff_ms
         checkpoint.save()
         console.print(f"Total router calls across evaluation sessions: {router_calls}")
+
+    if holdout and testset is not None and not stopped:
+        if any(not r.ok or r.model_unavailable for r in testset.runs.values()):
+            stopped = "Holdout has unfinished requests."
+        elif not args.no_judge and any(
+            case not in testset.judgements or not testset.judgements[case].judged
+            for case in selected_ids
+        ):
+            stopped = "Holdout has unfinished judgments."
 
     metrics = compute_metrics(
         testset, attacks, benign, masking, faithfulness, leaks, router_calls, ragas_calls
@@ -1821,6 +1940,7 @@ def main(argv: list[str] | None = None) -> int:
         leaks,
         seed_metadata=seed_metadata,
         selected_ids=checkpoint.selected_ids,
+        holdout_digest=checkpoint.holdout_digest,
     )
     console.print(f"\nSaved {json_path.relative_to(json_path.parents[2])}")
     console.print(f"Saved {md_path.relative_to(md_path.parents[2])}")
