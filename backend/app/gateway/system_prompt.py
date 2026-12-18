@@ -190,7 +190,7 @@ How to answer:
   that an unlinked request resolves the denied claim.
 - Explicitly report the authorization request identifier, status and missing documents
   when relevant and provided by the tools. Name the identifier and the status word itself
-  (for example "PA-889 is pending") -- do not describe it only as "the pending request"
+  (for example "<PA_1> is pending") -- do not describe it only as "the pending request"
   without the identifier the tool gave.
 - When evidence_by_topic or <context> gives more than one distinct appeal-process fact
   relevant to the question (the deadline to file, the deadline for the plan to decide, an
