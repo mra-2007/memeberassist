@@ -86,6 +86,26 @@ def test_answer_prompt_demands_the_pa_identifier_and_every_appeal_fact() -> None
     assert "report every one of them that applies" in prompt
 
 
+def test_answer_prompt_requires_every_sentence_to_be_grounded() -> None:
+    # 8b: nothing stopped the model from adding a sentence that was true in
+    # general but came from neither a cited passage nor a tool result.
+    prompt = answer_prompt(detailed=False)
+    assert (
+        "Every factual sentence must come from a cited passage in <context> or a tool result"
+        in prompt
+    )
+    assert "cut the sentence" in prompt
+
+
+def test_answer_prompt_drops_uncited_glossary_explanations() -> None:
+    # 8b: "Explain any insurance term you use in a few words" invited a free
+    # textbook definition with nothing requiring it to come from a passage.
+    prompt = answer_prompt(detailed=False)
+    assert "Do not add a general glossary explanation of an insurance term" in prompt
+    assert "cite that" in prompt
+    assert "writing a textbook definition from outside knowledge" in prompt
+
+
 def test_answer_prompt_resolves_an_ambiguous_benefit_with_a_plan_exclusion() -> None:
     # T35: get_plan_benefit could not pick one of three dental categories for
     # "braces", and the model asked which one instead of reporting the plan's
