@@ -297,6 +297,21 @@ def test_empty_decline_when_referral_page_has_no_direct_unit(api, monkeypatch, s
     assert result["trace"]["output_guard"]["cited"] == []
 
 
+def test_a_direct_member_plan_row_rescues_a_bare_decline(api, monkeypatch):
+    # From the 17 Dec evaluation (T02, T08, T11, T14): the model gave up with
+    # UNCERTAIN NOT_FOUND and no references even though the member's own plan
+    # row for the requested service was right there in <context>. The gateway
+    # now quotes that row as partial evidence instead of a bare decline.
+    client, model = api
+    _use_document(monkeypatch, "For Imaging you pay: 40% Coinsurance after deductible.")
+    model.answer_text = "UNCERTAIN NOT_FOUND"
+    result = _chat(client, "Does imaging require prior authorization on my plan?")
+    assert result["path"] == "answered"
+    assert result["offer_human"] is True
+    assert '"For Imaging you pay: 40% Coinsurance after deductible." [S1]' in result["reply"]
+    assert secure_gateway.PARTIAL_SENTENCE in result["reply"]
+
+
 def test_unknown_prose_unit_fails_even_with_a_valid_page(api, monkeypatch):
     client, model = api
     _use_document(monkeypatch, "Imaging is covered after deductible.")

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 
 from app.db.models import Claim, PaRequest, ProcedurePrice, Provider
@@ -57,9 +57,19 @@ class ListClaimsArgs(BaseModel):
     """Arguments for ``list_my_claims``."""
 
     status: Literal["PAID", "DENIED", "PENDING"] | None = Field(
-        default=None, description="filter by status"
+        default=None, description='filter by status: "PAID", "DENIED" or "PENDING"'
     )
     limit: int = Field(default=5, ge=1, le=10, description="how many, newest first")
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _normalise_status(cls, value: object) -> object:
+        """Accept the casing a model actually sends, e.g. "denied" or "Denied"."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        if isinstance(value, str):
+            return value.strip().upper()
+        return value
 
 
 def _procedure_name(ctx: ToolContext, code: str) -> str:

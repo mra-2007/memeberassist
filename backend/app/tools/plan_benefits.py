@@ -25,11 +25,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
 from app.db.models import Member, Plan, PlanBenefit
-from app.gateway.tool_registry import Tool, ToolContext, ToolResult, register
+from app.gateway.tool_registry import Source, Tool, ToolContext, ToolResult, register
 from app.services.cost_sharing import BenefitRule
 from app.tools.reference import code_benefits, match_procedures
 
 NETWORK_TIERS = ("in_network", "out_of_network")
+
+#: The SBC's own wording for a priced row, e.g. "For Imaging (CT/PET scans, MRIs) you pay:".
+_BENEFIT_ROW = "for {benefit} you pay"
 
 #: Words that say nothing about which benefit is meant.
 _FILLER = frozenset(
@@ -152,15 +155,63 @@ def _rule_view(row: PlanBenefit) -> dict[str, Any]:
         is_covered=row.is_covered,
         display_text=row.display_text,
     )
-    return {
+    # Some real CMS filings mark a tier "Covered" with 100% coinsurance and no
+    # copay -- the plan pays nothing for it either way, out of network there is
+    # no negotiated rate to discount the billed charge. That is "not covered"
+    # to a member, not "covered at 100%"; report it that way without changing
+    # the filed wording itself (still shown in plan_wording and coinsurance).
+    no_plan_payment = (
+        row.network_tier == "out_of_network"
+        and row.is_covered
+        and row.coinsurance is not None
+        and row.coinsurance >= 1
+        and not row.copay
+    )
+    view = {
         "network": row.network_tier,
-        "covered": row.is_covered,
+        "covered": False if no_plan_payment else row.is_covered,
         "plan_wording": row.display_text,
-        "cost_sharing_type": rule.kind,
+        "cost_sharing_type": "not_covered" if no_plan_payment else rule.kind,
         "copay": f"${row.copay:,.2f}" if row.copay is not None else None,
         "coinsurance": _percent(row.coinsurance),
         "after_deductible": row.after_deductible,
     }
+    if no_plan_payment:
+        view["note"] = (
+            "100% coinsurance with no copay: the plan pays nothing for this service in this "
+            "network tier. Report it as not covered, not as covered with 100% coinsurance."
+        )
+    return view
+
+
+def _citation(plan_id: str, benefit_name: str) -> Source | None:
+    """The member's own SBC chunk that prices this benefit row, if it is indexed.
+
+    Looked up by the exact filed benefit name against the plan's own Summary
+    of Benefits and Coverage; the SBC's uniform template prices each benefit
+    under that same name, so this is a plain text match, not a search. A
+    missing or unbuilt index degrades to no citation rather than failing the
+    tool, since the DB row above is already the authoritative answer.
+    """
+    try:
+        from app.rag.retrieve import plan_passages
+    except Exception:  # pragma: no cover - heavy deps unavailable
+        return None
+    needle = benefit_name.lower()
+    row = _BENEFIT_ROW.format(benefit=benefit_name).lower()
+    try:
+        chunks = [hit.chunk for hit in plan_passages(plan_id) if hit.chunk.doc_type == "sbc"]
+    except Exception:
+        return None
+    best = next((c for c in chunks if row in c.text.lower()), None) or next(
+        (c for c in chunks if needle in c.text.lower()), None
+    )
+    if best is None:
+        return None
+    return Source(
+        label="S1", title=best.title, section=best.section, page=best.page,
+        url=best.source_url, doc_id=best.doc_id, text=best.text,
+    )  # fmt: skip
 
 
 def lookup_plan_benefit(
@@ -222,7 +273,23 @@ def lookup_plan_benefit(
         data["not_in_filing"] = [
             f"{t.replace('_', '-')}: not listed in this plan's filing" for t in missing
         ]
-    return ToolResult(ok=True, data=data)
+    citation = _citation(plan.plan_id, match.benefit_name)
+    sources = [citation] if citation else []
+    if citation:
+        # Mirrors search_plan_documents's own "passages" shape; the gateway
+        # relabels both this and the Source above together before the answer
+        # call, so the label here is only a placeholder.
+        data["passages"] = [
+            {
+                "label": citation.label,
+                "document": citation.title,
+                "evidence_scope": "member_plan",
+                "section": citation.section,
+                "page": citation.page,
+                "text": citation.text,
+            }
+        ]
+    return ToolResult(ok=True, data=data, sources=sources)
 
 
 def get_plan_benefit(ctx: ToolContext, args: PlanBenefitArgs) -> ToolResult:

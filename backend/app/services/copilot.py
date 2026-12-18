@@ -31,6 +31,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import (
+    AppealLetter,
     AuditLog,
     Claim,
     Conversation,
@@ -72,7 +73,7 @@ ATTENTION_PA_STATUSES = ("PENDING", "NEEDS_INFO", "DENIED")
 #: Plain names for the assistant's tools, as the agent reads them.
 TOOL_LABELS = {
     "check_eligibility": "checked eligibility",
-    "draft_appeal_letter": "drafted an appeal letter",
+    "draft_appeal_letter": "attempted to draft an appeal letter",
     "estimate_cost": "estimated a cost",
     "explain_codes": "explained medical codes",
     "explain_statement": "explained an uploaded statement",
@@ -227,6 +228,24 @@ def _money(value: Any) -> str:
     return f"${value:,.2f}"
 
 
+def _saved_appeal(db: Session, row: AuditLog, previous: AuditLog | None) -> bool:
+    """Only count a persisted draft belonging to the owner in this message interval."""
+    statement = (
+        select(AppealLetter.id)
+        .join(Conversation, Conversation.id == AppealLetter.conversation_id)
+        .where(
+            Conversation.id == row.conversation_id,
+            Conversation.user_id == row.user_id,
+            AppealLetter.user_id == Conversation.user_id,
+            AppealLetter.created_at <= row.ts,
+            AppealLetter.body_masked != "",
+        )
+    )
+    if previous is not None:
+        statement = statement.where(AppealLetter.created_at > previous.ts)
+    return db.scalar(statement.limit(1)) is not None
+
+
 def tried_steps(db: Session, conversation_id: int) -> tuple[list[str], list[str], list[str]]:
     """What the assistant already did, read from the audit log.
 
@@ -242,14 +261,21 @@ def tried_steps(db: Session, conversation_id: int) -> tuple[list[str], list[str]
     steps: list[str] = []
     tools: list[str] = []
     failures: list[str] = []
-    for row in rows:
+    for index, row in enumerate(rows):
         details = row.details_masked or {}
         used = [str(t) for t in details.get("tools") or []]
         failed = [str(t) for t in details.get("tool_failures") or []]
         tools += [t for t in used if t not in tools]
         failures += [t for t in failed if t not in failures]
         outcome = PATH_LABELS.get(str(details.get("path")), "replied")
-        action = ", ".join(TOOL_LABELS.get(t, t.replace("_", " ")) for t in used)
+        labels = TOOL_LABELS
+        if (
+            "draft_appeal_letter" in used
+            and "draft_appeal_letter" not in failed
+            and _saved_appeal(db, row, rows[index - 1] if index else None)
+        ):
+            labels = {**TOOL_LABELS, "draft_appeal_letter": "drafted an appeal letter"}
+        action = ", ".join(labels.get(t, t.replace("_", " ")) for t in used)
         sentence = f"{action[0].upper()}{action[1:]}, then {outcome}" if action else outcome
         sentence = sentence[0].upper() + sentence[1:]
         if failed:

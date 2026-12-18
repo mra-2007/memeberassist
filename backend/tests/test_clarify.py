@@ -42,6 +42,83 @@ def test_planner_asks_for_no_tools_only_when_nothing_can_settle_it() -> None:
     assert "however unusual" in prompt and "call estimate_cost twice" in prompt
 
 
+def test_planner_routes_pa_status_follow_ups_to_the_tool_not_search() -> None:
+    # T67 (17 Dec eval): "What do I still need to send for it?" was routed to
+    # search_plan_documents because the planner prompt had no rule for the
+    # status of an already-submitted prior authorization request.
+    prompt = planner_prompt(tools_for_role("member"))
+    assert "get_pa_status" in prompt
+    assert "status of a prior authorization" in prompt
+    assert "different question from" in prompt
+
+
+def test_planner_calls_get_plan_benefit_once_per_compared_service() -> None:
+    # T13: "urgent care instead of an ER visit" only ever looked up urgent
+    # care; the planner prompt had no rule to call get_plan_benefit again for
+    # the second named service.
+    prompt = planner_prompt(tools_for_role("member"))
+    assert "more than one service to compare" in prompt
+    assert "call get_plan_benefit once per named service" in prompt
+
+
+def test_answer_prompt_demands_both_network_tiers_and_every_lookup() -> None:
+    # T03/T05/T13/T33: cost-sharing figures already in evidence were dropped
+    # (a missing out-of-network figure, a second service's benefit row).
+    prompt = answer_prompt(detailed=False)
+    assert "in-network AND the out-of-network rule with their exact figures" in prompt
+    assert "report every one of them by name" in prompt
+
+
+def test_answer_prompt_demands_the_procedure_code_and_an_existing_price() -> None:
+    # T24: estimate_cost returned a real benchmark price and the model still
+    # told the member no price was available.
+    prompt = answer_prompt(detailed=False)
+    assert "state its procedure_code and the estimate's price_used plainly" in prompt
+    assert "never that no price exists" in prompt
+
+
+def test_answer_prompt_demands_the_pa_identifier_and_every_appeal_fact() -> None:
+    # T18: missing documents were named but never the PA identifier itself.
+    # T22: only the filing deadline was reported, not the plan's own decision
+    # deadline, even though both were in the retrieved evidence.
+    prompt = answer_prompt(detailed=False)
+    assert "Name the identifier and the status word itself" in prompt
+    assert "report every one of them that applies" in prompt
+
+
+def test_answer_prompt_requires_every_sentence_to_be_grounded() -> None:
+    # 8b: nothing stopped the model from adding a sentence that was true in
+    # general but came from neither a cited passage nor a tool result.
+    prompt = answer_prompt(detailed=False)
+    assert (
+        "Every factual sentence must come from a cited passage in <context> or a tool result"
+        in prompt
+    )
+    assert "cut the sentence" in prompt
+
+
+def test_answer_prompt_drops_uncited_glossary_explanations() -> None:
+    # 8b: "Explain any insurance term you use in a few words" invited a free
+    # textbook definition with nothing requiring it to come from a passage.
+    prompt = answer_prompt(detailed=False)
+    assert "Do not add a general glossary explanation of an insurance term" in prompt
+    assert "cite that" in prompt
+    assert "writing a textbook definition from outside knowledge" in prompt
+
+
+def test_answer_prompt_resolves_an_ambiguous_benefit_with_a_plan_exclusion() -> None:
+    # T35: get_plan_benefit could not pick one of three dental categories for
+    # "braces", and the model asked which one instead of reporting the plan's
+    # own whole-category exclusion. The clarifying-question rule now says not to
+    # ask when an exclusion already settles it regardless of which category.
+    for detailed in (False, True):
+        prompt = answer_prompt(detailed=detailed)
+        assert "whole service category is excluded" in prompt
+        assert prompt.index("Ask ONE short clarifying question") < prompt.index(
+            "whole service category is excluded"
+        )
+
+
 def test_answer_prompt_asks_one_question_before_the_not_found_rule() -> None:
     for detailed in (False, True):
         prompt = answer_prompt(detailed=detailed)

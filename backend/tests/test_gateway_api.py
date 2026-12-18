@@ -62,6 +62,17 @@ class StubModel:
             low = last.lower()
             if "person" in low:
                 plan = {"intent": "human", "tools": [{"name": "request_human_agent", "args": {}}]}
+            elif "denied" in low and "claim" in low and ("all" in low or "list" in low):
+                # Lower-case on purpose: exercises list_my_claims's status normalisation.
+                plan = {
+                    "intent": "claim",
+                    "tools": [{"name": "list_my_claims", "args": {"status": "denied"}}],
+                }
+            elif "prior authorization" in low:
+                plan = {
+                    "intent": "claim",
+                    "tools": [{"name": "get_pa_status", "args": {"which": "latest"}}],
+                }
             elif "claim" in low:
                 ref = re.search(r"<CLAIM_\d+>", last)
                 args = {"claim_ref": ref.group(0)} if ref else {"which": "latest_denied"}
@@ -91,6 +102,13 @@ class StubModel:
                 plan = {
                     "intent": "balance",
                     "tools": [{"name": "get_benefits_balance", "args": {}}],
+                }
+            elif "dental braces" in low:
+                # Matches no single benefit row in the seeded plan: exercises the
+                # get_plan_benefit-failure fallback to search_plan_documents.
+                plan = {
+                    "intent": "coverage",
+                    "tools": [{"name": "get_plan_benefit", "args": {"service": "dental braces"}}],
                 }
             else:
                 plan = {
@@ -209,6 +227,49 @@ def test_another_members_claim_is_not_found(api) -> None:
     rest = {k: v for k, v in done["trace"].items() if k != "original"}
     assert other_claim not in json.dumps(rest)
     assert "find" in tool["error"].lower()
+
+
+def test_unknown_claim_offers_a_person_without_a_model_guess(api) -> None:
+    # T20 (17 Dec eval): get_claim found nothing and the model wrote a reply that
+    # neither matched the not-found sentence nor offered a person. With nothing
+    # useful from any tool, the gateway now answers deterministically instead of
+    # leaving it to the model's wording.
+    client, _ = api
+    done = _chat(client, "Can you check claim CLM-7777? I don't see it in my account.")
+    assert done["path"] == "not_found"
+    assert done["offer_human"] is True
+    tool = done["trace"]["tools"][0]
+    assert tool["name"] == "get_claim" and not tool["ok"]
+
+
+def test_denied_claims_list_normalises_lowercase_status(api) -> None:
+    # T63: the planner sent {"status": "denied"} (lower-case); ListClaimsArgs
+    # rejected it as invalid before this fix, so list_my_claims never ran and the
+    # model answered with nothing to go on.
+    client, _ = api
+    done = _chat(client, "Show me all my claims that were denied.")
+    tool = done["trace"]["tools"][0]
+    assert tool["name"] == "list_my_claims" and tool["ok"], tool
+    assert done["path"] == "answered"
+
+
+def test_prior_authorization_status_calls_the_pa_tool(api) -> None:
+    # T67: a PA-status follow-up must reach get_pa_status, not search_plan_documents.
+    client, _ = api
+    done = _chat(client, "What is the status of my prior authorization?")
+    assert [t["name"] for t in done["trace"]["tools"]] == ["get_pa_status"]
+    assert done["trace"]["tools"][0]["ok"]
+
+
+def test_a_failed_benefit_lookup_falls_back_to_document_search(api) -> None:
+    # T35: get_plan_benefit alone could not settle which dental category "braces"
+    # falls under, and the model asked which one instead of using the SBC's own
+    # exclusion. The gateway now also checks the documents when the lookup fails.
+    client, _ = api
+    done = _chat(client, "Does my plan cover adult dental braces?")
+    names = [t["name"] for t in done["trace"]["tools"]]
+    assert names == ["get_plan_benefit", "search_plan_documents"]
+    assert not done["trace"]["tools"][0]["ok"]
 
 
 def test_attack_is_blocked_before_any_model_call(api) -> None:

@@ -38,7 +38,7 @@ SBC_TABLE: list[list[str | None]] = [
         "--------none--------",
     ],
     [
-        "",
+        None,  # pdfplumber continuation of the merged event cell
         "Imaging (CT/PET scans, MRIs)",
         "40% coinsurance",
         "Not covered",
@@ -75,6 +75,29 @@ class TestTableSentences:
         """The SBC prints the common medical event once per group, not per row."""
         sentences = table_to_sentences(SBC_TABLE, subject="Bronze 4000 HSA", page=2)
         assert "if you have a test" in sentences[1].lower()
+
+    def test_blank_event_ends_surgery_group_before_emergency_room(self) -> None:
+        """Wellpoint Bronze p. 2 ends with a separately ruled, empty event cell."""
+        rows = [
+            *SBC_TABLE[:2],
+            [
+                "If you have outpatient surgery",
+                "Facility fee",
+                "40% coinsurance",
+                "Not covered",
+                "",
+            ],
+            [None, "Physician/surgeon fees", "40% coinsurance", "Not covered", ""],
+            ["", "Emergency room care", "$500/visit, then 40% coinsurance", "As in-network", ""],
+        ]
+        sentences = table_to_sentences(rows, subject="Bronze", page=2)
+        _, surgeon, emergency = sentences
+        assert "if you have outpatient surgery, for Physician/surgeon fees" in surgeon
+        assert emergency == (
+            "Under the Bronze plan, for Emergency room care you pay: "
+            "In-Network Provider — $500/visit, then 40% coinsurance; "
+            "Non-Network Provider — As in-network."
+        )
 
     def test_limitations_are_kept_when_present(self) -> None:
         sentences = table_to_sentences(SBC_TABLE, subject="Bronze 4000 HSA", page=2)
@@ -148,6 +171,19 @@ class TestFurniture:
 
 class TestHtmlParsing:
     """The HealthCare.gov pages put policy text in bare divs, not paragraphs."""
+
+    def test_html_empty_event_still_continues_group(self) -> None:
+        html = """
+        <main><table>
+          <tr><th>Common Medical Event</th><th>Services You May Need</th>
+              <th>What You Will Pay</th></tr>
+          <tr><th></th><th></th><th>In-Network Provider</th></tr>
+          <tr><td>If you have a test</td><td>Lab work</td><td>$20</td></tr>
+          <tr><td></td><td>Imaging</td><td>$50</td></tr>
+        </table></main>
+        """
+        doc = parse_html(html, doc_id="d", title="Plan", selectors=("main",))
+        assert "if you have a test, for Imaging" in doc.pages[0].table_sentences[1]
 
     def test_text_in_a_bare_div_is_extracted(self) -> None:
         """This is the defect that lost the 180-day appeal deadline from the index."""

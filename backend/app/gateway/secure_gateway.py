@@ -34,7 +34,7 @@ import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -85,6 +85,11 @@ PARTIAL_SENTENCE = f"Your plan documents {PARTIAL_MARK}."
 NOT_FOUND_OFFER = "Would you like me to connect you with a person who can help?"
 NOT_FOUND_REPLY = f"{NOT_FOUND_SENTENCE} {NOT_FOUND_OFFER}"
 OFFER_PERSON_LINE = "Would you like me to connect you with a person who can confirm this?"
+#: Tools that look up one named record (a claim or a PA request). When every one of these
+#: requested fails, the member asked about something specific that is not on their account --
+#: the tool's own error already says so honestly, and no model should guess why or invite more
+#: detail instead of offering a person.
+RECORD_LOOKUP_TOOLS = frozenset({"get_claim", "get_pa_status", "list_my_claims"})
 _PLAN_QUOTE = re.compile(r'["\u201c](.+)["\u201d]\s+\[(S\d+)\]\.?')
 _PLAN_BULLET = re.compile(r"^(?:[•●▪]|[-*]\s)\s*")
 _LINK = re.compile(r"https?://", re.IGNORECASE)
@@ -381,6 +386,24 @@ def _render_coverage_gap(
     has_exclusion = any(related for _, related in selected)
     if not any(not related for _, related in selected):
         notice = "UNCERTAIN NOT_FOUND"
+    if notice == "UNCERTAIN NOT_FOUND" and not selected:
+        # The model gave up with no evidence selected. Before leaving the member
+        # with a bare decline, check whether their own plan's row for the
+        # requested service is right there in <context> -- quoting it is "what
+        # the document says" even when it is silent on the exact detail asked.
+        direct = next(
+            (
+                unit
+                for unit in units.values()
+                if not unit.excluded
+                and not _DIRECT_EXCLUSION.search(unit.text)
+                and _applicable_gap_unit(unit, question, benefits, related=False)
+            ),
+            None,
+        )
+        if direct is not None:
+            selected = [(direct, False)]
+            notice = "UNCERTAIN PARTIAL"
     rendered = [_COVERAGE_MODES[notice]]
     for unit, _ in selected:
         heading = (
@@ -419,7 +442,12 @@ _CHAIN_EXHAUSTED = "no provider in the chain could answer"
 HISTORY_TURNS = 6
 MAX_TOOLS_PER_MESSAGE = 3
 PLANNER_MAX_TOKENS = 1200
-ANSWER_MAX_TOKENS = 1500
+#: 17 Dec evaluation: a reasoning model's hidden "thinking" tokens plus a
+#: completeness answer (both network tiers, a procedure code, a PA reference)
+#: ran up against 1500 and was cut off mid-sentence (T03). Raised rather than
+#: left to the retry-on-truncation check alone, since every retry is a second
+#: provider round trip and this budget was tight even for ordinary answers.
+ANSWER_MAX_TOKENS = 2000
 
 _CLAIM_ID = re.compile(r"\bCLM-\d{3,6}(?:-\d{1,2})?\b", re.IGNORECASE)
 _CLAIM_PLACEHOLDER = re.compile(r"<CLAIM_\d+>")
@@ -621,6 +649,11 @@ class _Run:
         self.trace: dict[str, Any] = {"original": text, "ner_backend": ner_backend()}
         self.masked = ""
         self.sources: list[Source] = []
+        #: Final [S#] label assigned to each get_plan_benefit execution's own SBC
+        #: citation (placeholder-labeled "S1" by the tool), keyed by id(execution)
+        #: so _answer() can relabel its passage entry to match self.sources even
+        #: when more than one named service was looked up.
+        self._benefit_citation_labels: dict[int, str] = {}
         self.executions: list[Execution] = []
         self.outgoing = privacy_receipt.OutgoingLog()
 
@@ -1084,8 +1117,17 @@ class _Run:
         )
         search = next((e for e in self.executions if e.name == "search_plan_documents"), None)
         retrieval_conf = search.raw.confidence if search else None
-        if search is not None:
-            self.sources = list(search.raw.sources)
+        self.sources = list(search.raw.sources) if search is not None else []
+        # Several named services (comparing urgent care with an ER visit) can each
+        # run get_plan_benefit; each gets its own citation and label, keyed by the
+        # execution so _answer can attach the right one to the right passage.
+        for lookup in (e for e in self.executions if e.name == "get_plan_benefit" and e.ok):
+            if not lookup.raw.sources:
+                continue
+            citation = lookup.raw.sources[0]
+            label = f"S{len(self.sources) + 1}"
+            self._benefit_citation_labels[id(lookup)] = label
+            self.sources.append(replace(citation, label=label))
         useful = [e for e in self.executions if e.ok]
 
         if handoff_reason and len(useful) == 1:
@@ -1094,13 +1136,24 @@ class _Run:
                                    handoff_id=handoff.id)  # fmt: skip
             return
 
-        if search is not None and not search.ok and not useful:
+        record_lookup_failed = (
+            plan.intent == "claim"
+            and bool(self.executions)
+            and not useful
+            and all(e.name in RECORD_LOOKUP_TOOLS for e in self.executions)
+        )
+        if (search is not None and not search.ok and not useful) or record_lookup_failed:
             self.state.low_confidence += 1
             handoff = self._maybe_handoff()
+            base = (
+                next((e.error for e in self.executions if e.error), NOT_FOUND_SENTENCE)
+                if record_lookup_failed
+                else NOT_FOUND_SENTENCE
+            )
             reply = (
-                NOT_FOUND_REPLY
+                f"{base} {NOT_FOUND_OFFER}"
                 if handoff is None
-                else ("I couldn't find this in your plan documents. " + handoffs.HANDOFF_NOTICE)
+                else f"{base} {handoffs.HANDOFF_NOTICE}"
             )
             yield from self.finish(reply, path="not_found", intent=plan.intent,
                                    retrieval_conf=retrieval_conf, offer_human=handoff is None,
@@ -1178,6 +1231,11 @@ class _Run:
                 network = EstimateArgs._normalise_network(request["args"].get("network"))
                 if network in ("in_network", "out_of_network"):
                     key = f"{name}:{network}"
+            elif name == "get_plan_benefit":
+                # Keyed by name alone, a second named service (comparing urgent
+                # care with an ER visit) would silently overwrite the first.
+                service = str((request.get("args") or {}).get("service", "")).strip().lower()
+                key = f"{name}:{service}"
             unique.setdefault(key, request)
         requests = list(unique.values())
         names = {request["name"] for request in requests}
@@ -1225,6 +1283,26 @@ class _Run:
                        error=execution.error[:120])  # fmt: skip
             if execution.error == "The tool could not complete the request.":
                 self.state.failed_tools += 1
+
+        benefit_call = next((e for e in self.executions if e.name == "get_plan_benefit"), None)
+        if (
+            benefit_call is not None
+            and not benefit_call.ok
+            and plan.intent == "coverage"
+            and "search_plan_documents" not in names
+        ):
+            # get_plan_benefit could not pin the service to one priced row (ambiguous
+            # between benefit categories, or not matched at all). That says nothing
+            # about whether the service is covered at all -- a whole-category
+            # exclusion in the plan's own documents can still settle the question,
+            # so check there before leaving the member with only the lookup's error.
+            yield {"type": "stage", "label": labels["search_plan_documents"]}
+            with self._provider_stage("search_plan_documents"):
+                fallback = execute("search_plan_documents", {"question": question}, ctx)
+            self.executions.append(fallback)
+            self.audit("tool_call", tool="search_plan_documents", ok=fallback.ok,
+                       ms=fallback.ms, error=fallback.error[:120])  # fmt: skip
+            self.trace["supporting_document_search_added"] = True
         self.timed("tools", stage)
 
     def _pin_appeal_claim(self, args: Any) -> Any:
@@ -1260,7 +1338,15 @@ class _Run:
                 payload.pop("searched_for", None)
                 if execution.ok and not payload:
                     continue
-            if execution.name == "estimate_cost" and execution.name in results:
+            if execution.name == "get_plan_benefit":
+                benefit_passages = payload.pop("passages", [])
+                label = self._benefit_citation_labels.get(id(execution))
+                if benefit_passages and label:
+                    passages += [{**p, "label": label} for p in benefit_passages]
+            if (
+                execution.name in ("estimate_cost", "get_plan_benefit")
+                and execution.name in results
+            ):
                 previous = results[execution.name]
                 if isinstance(previous, list):
                     previous.append(payload)

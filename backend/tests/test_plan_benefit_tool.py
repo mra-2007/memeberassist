@@ -78,6 +78,8 @@ def db() -> Iterator[Session]:
                          copay=Decimal("75.00"), text="$75.00 Copay"),
                 _benefit("P-OWN", "Specialist Visit", "in_network", copay=Decimal("90.00"),
                          text="$90.00 Copay"),
+                _benefit("P-OWN", "Specialist Visit", "out_of_network", is_covered=True,
+                         coinsurance=Decimal("1.0000"), after_deductible=False, text="100.00%"),
                 _benefit("P-OWN", "Primary Care Visit to Treat an Injury or Illness",
                          "in_network", copay=Decimal("30.00"), text="$30.00 Copay"),
                 _benefit("P-OTHER", IMAGING, "in_network", coinsurance=Decimal("0.1000"),
@@ -120,6 +122,60 @@ def test_mri_coverage_returns_the_exact_imaging_rows(db: Session) -> None:
     assert oon["covered"] is False
     assert oon["cost_sharing_type"] == "not_covered"
     assert result.data["plan_deductible"] == "$3,500.00"
+
+
+def test_citation_is_attached_when_the_sbc_row_is_indexed(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.rag.retrieve as retrieve
+
+    chunk = SimpleNamespace(
+        doc_type="sbc", title="Own Silver HMO SBC", section="Imaging", page=3,
+        source_url="https://example.org/sbc.pdf", doc_id="sbc_P-OWN",
+        text=f"For {IMAGING} you pay: {IMAGING_IN}",
+    )  # fmt: skip
+    monkeypatch.setattr(retrieve, "plan_passages", lambda plan_id: [SimpleNamespace(chunk=chunk)])
+
+    result = get_plan_benefit(_ctx(db), PlanBenefitArgs(service="MRI"))
+    assert result.ok
+    assert len(result.sources) == 1
+    citation = result.sources[0]
+    assert (citation.doc_id, citation.page) == ("sbc_P-OWN", 3)
+    assert result.data["passages"] == [
+        {
+            "label": citation.label,
+            "document": citation.title,
+            "evidence_scope": "member_plan",
+            "section": citation.section,
+            "page": citation.page,
+            "text": citation.text,
+        }
+    ]
+
+
+def test_no_citation_when_the_index_has_nothing_for_this_benefit(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.rag.retrieve as retrieve
+
+    monkeypatch.setattr(retrieve, "plan_passages", lambda plan_id: [])
+    result = get_plan_benefit(_ctx(db), PlanBenefitArgs(service="MRI"))
+    assert result.ok and result.sources == [] and "passages" not in result.data
+
+
+def test_out_of_network_100_percent_coinsurance_is_reported_not_covered(db: Session) -> None:
+    # Real CMS filings sometimes mark an out-of-network tier "Covered" at 100%
+    # coinsurance with no copay: the plan pays nothing for it either way. That
+    # must read as "not covered" to the member, not "covered with 100%".
+    result = get_plan_benefit(
+        _ctx(db), PlanBenefitArgs(service="specialist", network="out_of_network")
+    )
+    assert result.ok
+    oon = result.data["rules"][0]
+    assert oon["covered"] is False
+    assert oon["cost_sharing_type"] == "not_covered"
+    assert oon["coinsurance"] == "100%"  # the filed figure is still shown
+    assert "not covered" in oon["note"]
 
 
 def test_named_procedure_uses_the_verified_mapping_and_flags_authorization(db: Session) -> None:
@@ -240,7 +296,7 @@ class PlanRecordModel:
             text = "Wants: help\nFound: nothing yet\nNext: call the member"
         else:
             self.answer_inputs.append(last)
-            text = "Your plan covers MRIs under its imaging benefit."
+            text = "Your plan covers MRIs under its imaging benefit [S1]."
         return llm_router.Completion(text=text, provider="stub", model="stub", latency_ms=1)
 
 
@@ -301,3 +357,102 @@ def test_mri_coverage_question_reaches_the_model_with_the_exact_row(chat: Any) -
     sent = model.answer_inputs[-1]
     assert "get_plan_benefit" in sent
     assert json.dumps(wording)[1:-1] in sent
+
+
+def test_mri_coverage_question_gets_a_citable_sbc_passage(chat: Any) -> None:
+    # get_plan_benefit alone answers this (no search_plan_documents call), so
+    # this exercises the gateway's own merge of its citation into <context>.
+    client, model = chat
+    r = client.post(
+        "/api/chat",
+        json={"message": "Is an MRI covered by my plan?"},
+        headers={"X-CSRF-Token": client.cookies.get("ma_csrf", "")},
+    )
+    assert r.status_code == 200, r.text
+    events = [json.loads(b.split("data: ", 1)[1]) for b in r.text.split("\n\n") if "data: " in b]
+    assert events[-1]["path"] == "answered"
+    assert model.answer_inputs, "the answering call never ran"
+    sent = model.answer_inputs[-1]
+    assert "<context>" in sent
+    assert "[S1]" in sent  # the SBC passage is labelled and quotable
+
+
+# -- comparing two named services (T13, 17 Dec eval) ---------------------------
+class TwoBenefitModel:
+    """Plans get_plan_benefit for two different services, as a comparison asks."""
+
+    def __init__(self) -> None:
+        self.answer_inputs: list[str] = []
+
+    def __call__(self, messages: list[Any], **_: Any) -> Any:
+        from app.gateway import llm_router
+
+        system, last = messages[0].content, messages[-1].content
+        if "planning step" in system:
+            text = json.dumps(
+                {
+                    "standalone_question": last,
+                    "intent": "coverage",
+                    "tools": [
+                        {"name": "get_plan_benefit", "args": {"service": "urgent care"}},
+                        {"name": "get_plan_benefit", "args": {"service": "emergency room"}},
+                    ],
+                }
+            )
+        elif "hand-off notes" in system:
+            text = "Wants: help\nFound: nothing yet\nNext: call the member"
+        else:
+            self.answer_inputs.append(last)
+            text = "Both urgent care and the ER are covered."
+        return llm_router.Completion(text=text, provider="stub", model="stub", latency_ms=1)
+
+
+@pytest.fixture
+def two_benefit_chat(isolated_db: None) -> Iterator[tuple[Any, TwoBenefitModel]]:
+    from fastapi.testclient import TestClient
+
+    from app.config import get_settings
+    from app.gateway import llm_router
+
+    if not _seeded():
+        pytest.skip("database not seeded")
+    settings = get_settings()
+    if not settings.demo_password:
+        pytest.skip("DEMO_PASSWORD not set")
+    model = TwoBenefitModel()
+    mp = pytest.MonkeyPatch()
+    mp.setattr(llm_router, "complete", model)
+    mp.setattr(settings, "local_guard_models", False)
+    mp.setattr(settings, "warm_models", False)
+    from app.gateway.rate_limit import limiter
+    from app.main import create_app
+
+    limiter.reset()
+    client = TestClient(create_app())
+    r = client.post("/api/auth/login", json={"username": HERO, "password": settings.demo_password})
+    assert r.status_code == 200, r.text
+    yield client, model
+    mp.undo()
+
+
+def test_two_named_services_both_reach_the_answering_call(two_benefit_chat: Any) -> None:
+    # T13: "urgent care instead of an ER visit" was answered from only the
+    # urgent-care lookup -- a second get_plan_benefit call for the same tool
+    # name overwrote the first's result instead of being kept alongside it.
+    client, model = two_benefit_chat
+    r = client.post(
+        "/api/chat",
+        json={"message": "Does my plan cover an urgent care visit instead of an ER visit?"},
+        headers={"X-CSRF-Token": client.cookies.get("ma_csrf", "")},
+    )
+    assert r.status_code == 200, r.text
+    events = [json.loads(b.split("data: ", 1)[1]) for b in r.text.split("\n\n") if "data: " in b]
+    done = events[-1]
+    assert done["path"] == "answered"
+    tool_names = [t["name"] for t in done["trace"]["tools"]]
+    assert tool_names == ["get_plan_benefit", "get_plan_benefit"]
+    assert all(t["ok"] for t in done["trace"]["tools"])
+    assert model.answer_inputs, "the answering call never ran"
+    sent = model.answer_inputs[-1]
+    assert "Urgent Care Centers or Facilities" in sent
+    assert "Emergency Room Services" in sent

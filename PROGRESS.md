@@ -4,10 +4,29 @@ Live state of the build. Every phase is done only when its done-check passes **w
 evidence**. Specification: `MASTER_PROMPT.md`. Working rules: `CLAUDE.md`.
 
 - **Current phase:** Phase 4/5 finishing (intent classifier, latency) → Phase 7 evaluation. Frontend (Phase 6) is owned by the teammate.
-- **Last updated:** 2026-12-15
+- **Last updated:** 2026-12-18
 - **Tags:** `v1-core` not yet reached (Phase 8) · `v2-final` not yet reached (Phase 18)
 
 ---
+
+## Fix 9a — agent appeal status (2026-12-18)
+
+The case brief now reports a drafted letter only for a successful tool call
+with a saved letter for that conversation and owner in the message interval.
+Failed attempts retain their failure details. Both new tests failed on the
+original code. With PR #48 and Fix 9b integrated, the offline backend suite
+passed 709 tests (11 deselected), frontend passed 11 tests, and lint, type,
+build and security checks passed.
+
+## Fix 9b — SBC event headings (2026-12-18)
+
+The PDF parser now carries a heading only through a merged event cell. On page 2
+of Wellpoint Essential Bronze 4000 HSA, the separate blank cell for emergency room
+care ends the outpatient surgery group. The regression failed before the fix.
+Offline parsing and retrieval tests passed (74). Comparing all 138 benefit rows
+across four local SBCs showed only that one heading changed. All payment terms
+and page numbers stayed the same. Chunker v5 flags the old index as stale.
+The index must be rebuilt after integration.
 
 ## Resolved blockers
 
@@ -20,7 +39,7 @@ evidence**. Specification: `MASTER_PROMPT.md`. Working rules: `CLAUDE.md`.
 
 | # | Item | Why | Honest alternative in use | Needed to unblock |
 | --- | --- | --- | --- | --- |
-| B8 | Full integrated benchmark pending | The bounded PR #38 diagnostic scored 13/15 facts. T36 and T37 omitted helpful own-plan exclusions. | All five replies kept coverage unresolved and offered help. No unrelated quotations or raw identifiers appeared. | PR #38 may proceed with the current corrections. The integrated benchmark is scheduled separately. |
+| B8 | Full integrated benchmark pending | The bounded PR #38 diagnostic scored 13/15 facts. T36 and T37 omitted helpful own-plan exclusions. | All five replies kept coverage unresolved and offered help. No unrelated quotations or raw identifiers appeared. | `fix/eval-failures` (fixes 1–6, 8b below) and `fix/eval-measurement` (#47, T15 date fix + comparison tooling) are both merged to `main` as of 2026-12-18. `docs/evaluation.md`'s "Selected rerun after both fixes merge" command is ready; it has not been run yet (deliberately deferred — real Gemini/Groq quota and ~15–60 min). That live rerun of the 26 selected IDs is the next action, not these unit/plumbing fixes alone. |
 | ~~B2~~ | LLM provider keys — **resolved 2026-12-10**, see above | Still empty in `.env` as of the Phase 1 commit. The team reported adding Gemini and Groq keys, but the file on disk was unchanged (all four key values zero-length), so the edit was probably unsaved. No LLM call can be made or verified. | None — Phase 3 cannot start without at least one key. Phases 1 and 2 need none. | Save `.env` with `GEMINI_API_KEY` and `GROQ_API_KEY` |
 | B3 | CMS Marketplace API key | **Re-checked 2026-10-28: still blocked.** The team reported adding the key, but the `CMS_MARKETPLACE_API_KEY` line in `.env` has a **zero-length value** — the same unsaved-edit pattern as B2. One live call confirms it: `POST marketplace.api.healthcare.gov/api/v1/plans/search` → `401 {"message":"No API key found in request"}` (request_id 5b29da4fed7df27c6dcf69329fd40144). | **Resolved for Phase 1** by the CMS Exchange Public Use Files, which need no key and carry the same filings. The cross-check tool is written and runs the moment a key lands: `manage.py verify-plans` compares every stored plan's name, issuer, metal level, plan type, individual deductible, individual out-of-pocket maximum and HSA flag against the live API, reports the HIOS ids and any differences, and with `--apply` corrects only the fields that differ. It exits 2 with the renewal URL rather than failing obscurely. Still needed for Phase 15 drug coverage. | Save a real value for `CMS_MARKETPLACE_API_KEY` in `.env`, then `manage.py verify-plans`. Keys expire every 60 days. |
 | B4 | Ollama privacy mode (optional, AI stack #6) | Machine has **13.7 GB** total RAM with only ~1.7 GB free at measurement time. A 7–8 B tool-calling model needs roughly 6 GB resident on top of the five local models MemberAssist already loads. The master prompt requires 16 GB for Ollama. | Privacy mode is **deferred and will be reported as not available on this machine** rather than half-implemented. Cloud fallback order (Gemini → Groq → OpenRouter) covers reliability. | A machine with ≥ 16 GB RAM, or accept that privacy mode stays out of scope |
@@ -1716,3 +1735,31 @@ seeded-PostgreSQL check runs on the laptop); fast suite 386 passed (same 3 faile
 as `main` here, all from the unseeded cloud database). Member, provider and agent get 403;
 signed out gets 401. Screenshot: `reports/standout/B-staff-analytics.png` (throwaway SQLite
 fixture). Still owed on the laptop: the seeded test and one live "ask" with a real model.
+
+## 17–18 Dec application fixes (branch `fix/eval-failures`)
+
+Root-caused against the baseline run `eval/results/20261217T160351Z-final.json` (70-case
+testset, real Gemini/Groq chain). Each fix below is a code or prompt change verified by a new
+or updated unit/plumbing test (rule 2.1.7: the LLM is stubbed only for plumbing); **none of
+these has a fresh live re-score yet** — that is the separate, deliberately deferred step
+described under blocker B8 and `docs/evaluation.md`'s "Selected rerun after both fixes merge".
+Fixes 7 and 8a are a teammate's separate work, not in this branch.
+
+| Fix | Failure IDs | Root cause | Change | Evidence |
+| --- | --- | --- | --- | --- |
+| 1 | T60, T62, T66 | Appeal-letter drafting failed on a DB grant and a token limit | `5ca8147` | fast suite green |
+| 2 | T01, T06, T30 | `get_plan_benefit` reported 100% out-of-network coinsurance as covered | `0821705` | fast suite green |
+| 3 | T01, T06, T09, T10, T13, T30, T35 | `get_plan_benefit` answers never carried a citation | `61eab13` | fast suite green |
+| 4 | T02, T04, T08, T11, T14 | A coverage gap with direct own-plan evidence still rendered a bare "I couldn't find this" | `a62fbd0` | fast suite green |
+| 5 | T20, T35, T63, T67 | `get_claim`'s wording never matched the exact not-found sentence so `offer_human` stayed false; `list_my_claims` rejected the planner's lower-case `"denied"` before it ran; the planner prompt had no `get_pa_status` routing rule at all; `get_plan_benefit`'s ambiguous-category error reached the model with no document search to fall back on | `d245f17` | `test_gateway_api.py` (3 new tests: T20 offers a person, T63's status normalises, T67 calls `get_pa_status`), `test_clarify.py` (T35's routing rule) |
+| 6 | T03, T05, T13, T18, T22, T24, T29, T33 | (a) Gemini/Groq can return real, non-empty text the provider itself marks truncated (`finish_reason` `MAX_TOKENS`/`length`) and it was accepted as finished — T03's reply was cut off mid cost-sharing bullet; (b) `get_plan_benefit`'s dedup/result-merge keyed on tool name alone, so a second named service (ER vs. urgent care, T13) silently overwrote the first; (c) the answer prompt under-specified reporting both network tiers, the PA identifier/status, every appeal deadline, and an estimate's procedure code/price | `80ca054` | `test_adapter_truncation.py` (new, 4 tests), `test_plan_benefit_tool.py` (two-service test), `test_clarify.py` (4 prompt-content tests) |
+| 8b | none specific — a standing faithfulness gap | The answer prompt had no per-sentence grounding requirement, and explicitly invited a free "explain any insurance term" glossary aside with nothing requiring it to come from `<context>` | `0c907df`, `6363bf5` | `test_clarify.py` (2 new prompt-content tests) |
+
+Full fast suite after all of the above, merged onto `main` (`812b4e3`, which includes the T15
+date fix and the comparison tooling from `fix/eval-measurement`): **704 passed, 1 skipped, 0
+failed**. One regression caught and fixed before it reached `main`: fix 8b's first version
+wrote the literal demo id `"PA-889"` into the system prompt as an example; main's new
+`RouterSpy` identifier leak check (merged from `fix/eval-measurement`) correctly flagged every
+outbound call as leaking a synthetic record id, since that literal string goes out on every
+request. Replaced with the placeholder convention (`<PA_1>`) already used everywhere else in
+the file (`6363bf5`).

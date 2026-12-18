@@ -22,6 +22,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.auth.deps import current_user
 from app.db.models import (
+    AppealLetter,
     Base,
     Claim,
     Conversation,
@@ -202,6 +203,51 @@ def test_brief_needs_no_language_model(db: Session, monkeypatch: pytest.MonkeyPa
     assert [c["claim_id"] for c in brief["claims"]] == ["CLM-4521"]  # the paid one is left out
     assert brief["claims"][0]["mentioned"] is True
     assert brief["prior_auths"][0]["missing_items"] == ["imaging report"]
+
+
+def _appeal_step(db: Session, *, failed: bool = False) -> str:
+    audit.append_event(
+        db,
+        event="message",
+        user_id=1,
+        conversation_id=10,
+        details={
+            "path": "answered",
+            "tools": ["draft_appeal_letter"],
+            "tool_failures": ["draft_appeal_letter"] if failed else [],
+        },
+    )
+    return copilot.tried_steps(db, 10)[0][-1]
+
+
+def _save_letter(db: Session, owner: int = 1, conversation: int = 10) -> None:
+    db.add(
+        AppealLetter(
+            user_id=owner,
+            conversation_id=conversation,
+            claim_id="CLM-4521",
+            body_masked="I appeal the denial of <CLAIM_1>.",
+        )
+    )
+    db.commit()
+
+
+def test_appeal_status_requires_a_saved_letter_for_this_turn(db: Session) -> None:
+    _save_letter(db)
+    assert _appeal_step(db) == "Drafted an appeal letter, then answered"
+    assert "Drafted" not in _appeal_step(db)
+    failed = _appeal_step(db, failed=True)
+    assert "Drafted" not in failed
+    assert "draft_appeal_letter failed" in failed
+    assert copilot.tried_steps(db, 10)[2] == ["draft_appeal_letter"]
+
+
+def test_appeal_status_rejects_unrelated_letters_and_failed_tools(db: Session) -> None:
+    _save_letter(db, owner=3)
+    _save_letter(db, conversation=11)
+    assert "Drafted" not in _appeal_step(db)
+    _save_letter(db)
+    assert "Drafted" not in _appeal_step(db, failed=True)
 
 
 # -- draft reply ----------------------------------------------------------------

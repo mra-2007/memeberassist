@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 #: Bumped whenever chunking changes shape. The index manifest records it, so a
 #: stale index is detected rather than silently queried.
-CHUNKER_VERSION = 4
+CHUNKER_VERSION = 5
 
 #: Target chunk size in words, and the overlap carried between prose chunks.
 TARGET_WORDS = 420

@@ -230,28 +230,11 @@ def _header_band(rows: list[list[str | None]]) -> tuple[list[str], int]:
     return headers, band
 
 
-def _forward_fill(rows: list[list[str]], column: int) -> None:
-    """Carry a grouping cell down the rows it governs, in place.
-
-    The SBC prints "If you have a test" once and leaves the cell empty for every
-    service in that group, so a row lifted out on its own would lose the event
-    it belongs to.
-    """
-    carried = ""
-    for row in rows:
-        if column >= len(row):
-            continue
-        if _is_meaningful(row[column]):
-            carried = row[column]
-        elif carried:
-            row[column] = carried
-
-
 def table_to_sentences(rows: list[list[str | None]], *, subject: str, page: int) -> list[str]:
     """Rewrite each row of a benefit table as a sentence that stands alone.
 
     Args:
-        rows: The raw cell grid from pdfplumber.
+        rows: Raw cells. None continues a merged event, an empty string ends it.
         subject: What the table is about — the plan name for an SBC.
         page: Page number, used only for the log message.
 
@@ -264,16 +247,19 @@ def table_to_sentences(rows: list[list[str | None]], *, subject: str, page: int)
 
     headers, first_data = _header_band(rows)
     width = len(headers)
-    grid = [[_cell(c) for c in row] + [""] * (width - len(row)) for row in rows[first_data:]]
-    if not grid:
-        return []
-
     group_column, service_column = _locate_label_columns(headers)
-    if group_column is not None:
-        _forward_fill(grid, group_column)
-
+    group = ""
     sentences: list[str] = []
-    for row in grid:
+    for raw in rows[first_data:]:
+        row = [_cell(c) for c in raw] + [""] * (width - len(raw))
+        if group_column is not None:
+            # pdfplumber returns None inside a merged cell, but "" for a
+            # separate blank cell. Normalising both first leaks the previous
+            # event into a new group at a page break.
+            if group_column < len(raw) and raw[group_column] is None:
+                row[group_column] = group
+            else:
+                group = row[group_column]
         sentence = _row_sentence(
             row,
             headers=headers,
@@ -544,7 +530,8 @@ def parse_html(
     sentences: list[str] = []
     for table in root.find_all("table"):
         rows: list[list[str | None]] = [
-            [cell.get_text(" ", strip=True) for cell in row.find_all(["th", "td"])]
+            # HTML grids use empty cells to continue the previous event.
+            [cell.get_text(" ", strip=True) or None for cell in row.find_all(["th", "td"])]
             for row in table.find_all("tr")
         ]
         if rows:
