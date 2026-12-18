@@ -52,6 +52,40 @@ def test_planner_routes_pa_status_follow_ups_to_the_tool_not_search() -> None:
     assert "different question from" in prompt
 
 
+def test_planner_calls_get_plan_benefit_once_per_compared_service() -> None:
+    # T13: "urgent care instead of an ER visit" only ever looked up urgent
+    # care; the planner prompt had no rule to call get_plan_benefit again for
+    # the second named service.
+    prompt = planner_prompt(tools_for_role("member"))
+    assert "more than one service to compare" in prompt
+    assert "call get_plan_benefit once per named service" in prompt
+
+
+def test_answer_prompt_demands_both_network_tiers_and_every_lookup() -> None:
+    # T03/T05/T13/T33: cost-sharing figures already in evidence were dropped
+    # (a missing out-of-network figure, a second service's benefit row).
+    prompt = answer_prompt(detailed=False)
+    assert "in-network AND the out-of-network rule with their exact figures" in prompt
+    assert "report every one of them by name" in prompt
+
+
+def test_answer_prompt_demands_the_procedure_code_and_an_existing_price() -> None:
+    # T24: estimate_cost returned a real benchmark price and the model still
+    # told the member no price was available.
+    prompt = answer_prompt(detailed=False)
+    assert "state its procedure_code and the estimate's price_used plainly" in prompt
+    assert "never that no price exists" in prompt
+
+
+def test_answer_prompt_demands_the_pa_identifier_and_every_appeal_fact() -> None:
+    # T18: missing documents were named but never the PA identifier itself.
+    # T22: only the filing deadline was reported, not the plan's own decision
+    # deadline, even though both were in the retrieved evidence.
+    prompt = answer_prompt(detailed=False)
+    assert "Name the identifier and the status word itself" in prompt
+    assert "report every one of them that applies" in prompt
+
+
 def test_answer_prompt_resolves_an_ambiguous_benefit_with_a_plan_exclusion() -> None:
     # T35: get_plan_benefit could not pick one of three dental categories for
     # "braces", and the model asked which one instead of reporting the plan's

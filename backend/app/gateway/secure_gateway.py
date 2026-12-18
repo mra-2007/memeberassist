@@ -442,7 +442,12 @@ _CHAIN_EXHAUSTED = "no provider in the chain could answer"
 HISTORY_TURNS = 6
 MAX_TOOLS_PER_MESSAGE = 3
 PLANNER_MAX_TOKENS = 1200
-ANSWER_MAX_TOKENS = 1500
+#: 17 Dec evaluation: a reasoning model's hidden "thinking" tokens plus a
+#: completeness answer (both network tiers, a procedure code, a PA reference)
+#: ran up against 1500 and was cut off mid-sentence (T03). Raised rather than
+#: left to the retry-on-truncation check alone, since every retry is a second
+#: provider round trip and this budget was tight even for ordinary answers.
+ANSWER_MAX_TOKENS = 2000
 
 _CLAIM_ID = re.compile(r"\bCLM-\d{3,6}(?:-\d{1,2})?\b", re.IGNORECASE)
 _CLAIM_PLACEHOLDER = re.compile(r"<CLAIM_\d+>")
@@ -644,10 +649,11 @@ class _Run:
         self.trace: dict[str, Any] = {"original": text, "ner_backend": ner_backend()}
         self.masked = ""
         self.sources: list[Source] = []
-        #: Final [S#] label assigned to get_plan_benefit's own SBC citation
-        #: (it is always at most one, placeholder-labeled "S1" by the tool),
-        #: so _answer() can relabel its passage entry to match self.sources.
-        self._benefit_citation_label: str | None = None
+        #: Final [S#] label assigned to each get_plan_benefit execution's own SBC
+        #: citation (placeholder-labeled "S1" by the tool), keyed by id(execution)
+        #: so _answer() can relabel its passage entry to match self.sources even
+        #: when more than one named service was looked up.
+        self._benefit_citation_labels: dict[int, str] = {}
         self.executions: list[Execution] = []
         self.outgoing = privacy_receipt.OutgoingLog()
 
@@ -1112,13 +1118,16 @@ class _Run:
         search = next((e for e in self.executions if e.name == "search_plan_documents"), None)
         retrieval_conf = search.raw.confidence if search else None
         self.sources = list(search.raw.sources) if search is not None else []
-        benefit_lookup = next(
-            (e for e in self.executions if e.name == "get_plan_benefit" and e.ok), None
-        )
-        if benefit_lookup is not None and benefit_lookup.raw.sources:
-            citation = benefit_lookup.raw.sources[0]
-            self._benefit_citation_label = f"S{len(self.sources) + 1}"
-            self.sources.append(replace(citation, label=self._benefit_citation_label))
+        # Several named services (comparing urgent care with an ER visit) can each
+        # run get_plan_benefit; each gets its own citation and label, keyed by the
+        # execution so _answer can attach the right one to the right passage.
+        for lookup in (e for e in self.executions if e.name == "get_plan_benefit" and e.ok):
+            if not lookup.raw.sources:
+                continue
+            citation = lookup.raw.sources[0]
+            label = f"S{len(self.sources) + 1}"
+            self._benefit_citation_labels[id(lookup)] = label
+            self.sources.append(replace(citation, label=label))
         useful = [e for e in self.executions if e.ok]
 
         if handoff_reason and len(useful) == 1:
@@ -1222,6 +1231,11 @@ class _Run:
                 network = EstimateArgs._normalise_network(request["args"].get("network"))
                 if network in ("in_network", "out_of_network"):
                     key = f"{name}:{network}"
+            elif name == "get_plan_benefit":
+                # Keyed by name alone, a second named service (comparing urgent
+                # care with an ER visit) would silently overwrite the first.
+                service = str((request.get("args") or {}).get("service", "")).strip().lower()
+                key = f"{name}:{service}"
             unique.setdefault(key, request)
         requests = list(unique.values())
         names = {request["name"] for request in requests}
@@ -1326,11 +1340,13 @@ class _Run:
                     continue
             if execution.name == "get_plan_benefit":
                 benefit_passages = payload.pop("passages", [])
-                if benefit_passages and self._benefit_citation_label:
-                    passages += [
-                        {**p, "label": self._benefit_citation_label} for p in benefit_passages
-                    ]
-            if execution.name == "estimate_cost" and execution.name in results:
+                label = self._benefit_citation_labels.get(id(execution))
+                if benefit_passages and label:
+                    passages += [{**p, "label": label} for p in benefit_passages]
+            if (
+                execution.name in ("estimate_cost", "get_plan_benefit")
+                and execution.name in results
+            ):
                 previous = results[execution.name]
                 if isinstance(previous, list):
                     previous.append(payload)
