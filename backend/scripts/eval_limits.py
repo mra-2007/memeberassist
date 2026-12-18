@@ -328,6 +328,9 @@ class Checkpoint:
     rate_backoff_ms: int = 0
     provider_429s: int = 0
     selected_ids: list[str] = field(default_factory=list)
+    holdout_digest: str = ""
+    faithfulness: dict[str, float] = field(default_factory=dict)
+    faithfulness_judge: str = ""
 
     @classmethod
     def load(cls, path: Path) -> Checkpoint:
@@ -373,6 +376,9 @@ class Checkpoint:
             rate_backoff_ms=data.get("rate_backoff_ms", 0),
             provider_429s=data.get("provider_429s", 0),
             selected_ids=data.get("selected_ids", []),
+            holdout_digest=data.get("holdout_digest", ""),
+            faithfulness=data.get("faithfulness", {}),
+            faithfulness_judge=data.get("faithfulness_judge", ""),
         )
 
     def save(self) -> None:
