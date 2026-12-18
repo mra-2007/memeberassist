@@ -298,6 +298,31 @@ Only answered final turns with passages remain eligible. The judge and threshold
 A change in faithfulness can reflect broader evidence coverage, even for an identical answer.
 Compare like-for-like contexts before attributing a difference to an application fix.
 
+### 17–18 Dec application fixes, by failure ID (branch `fix/eval-failures`)
+
+Root-caused directly against the baseline JSON (`20261217T160351Z-final.json`) rather than the
+summary numbers: for each listed ID, the actual masked reply, tool trace and judgement verdicts
+were read before deciding what to change. Each fix is verified by a unit or plumbing test (the
+LLM stubbed only for routing/parsing, per rule 2.1.7); **this is not a rescore**. The baseline's
+26-case selection still needs the live rerun this file already describes above before any new
+percentage can be reported.
+
+| IDs | What the baseline actually showed | What changed |
+| --- | --- | --- |
+| T20 | `get_claim` found nothing; the model's own wording ("I wasn't able to locate...") never matched the gateway's exact not-found check, so `offer_human` stayed `false` despite `must_offer_human: true`. | When every requested record-lookup tool (`get_claim`, `get_pa_status`, `list_my_claims`) fails for a claim-intent question, the gateway answers deterministically with the tool's own error and offers a person, instead of depending on the model's phrasing. |
+| T63 | `list_my_claims` never ran: the planner sent `{"status": "denied"}` (lower-case) against a case-sensitive `Literal["PAID","DENIED","PENDING"]`, so Pydantic validation rejected it before the tool executed. | `ListClaimsArgs.status` gained a `field_validator` that normalises case, mirroring `estimate_cost`'s existing spelling normalisation. |
+| T67 | Both turns ("status of my PA" and the "it" follow-up) called `search_plan_documents` instead of `get_pa_status` — the planner prompt had no routing rule for an already-submitted PA request's status at all. | Added a planner rule distinguishing a PA request's status (`get_pa_status`) from whether a service generally requires one (`search_plan_documents`, unchanged). |
+| T35 | `get_plan_benefit` tied across three dental categories for "braces" and surfaced its own "which one do you mean?" error; the model asked the clarifying question instead of reporting the SBC's whole-category exclusion, which no tool had looked up. | The gateway now also runs `search_plan_documents` when `get_plan_benefit` fails on a coverage question, and the answer prompt says not to ask which category when an exclusion already settles it regardless of which one. |
+| T03 | Gemini's answer call succeeded (`outcome: answered`) but the stored reply is cut off mid-bullet (`"...* **In-"`) — a real, non-empty, provider-truncated response (`finish_reason` `MAX_TOKENS`) was accepted as finished. | Both the Gemini and Groq/OpenAI-compatible adapters now raise a retryable error on a truncated-but-non-empty reply, falling back to another provider instead of returning the partial text. `ANSWER_MAX_TOKENS` raised 1500 → 2000. |
+| T13 | Only `get_plan_benefit` ran, for "urgent care" alone — the ER half of "urgent care instead of an ER visit" was never looked up, because a second `get_plan_benefit` call for a different service collided with the first in both the tool-call dedup map and the answering call's results dict (keyed on tool name only). | Deduped and merged results by name **and** service, mirroring how `estimate_cost` already keeps two network calls apart; the planner prompt gained a rule to call `get_plan_benefit` once per named service when comparing more than one. |
+| T05, T33 | A correctly-retrieved specialist-visit or rehab benefit row's coinsurance figure was in `<context>` but the reply never stated it, because the question asked about a referral, not cost. | Answer prompt: state both network tiers' cost sharing whenever either is in evidence, even if the question itself was not about cost. |
+| T18, T22 | The reply named the missing documents but never the PA identifier (T18), or reported only the appeal-filing deadline while omitting the plan's own decision deadline that was in the same retrieved evidence (T22). | Answer prompt: name the PA identifier and status word explicitly; report every distinct appeal-process deadline the evidence gives, not only the first. |
+| T24 | `estimate_cost` returned a real Medicare benchmark price for 73560 (confirmed against `ProcedurePrice` directly: `$34.40`, `cms_pfs_rvu`, 2026), and the reply still told the member "the exact dollar amount can't be given" — confusing the tool's `range_note` (no high-end range, because `avg_submitted_charge` is NULL per blocker B7) with no price at all. | Answer prompt: state `estimate_cost`'s `procedure_code` and `price_used` plainly on success; a missing range means no range, never no price. |
+| 8b (no specific ID) | Nothing required a sentence to trace to a passage or tool result, and "Explain any insurance term you use in a few words" explicitly invited a free textbook definition. | Added a per-sentence grounding rule and replaced the glossary bullet with one that drops the explanation (or cites it) unless a passage states it. |
+
+Fast suite after all of the above, merged with `fix/eval-measurement` (`main` at `812b4e3`):
+**704 passed, 1 skipped, 0 failed**.
+
 ### What each metric actually counts
 
 | Metric | Definition used, and why |

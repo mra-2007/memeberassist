@@ -387,6 +387,19 @@ class GeminiAdapter:
                 "the token budget may be too small for a thinking model",
                 retryable=True,
             )
+        candidates = getattr(response, "candidates", None) or []
+        finish_reason = getattr(candidates[0], "finish_reason", None) if candidates else None
+        if str(finish_reason) == "MAX_TOKENS":
+            # The model was still writing when the token budget ran out: `text`
+            # is real but cut off mid-sentence (for example mid-bullet-point on
+            # a cost-sharing answer), and returning it as a finished reply would
+            # silently drop the facts that were about to follow.
+            raise LlmError(
+                self.name,
+                f"{self.model} hit the {max_tokens}-token limit before finishing its reply; "
+                "raise max_tokens",
+                retryable=True,
+            )
         return Completion(
             text=text,
             provider=self.name,
@@ -494,6 +507,18 @@ class OpenAiCompatibleAdapter:
                 self.name,
                 f"{self.model} returned an empty reply "
                 f"(finish_reason={getattr(choice, 'finish_reason', 'unknown')!r})",
+                retryable=True,
+                quota=quota,
+            )
+        if choice is not None and getattr(choice, "finish_reason", "") == "length":
+            # Non-empty this time, but still cut off mid-sentence by the token
+            # budget -- the facts that would have followed (an out-of-network
+            # figure, a second service, a PA reference) never got written.
+            # Returning that as a finished reply would silently drop them.
+            raise LlmError(
+                self.name,
+                f"{self.model} hit the {max_tokens}-token limit before finishing its reply; "
+                "raise max_tokens",
                 retryable=True,
                 quota=quota,
             )
