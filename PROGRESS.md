@@ -4,10 +4,29 @@ Live state of the build. Every phase is done only when its done-check passes **w
 evidence**. Specification: `MASTER_PROMPT.md`. Working rules: `CLAUDE.md`.
 
 - **Current phase:** Phase 4/5 finishing (intent classifier, latency) → Phase 7 evaluation. Frontend (Phase 6) is owned by the teammate.
-- **Last updated:** 2026-12-15
+- **Last updated:** 2026-12-18
 - **Tags:** `v1-core` not yet reached (Phase 8) · `v2-final` not yet reached (Phase 18)
 
 ---
+
+## Fix 9a — agent appeal status (2026-12-18)
+
+The case brief now reports a drafted letter only for a successful tool call
+with a saved letter for that conversation and owner in the message interval.
+Failed attempts retain their failure details. Both new tests failed on the
+original code. With PR #48 and Fix 9b integrated, the offline backend suite
+passed 709 tests (11 deselected), frontend passed 11 tests, and lint, type,
+build and security checks passed.
+
+## Fix 9b — SBC event headings (2026-12-18)
+
+The PDF parser now carries a heading only through a merged event cell. On page 2
+of Wellpoint Essential Bronze 4000 HSA, the separate blank cell for emergency room
+care ends the outpatient surgery group. The regression failed before the fix.
+Offline parsing and retrieval tests passed (74). Comparing all 138 benefit rows
+across four local SBCs showed only that one heading changed. All payment terms
+and page numbers stayed the same. Chunker v5 flags the old index as stale.
+The index must be rebuilt after integration.
 
 ## Resolved blockers
 
