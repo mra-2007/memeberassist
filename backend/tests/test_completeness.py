@@ -238,7 +238,10 @@ def test_provider_list_never_ranks_and_keeps_the_notice() -> None:
     }  # fmt: skip
     text = completeness.provider_list([("find_provider", payload, "")])
     assert "can't rank" in text and "A. Doe, MD" in text and "simulated" in text
-    assert completeness.provider_list([("find_provider", {"providers": []}, "")]) == ""
+    empty = {"providers": [], "notice": "x", "network_membership_simulated": True}
+    assert "specialty and the city" in completeness.provider_list([("find_provider", empty, "")])
+    assert completeness.missing_facts("", "Who?", [("find_provider", empty, "")], intent="x") == []
+    assert completeness.provider_list([("get_claim", {}, "")]) == ""
 
 
 def test_the_second_service_in_a_comparison_is_noticed() -> None:
@@ -451,3 +454,21 @@ def test_the_decision_time_is_also_read_from_the_faq_table() -> None:
     )
     match = _APPEAL_DECISION.search(table)
     assert match and "30 days" not in match[0] and match[0].endswith("60 days")
+
+
+def test_a_service_inside_an_excluded_category_is_answered_not_declined() -> None:
+    from app.gateway.secure_gateway import _EvidenceUnit, _render_coverage_gap
+
+    units = {
+        "[S1.U1]": _EvidenceUnit("S1", "\u2022 Dental care (Adult)", True),
+        "[S1.U2]": _EvidenceUnit("S1", "\u2022 Routine eye care (Adult)", True),
+    }
+    said = _render_coverage_gap(
+        "UNCERTAIN NOT_FOUND", units, question="Are adult dental braces covered?"
+    )
+    assert said and "generally does not cover" in said and "Dental care (Adult)" in said
+    assert "couldn't find" not in said and "person" in said
+    other = _render_coverage_gap(
+        "UNCERTAIN NOT_FOUND", units, question="Is LASIK eye surgery covered?"
+    )
+    assert other and "couldn't find" in other
