@@ -387,6 +387,25 @@ def _list_facts(reply: str, name: str, payload: dict[str, Any]) -> list[Fact]:
     return []
 
 
+def provider_list(results: Iterable[tuple[str, dict[str, Any], str]]) -> str:
+    """The directory's own list, without ranking anyone; empty when there is none."""
+    for name, payload, _ in results:
+        providers = payload.get("providers") or []
+        if name != "find_provider" or not providers:
+            continue
+        lines = [
+            f"- {p['name']}, {p['specialty']}, {p['city']}"
+            + (" (in network)" if p.get("in_network") else " (out of network)")
+            for p in providers
+        ]
+        return (
+            "I can't rank doctors or choose one for you, because the directory holds no quality"
+            " ratings and the choice is yours to make with your doctor. These providers match"
+            " your search:\n" + "\n".join(lines) + f"\n\n{payload['notice']}"
+        )
+    return ""
+
+
 def _cites(reply: str, label: str) -> bool:
     return any(
         label.lower() in re.findall(r"s\d+", group) for group in re.findall(r"\[([^\]]*)\]", reply)

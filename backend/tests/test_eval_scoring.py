@@ -508,3 +508,14 @@ def test_the_emergency_reply_must_be_the_configured_text() -> None:
     altered = _fixed_run("Please call someone.", "safety_route", "emergency")
     bad = run_eval.grade_fixed_reply(item, altered)
     assert bad is not None and not bad.correct
+
+
+def test_a_withheld_answer_is_never_graded_correct(monkeypatch) -> None:
+    from app.gateway import llm_router
+    from app.gateway.secure_gateway import SAFE_FALLBACK
+    from scripts import run_eval
+
+    monkeypatch.setattr(llm_router, "complete", lambda *a, **k: pytest.fail("no model expected"))
+    item = {"id": "T26", "expect": "answer", "expected_facts": ["x"]}
+    graded = run_eval.judge_item(item, _fixed_run(SAFE_FALLBACK, "blocked_output", "cost"))
+    assert graded.judged and not graded.correct

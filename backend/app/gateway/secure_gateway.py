@@ -95,6 +95,14 @@ _PLAN_QUOTE = re.compile(r'["\u201c](.+)["\u201d]\s+\[(S\d+)\]\.?')
 _PLAN_BULLET = re.compile(r"^(?:[•●▪]|[-*]\s)\s*")
 _LINK = re.compile(r"https?://", re.IGNORECASE)
 _CITED = re.compile(r"\[S\d+")
+#: Details a cost-sharing row never holds. They are only in the plan documents, so
+#: a benefit lookup alone cannot answer a question about them.
+_DOCUMENT_DETAIL = re.compile(
+    r"\bhow (?:many|often)\b|\b(?:visit|session)s? (?:limit|cap|maximum)|\blimits?\b"
+    r"|\b(?:prior|pre)[- ]?(?:auth\w*|approv\w*|cert\w*)|\breferrals?\b"
+    r"|\bmedical(?:ly)? necess\w+|\b(?:exclu\w+|exceptions?)\b",
+    re.IGNORECASE,
+)
 _VISIT_COUNT = re.compile(
     r"(?<![\w$.])(?:\d+|unlimited)(?:[\s-]+\w+){0,4}[\s-]+(?:visits?|sessions?)\b"
     r"|\b(?:visit|session)s?\s+(?:limit|cap|maximum)\D{0,15}\d+"
@@ -481,7 +489,11 @@ _CLAIM_PLACEHOLDER = re.compile(r"<CLAIM_\d+>")
 # Tool results the chat shows as cards, keyed by the done-event field.
 _CARD_FIELDS = {"providers": "find_provider", "refills": "get_my_refills"}
 #: A stray "[tool result]" tag some models add despite the prompt; removed, not shown.
-_TOOL_TAG = re.compile(r"\s?\[tool[ _]results?\]", re.IGNORECASE)
+#: Internal names a model sometimes prints as if they were citations.
+_TOOL_TAG = re.compile(
+    r"\s?\[(?:tool[ _]results?|(?:get|list|find|search|estimate|explain|draft|before)_\w+)\]",
+    re.IGNORECASE,
+)
 _EOB_QUESTION = re.compile(r"\b(?:eob|explanation of benefits)\b", re.IGNORECASE)
 _QUALIFIED_EOB = re.compile(r"\bnot necessarily (?:a bill|a request for payment)\b", re.IGNORECASE)
 _PLAN_SPECIFIC = re.compile(
@@ -1267,6 +1279,19 @@ class _Run:
         requests = list(unique.values())
         names = {request["name"] for request in requests}
         question = (plan.standalone_question or self.masked)[:400]
+        if plan.intent == "coverage" and "get_plan_benefit" in names:
+            # A comparison names two services, and the planner sometimes looks up one.
+            from app.tools.plan_benefits import unasked_benefits
+
+            looked_up = [
+                str((r.get("args") or {}).get("service", ""))
+                for r in requests
+                if r["name"] == "get_plan_benefit"
+            ]
+            for benefit in unasked_benefits(self.masked, looked_up):
+                if len(requests) < MAX_TOOLS_PER_MESSAGE:
+                    requests.append({"name": "get_plan_benefit", "args": {"service": benefit}})
+                    self.trace["benefit_lookup_added"] = True
         search_question = ""
         if "search_plan_documents" not in names and len(requests) < MAX_TOOLS_PER_MESSAGE:
             if plan.intent == "cost" and "estimate_cost" in names:
@@ -1287,10 +1312,22 @@ class _Run:
                 search_question = (
                     "What is the deadline to file an internal appeal of a denied claim?"
                 )
-            elif "get_benefits_balance" in names and asks_plan_deductible(
-                f"{self.masked} {question}"
+            elif (
+                plan.intent == "coverage"
+                and "get_plan_benefit" in names
+                and _DOCUMENT_DETAIL.search(f"{self.masked} {question}")
+            ) or (
+                "get_benefits_balance" in names
+                and asks_plan_deductible(f"{self.masked} {question}")
             ):
                 search_question = question
+        if plan.intent == "cost" and "estimate_cost" not in names:
+            # A rate alone invites the model to do the arithmetic; the calculator does it.
+            asked = next((r["args"] for r in requests if r["name"] == "get_plan_benefit"), {})
+            if asked.get("service") and len(requests) < MAX_TOOLS_PER_MESSAGE:
+                estimate = {"procedure": asked["service"], "network": asked.get("network")}
+                requests.append({"name": "estimate_cost", "args": estimate})
+                self.trace["cost_estimate_added"] = True
         if len(search_question) >= 3:
             requests.append(
                 {"name": "search_plan_documents", "args": {"question": search_question}}
@@ -1549,10 +1586,15 @@ class _Run:
                     )
                     if rendered is None:
                         return reply, OutputVerdict(False, ("unsupported_plan_gap",), verdict.cited)
+                    if _is_not_found(rendered):
+                        # "Not in your plan documents" is wrong when nothing was looked
+                        # up there and the provider directory did return a list.
+                        providers = completeness.provider_list(verified) if not labels else ""
+                        rendered = providers or rendered
                     rendered = finish_reply(rendered)
                     return rendered, check_output(
                         rendered, vault=self.vault, canary=CANARY, source_labels=labels,
-                        source_urls=urls, require_citation=not _is_not_found(rendered),
+                        source_urls=urls, require_citation=bool(labels) and not _is_not_found(rendered),
                     )  # fmt: skip
                 if legacy_gap or keep_gap or gap_required or required:
                     return reply, OutputVerdict(False, ("unsupported_plan_gap",), verdict.cited)
@@ -1677,9 +1719,10 @@ class _Run:
                 max_tokens=ANSWER_MAX_TOKENS,
             )
             reply, verdict = check(reply, keep_gap=keep_gap)
-            if verified and not verdict.allowed and set(verdict.failures) <= _QUALITY_FAILURES:
-                # Both drafts were withheld for quality, not safety, and the tools returned
-                # verified records: show those. With no record the reply stays withheld.
+            looked_up = any(e.ok and e.name != "search_plan_documents" for e in self.executions)
+            if looked_up and not verdict.allowed and set(verdict.failures) <= _QUALITY_FAILURES:
+                # Both drafts were withheld for quality, not safety, and a lookup returned the
+                # member's record: show that. After a search alone the reply stays withheld.
                 draft = "UNCERTAIN NOT_FOUND" if intent == "coverage" else RECORDS_ONLY_LINE
                 fallback, checked = check(draft)
                 if checked.allowed and fallback != RECORDS_ONLY_LINE:

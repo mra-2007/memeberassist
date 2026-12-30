@@ -914,3 +914,48 @@ def test_no_authorization_needed_is_never_told_from_silence(api, monkeypatch) ->
     assert done["trace"]["output_guard_first_attempt"] == ["unsupported_authorization_claim"]
     assert "does not state a requirement" in sent[1]
     assert "No prior authorization is required" not in done["reply"]
+
+
+@pytest.mark.parametrize(
+    ("question", "intent", "service", "expected"),
+    [
+        (
+            "Does my plan cover an urgent care visit instead of an ER visit?",
+            "coverage",
+            "urgent care",
+            {"get_plan_benefit": 2},
+        ),
+        (
+            "How many physical therapy visits are covered each year?",
+            "coverage",
+            "physical therapy",
+            {"get_plan_benefit": 1, "search_plan_documents": 1},
+        ),
+        (
+            "What might I owe for routine blood tests?",
+            "cost",
+            "blood test",
+            {"get_plan_benefit": 1, "estimate_cost": 1},
+        ),
+    ],
+)
+def test_the_lookups_a_question_needs_are_added_to_the_plan(
+    api, monkeypatch, question, intent, service, expected
+) -> None:
+    from app.gateway import llm_router
+
+    client, _ = api
+
+    def complete(messages: list[Any], **kwargs: Any) -> Any:
+        if "planning step" not in messages[0].content:
+            return llm_router.Completion("Here is what I found [S1].", "stub", "stub", 1)
+        plan = {
+            "standalone_question": question,
+            "intent": intent,
+            "tools": [{"name": "get_plan_benefit", "args": {"service": service}}],
+        }
+        return llm_router.Completion(json.dumps(plan), "stub", "stub", 1)
+
+    monkeypatch.setattr(llm_router, "complete", complete)
+    tools = [tool["name"] for tool in _chat(client, question)["trace"]["tools"]]
+    assert {name: tools.count(name) for name in set(tools)} == expected

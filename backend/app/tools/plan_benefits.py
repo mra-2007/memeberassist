@@ -94,9 +94,11 @@ class BenefitMatch:
 class AmbiguousServiceError(LookupError):
     """The service words fit more than one benefit category equally well."""
 
-    def __init__(self, candidates: list[str]) -> None:
+    def __init__(self, candidates: list[str], *, complete: bool = True) -> None:
         super().__init__(", ".join(candidates))
         self.candidates = candidates
+        #: False when more categories tied than are listed.
+        self.complete = complete
 
 
 def _words(text: str) -> list[str]:
@@ -134,8 +136,25 @@ def match_benefit(service: str, benefit_names: list[str]) -> BenefitMatch | None
     best = max(scores.values())
     top = sorted(name for name, score in scores.items() if score == best)
     if len(top) > 1:
-        raise AmbiguousServiceError(top[:5])
+        raise AmbiguousServiceError(top[:5], complete=len(top) <= 5)
     return BenefitMatch(top[0], None, None, "benefit_name")
+
+
+def unasked_benefits(text: str, services: list[str]) -> list[str]:
+    """Benefit categories of procedures a text names that no listed service covers."""
+
+    def categories(words: str) -> list[str]:
+        return [code_benefits()[code].benefit_name for code in match_procedures(words)]
+
+    covered = {name for service in services for name in categories(service)}
+    # A lookup by category name ("imaging") has no procedure phrase: compare its words.
+    plain = {word for s in services if not categories(s) for word in _words(s) if len(word) > 3}
+    return [
+        name
+        for name in dict.fromkeys(categories(text))
+        if name not in covered
+        and not plain.intersection(re.findall(r"[a-z0-9]+", name.lower())) - {"visit", "care"}
+    ]
 
 
 def _percent(fraction: Decimal | None) -> str | None:
@@ -231,6 +250,24 @@ def lookup_plan_benefit(
     try:
         match = match_benefit(service, names)
     except AmbiguousServiceError as error:
+        tied = [rule_view(r) for r in rows if r.benefit_name in error.candidates]
+        if tied and not any(rule["covered"] for rule in tied) and error.complete:
+            # Every category it could mean is excluded, so the answer is settled.
+            by_tier = {
+                rule["network"]: rule for rule in tied if not network or rule["network"] == network
+            }
+            return ToolResult(
+                ok=True,
+                data={
+                    "service_asked": service,
+                    "plan": plan.name,
+                    "plan_benefit": ", ".join(error.candidates),
+                    "matched_by": "benefit_name",
+                    "rules": [by_tier[tier] for tier in NETWORK_TIERS if tier in by_tier],
+                    "source": f"Plan filing ({plan.source})",
+                    "source_url": plan.source_url,
+                },
+            )
         return ToolResult(
             ok=False,
             error=(

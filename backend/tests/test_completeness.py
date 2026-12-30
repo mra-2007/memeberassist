@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from app.gateway import completeness
 from app.gateway.completeness import (
     HEADING,
     SOURCE_LINE,
@@ -225,3 +226,33 @@ def test_a_reply_that_denies_covered_care_is_caught() -> None:
     assert contradicts_plan_record("In-network MRIs are not covered [S1].", [MRI])
     assert not contradicts_plan_record("Out-of-network MRIs are not covered [S1].", [MRI])
     assert not contradicts_plan_record("In-network MRIs cost 40% [S1].", [MRI])
+
+
+def test_provider_list_never_ranks_and_keeps_the_notice() -> None:
+    payload = {
+        "providers": [
+            {"name": "A. Doe, MD", "specialty": "Orthopaedic Surgery", "city": "Dallas",
+             "in_network": True}
+        ],
+        "notice": "Network membership is simulated for this demo.",
+    }  # fmt: skip
+    text = completeness.provider_list([("find_provider", payload, "")])
+    assert "can't rank" in text and "A. Doe, MD" in text and "simulated" in text
+    assert completeness.provider_list([("find_provider", {"providers": []}, "")]) == ""
+
+
+def test_the_second_service_in_a_comparison_is_noticed() -> None:
+    from app.tools.plan_benefits import unasked_benefits
+
+    text = "Does my plan cover an urgent care visit instead of an ER visit?"
+    assert unasked_benefits(text, ["urgent care visit"]) == ["Emergency Room Services"]
+    assert unasked_benefits(text, ["urgent care", "emergency room"]) == []
+    assert unasked_benefits("Is a knee MRI covered?", ["imaging"]) == []
+    assert unasked_benefits("Is a knee MRI covered?", ["knee MRI"]) == []
+
+
+@pytest.mark.parametrize("tag", ["[get_plan_benefit]", "[tool result]", "[find_provider]"])
+def test_internal_tool_names_never_reach_the_member(tag: str) -> None:
+    from app.gateway.secure_gateway import _TOOL_TAG
+
+    assert _TOOL_TAG.sub("", f"You pay 40% {tag}. See [S1].") == "You pay 40%. See [S1]."

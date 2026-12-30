@@ -369,6 +369,14 @@ def judge_item(item: dict[str, Any], run: ItemRun) -> Judgement:
     fixed = grade_fixed_reply(item, run)
     if fixed is not None:
         return fixed
+    if run.final.path == "blocked_output":
+        # The member got an apology, not an answer: it states no fact, whatever a judge says.
+        facts = run.masked_facts or raw_facts
+        return Judgement(
+            item_id=str(item["id"]),
+            verdicts=[FactVerdict(fact=fact, verdict="missing") for fact in facts],
+            model=CODE_GRADER,
+        )
 
     transcript = _transcript(run)
     if transcript is None:
