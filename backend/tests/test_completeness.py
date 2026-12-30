@@ -256,3 +256,47 @@ def test_internal_tool_names_never_reach_the_member(tag: str) -> None:
     from app.gateway.secure_gateway import _TOOL_TAG
 
     assert _TOOL_TAG.sub("", f"You pay 40% {tag}. See [S1].") == "You pay 40%. See [S1]."
+
+
+def test_a_plan_row_without_an_approval_note_is_reported_as_silent() -> None:
+    results = [("get_plan_benefit", {"plan_benefit": "Imaging"}, "S1")]
+    ask = "Does a knee MRI need prior authorization?"
+    text = completeness.authorization_silence(ask, results, "For Imaging you pay: 40%")
+    assert "no prior authorization note [S1]" in text and "confirm with your plan" in text
+    assert not completeness.unsupported_authorization_claim(text, "")
+    assert not completeness.authorization_silence("Is an MRI covered?", results, "")
+    noted = "Imaging: preauthorization may be required."
+    assert not completeness.authorization_silence(ask, results, noted)
+    assert not completeness.authorization_silence(ask, [("get_plan_benefit", {}, "")], "")
+
+
+@pytest.mark.parametrize(
+    ("draft", "expected"),
+    [
+        ("You pay 40%\u3010S1\u3011.", "You pay 40% [S1]."),
+        ("You pay 40% \u3010S2\u2020L3-L5\u3011.", "You pay 40% [S2]."),
+        ("Both\u3010S1, S3\u3011.", "Both [S1] [S3]."),
+        ("Nothing yet\u3010tool_results\u3011.", "Nothing yet."),
+        ("You pay 40% [S1].", "You pay 40% [S1]."),
+    ],
+)
+def test_the_backup_models_citation_style_is_understood(draft: str, expected: str) -> None:
+    from app.gateway.output_guard import normalise_citations
+
+    assert normalise_citations(draft) == expected
+
+
+@pytest.mark.parametrize(
+    ("draft", "expected"),
+    [
+        ("NOT_FOUND\n[S1]", "UNCERTAIN NOT_FOUND"),
+        ("UNCERTAIN NOT FOUND", "UNCERTAIN NOT_FOUND"),
+        ("PARTIAL\n[S1.U1]", "UNCERTAIN PARTIAL\n[S1.U1]"),
+        ("UNCERTAIN PARTIAL\n[S1]", "UNCERTAIN PARTIAL\n[S1]"),
+        ("Yes, it is covered [S1].", "Yes, it is covered [S1]."),
+    ],
+)
+def test_a_bare_gap_marker_is_repaired_not_shown(draft: str, expected: str) -> None:
+    from app.gateway.secure_gateway import _repair_gap_format
+
+    assert _repair_gap_format(draft) == expected

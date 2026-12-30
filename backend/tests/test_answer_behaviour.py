@@ -980,3 +980,12 @@ def test_only_an_appeal_question_is_settled_by_the_shared_appeal_page(
     )
     model.answer_text = "File an internal appeal within 180 days of the denial notice [S1]."
     assert _chat(client, question)["path"] == path
+
+
+def test_a_citation_in_the_backup_models_style_is_not_withheld(api, monkeypatch) -> None:
+    client, model = api
+    _use_document(monkeypatch, "Imaging costs 40% coinsurance after the deductible.")
+    model.answer_text = "Imaging costs 40% coinsurance after the deductible\u3010S1\u3011."
+    done = _chat(client, "What does imaging cost under my plan?")
+    assert done["path"] == "answered" and model.answer_calls == 1
+    assert "[S1]" in done["reply"] and "\u3010" not in done["reply"]

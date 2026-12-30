@@ -445,6 +445,32 @@ def unsupported_authorization_claim(reply: str, plan_text: str) -> bool:
     return flat(reply) and not flat(plan_text)
 
 
+_AUTHORIZATION = re.compile(
+    r"\b(?:prior[- ]?auth\w*|pre-?auth\w*|pre-?cert\w*|(?:prior|pre-?) ?approv\w*)\b", re.I
+)
+
+
+def authorization_silence(
+    question: str, results: Iterable[tuple[str, dict[str, Any], str]], plan_text: str
+) -> str:
+    """What to say when the member asks about prior approval and their plan row has no note.
+
+    Returned only when the plan's own row for the service was read, can be cited
+    and, like the rest of the retrieved plan text, never mentions prior approval.
+    """
+    if not _AUTHORIZATION.search(question) or _AUTHORIZATION.search(plan_text):
+        return ""
+    for name, payload, label in results:
+        if name == "get_plan_benefit" and label and payload.get("plan_benefit"):
+            return (
+                f"The {payload['plan_benefit']} row in your Summary of Benefits has no prior"
+                f" authorization note [{label}]. When a plan states such a rule there, it is in"
+                " the Limitations and Exceptions column. A missing note does not prove that"
+                " approval isn't needed, so confirm with your plan before you schedule."
+            )
+    return ""
+
+
 def contradicts_plan_record(reply: str, results: Iterable[tuple[str, dict[str, Any], str]]) -> bool:
     """The reply says "not covered in network" about a benefit the plan covers there."""
     covered = [

@@ -50,6 +50,7 @@ from app.gateway.output_guard import (
     OutputVerdict,
     check_output,
     guard_attempts_metadata,
+    normalise_citations,
     ungrounded_figures,
 )
 from app.gateway.system_prompt import (
@@ -137,6 +138,26 @@ def _is_clarifying_question(reply: str) -> bool:
     """A reply that is one short question back to the member and nothing else."""
     text = reply.strip()
     return text.endswith("?") and len(re.findall(r"[.!?](?:\s|$)", text)) == 1
+
+
+def _repair_gap_format(reply: str) -> str:
+    """Accept the uncertainty format when only its first word or a page label is off.
+
+    A bare ``NOT_FOUND`` or ``PARTIAL`` line is an instruction to the gateway, and
+    must never be shown to a member as if it were an answer.
+    """
+    lines = [line.strip() for line in reply.strip().splitlines() if line.strip()]
+    if not lines:
+        return reply
+    head = lines[0].upper().replace(" ", "_").strip("*`.:")
+    head = head.removeprefix("UNCERTAIN_")
+    if head not in ("NOT_FOUND", "PARTIAL"):
+        return reply
+    rest = lines[1:]
+    if head == "NOT_FOUND":
+        # A page label selects no evidence, so it adds nothing to a "not found".
+        rest = [line for line in rest if not re.fullmatch(r"(?:\[S\d+\]\s*)+", line)]
+    return "\n".join([f"UNCERTAIN {head}", *rest])
 
 
 def _is_not_found(reply: str) -> bool:
@@ -1533,9 +1554,20 @@ class _Run:
 
         def finish_reply(reply: str) -> str:
             """Add the verified facts the draft left out, and the source it relied on."""
-            if not verified or _is_not_found(reply) or _is_clarifying_question(reply):
+            if not verified or _is_clarifying_question(reply):
                 return reply
+            silence = (
+                completeness.authorization_silence(requested, verified, plan_text)
+                if intent == "coverage"
+                else ""
+            )
+            if _is_not_found(reply):
+                if not silence:
+                    return reply
+                reply = _with_person_offer(PARTIAL_SENTENCE)
             missing = completeness.missing_facts(reply, requested, verified, intent=intent)
+            if silence and "limitations and exceptions" not in reply.lower():
+                missing.insert(0, silence)
             if missing:
                 self.trace["verified_facts_added"] = len(missing)
                 offer = f"\n\n{OFFER_PERSON_LINE}"
@@ -1545,6 +1577,9 @@ class _Run:
 
         def check(reply: str, *, keep_gap: bool = False) -> tuple[str, OutputVerdict]:
             self.trace.pop("verified_facts_added", None)
+            reply = normalise_citations(reply)
+            if intent == "coverage":
+                reply = _repair_gap_format(reply)
             proposed_gap = intent == "coverage" and reply.lstrip().upper().startswith("UNCERTAIN")
             if not proposed_gap and _UNIT_CITATION.search(reply):
                 # In prose only an actual selectable unit can become its registered page.

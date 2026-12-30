@@ -15,6 +15,26 @@ def resolve_service_dates(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     resolved = deepcopy(items)
     for item in resolved:
+        if item["id"] in ("T60", "T66"):
+            # "My latest denied claim" depends on the seeded dates, so read it from
+            # the member's records instead of assuming it is always the demo claim.
+            with session_scope() as session:
+                latest = session.scalar(
+                    select(Claim)
+                    .where(Claim.member_id == item["user"], Claim.status == "DENIED")
+                    .order_by(Claim.service_date.desc(), Claim.claim_id)
+                    .limit(1)
+                )
+                if latest is None:
+                    raise ValueError(f"{item['id']} needs a denied claim for this member.")
+                item["expected_facts"] = [
+                    re.sub(r"\bCLM-\d+\b", latest.claim_id, fact).replace(
+                        "the denial was for missing prior approval",
+                        f"the denial code is {latest.denial_code}",
+                    )
+                    for fact in item["expected_facts"]
+                ]
+            continue
         if item["id"] != "T15":
             continue
         references = set(re.findall(r"\bCLM-\d+\b", " ".join(item["turns"])))
