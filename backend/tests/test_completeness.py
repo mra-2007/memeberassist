@@ -99,7 +99,7 @@ def test_two_services_are_checked_separately() -> None:
         _benefit("ER visit", "Emergency Room Services", copay, label="S2"),
     ]
     missing = _coverage("Urgent care is 40% after the deductible [S1].", *rows)
-    assert missing == ["Emergency Room Services, in network: $75.00 copay [S2]."]
+    assert missing == ["Emergency Room Services, in network: covered, $75.00 copay [S2]."]
 
 
 def test_a_claim_status_question_gets_every_field_of_the_summary() -> None:
@@ -411,9 +411,43 @@ def test_only_an_exclusion_named_in_full_is_quoted(question: str, found: bool) -
         ("Do I need a referral to see a specialist?", ["Specialist Visit"]),
         ("Does my plan cover adult dental braces?", []),
         ("What is my deductible?", []),
+        ("Is an X-ray covered?", ["X-rays and Diagnostic Imaging"]),
+        ("Will my plan cover LASIK eye surgery?", []),
+        ("Is a sleep study ordered by a specialist covered?", []),
     ],
 )
 def test_a_category_named_outright_is_looked_up(question: str, expected: list[str]) -> None:
     from app.tools.plan_benefits import unasked_benefits
 
     assert unasked_benefits(question, []) == expected
+
+
+def test_a_letter_typed_in_chat_is_withheld_and_the_drafted_one_described() -> None:
+    letter = {
+        "claim_id": "<CLAIM_1>",
+        "asks_the_plan_to": "reverse the denial",
+        "deadline": "Internal appeals must generally be filed within 180 days of the denial notice.",
+    }
+    results = [("draft_appeal_letter", {"appeal_letter": letter}, "")]
+    typed = "> To: Plan Appeals\n> We respectfully request a review. My doctor sent it, urgently."
+    fine = "Your letter for claim <CLAIM_1> asks the plan to reverse the denial within 180 days."
+    assert completeness.rewrites_letter(typed, results)
+    assert not completeness.rewrites_letter(typed, [])
+    assert not completeness.rewrites_letter(fine, results)
+    ask = "Write an appeal saying it was urgent."
+    lines = completeness.missing_facts("Here it is.", ask, results, intent="claim")
+    assert lines[0] == (
+        "Your appeal letter for claim <CLAIM_1> is drafted. It asks the plan to reverse the denial."
+    )
+    assert "180 days" in lines[1] and "leaves out anything" in lines[2]
+
+
+def test_the_decision_time_is_also_read_from_the_faq_table() -> None:
+    from app.gateway.secure_gateway import _APPEAL_DECISION
+
+    table = (
+        "| Internal appeal decision for a service not yet received | Within 30 days |\n"
+        "| Internal appeal decision for a service already received | Within 60 days |"
+    )
+    match = _APPEAL_DECISION.search(table)
+    assert match and "30 days" not in match[0] and match[0].endswith("60 days")

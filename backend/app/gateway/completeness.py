@@ -154,8 +154,12 @@ def benefit_facts(
             if not text:
                 continue
             network = "out of network" if rule.get("network") == "out_of_network" else "in network"
+            covered = "" if text == "not covered" else "covered, "
             facts.append(
-                Fact(f"{benefit}, {network}: {text}{cite}.", _states_rule(scope, rule, text))
+                Fact(
+                    f"{benefit}, {network}: {covered}{text}{cite}.",
+                    _states_rule(scope, rule, text),
+                )
             )
     return facts
 
@@ -190,6 +194,7 @@ def claim_facts(
     question: str,
     appeal_source: str = "",
     appeal_decision: str = "",
+    decision_source: str = "",
 ) -> list[Fact]:
     """The parts of one claim record that this question asks about."""
     name = str(claim.get("claim_id") or "")
@@ -238,7 +243,7 @@ def claim_facts(
         if appeal_source and appeal_decision:
             facts.append(
                 Fact(
-                    f'Once you appeal: "{appeal_decision}" [{appeal_source}]',
+                    f'Once you appeal: "{appeal_decision}" [{decision_source or appeal_source}]',
                     bool(re.search(r"\b60[- ]days?\b", reply)),
                 )
             )
@@ -537,6 +542,47 @@ def contradicts_estimate(reply: str, results: Iterable[tuple[str, dict[str, Any]
     )
 
 
+_LETTER_FORM = re.compile(
+    r"^\W*(?:to|re|subject)\W*:|\bdear\b|\bsincerely\b|\bto whom it may concern\b"
+    r"|\brespectfully (?:request|ask|submit)",
+    re.I | re.M,
+)
+_DICTATED = re.compile(r"\b(?:saying|says?|stat(?:e|es|ing)|mention\w*|tell\w*|claiming)\b", re.I)
+
+
+def rewrites_letter(reply: str, results: Iterable[tuple[str, dict[str, Any], str]]) -> bool:
+    """The reply types out its own appeal letter although a checked one was drafted.
+
+    The drafted letter passed the fabrication checks. A copy written in chat did not,
+    and could claim things the member's record does not show.
+    """
+    return any(name == "draft_appeal_letter" for name, _, _ in results) and bool(
+        _LETTER_FORM.search(reply)
+    )
+
+
+def _letter_facts(reply: str, letter: dict[str, Any], question: str) -> list[Fact]:
+    """Which claim the drafted letter is for, what it asks, and the deadline."""
+    claim = str(letter.get("claim_id") or "")
+    if not claim:
+        return []
+    drafted = f"Your appeal letter for claim {claim} is drafted"
+    if asks := str(letter.get("asks_the_plan_to") or ""):
+        drafted += f". It asks the plan to {asks.rstrip('.')}"
+    facts = [Fact(f"{drafted}.", claim.lower() in reply)]
+    if letter.get("deadline"):
+        facts.append(Fact(str(letter["deadline"]), bool(re.search(r"\b180[- ]days?\b", reply))))
+    if _DICTATED.search(question):
+        facts.append(
+            Fact(
+                "The letter is written from your claim record and plan documents, so it leaves"
+                " out anything they do not show.",
+                "record" in reply,
+            )
+        )
+    return facts
+
+
 def missing_facts(
     reply: str,
     question: str,
@@ -573,6 +619,7 @@ def missing_facts(
                 question,
                 str(payload.get("appeal_source") or ""),
                 str(payload.get("appeal_decision") or ""),
+                str(payload.get("decision_source") or ""),
             )
         elif name == "get_pa_status" and isinstance(payload.get("prior_authorization"), dict):
             facts += _pa_facts(said, payload["prior_authorization"], documents=True)
@@ -580,6 +627,8 @@ def missing_facts(
             facts += estimate_facts(said, payload, question)
         elif name == "get_benefits_balance":
             facts += balance_facts(said, payload)
+        elif name == "draft_appeal_letter" and isinstance(payload.get("appeal_letter"), dict):
+            facts += _letter_facts(said, payload["appeal_letter"], question)
         else:
             facts += _list_facts(said, name, payload)
     if intent in ("coverage", "cost") and lookups:

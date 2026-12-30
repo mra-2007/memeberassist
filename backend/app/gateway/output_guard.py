@@ -94,6 +94,7 @@ _FAILURE_CODES = {
     "unsupported_authorization_claim",
     "contradicts_plan_record",
     "contradicts_estimate",
+    "rewrites_letter",
     "unsettled_plan_question",
     "missing_verified_denial_details",
     "missing_sourced_eob_explanation",

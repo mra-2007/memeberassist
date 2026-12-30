@@ -13,6 +13,8 @@ below retains its original date.
 
 ---
 
+> The newest work is in [30 Dec final accuracy and speed fixes](#30-dec-final-accuracy-and-speed-fixes-branch-fixfinal-accuracy).
+
 ## Latest metrics (snapshot for Phase 18, 2026-12-11)
 
 | Metric | Target | Latest | Measured | Status |
@@ -83,6 +85,70 @@ already answered and judged. Items where no model answered are reported as
 The raw-identifier scan covers the calls made in each run; read it in the partial report too.
 
 ---
+
+## 30 Dec final accuracy and speed fixes (branch `fix/final-accuracy`)
+
+### What the 17 and 21 December files showed
+
+- **Mixed models.** 39 of the 41 answer drafts on 21 December (48 of 54 on 17 December) came
+  from Groq `gpt-oss-120b`, because the Gemini calls failed. 60.8% (31/51) is therefore mostly
+  the backup model's score.
+- **Good drafts withheld.** `gpt-oss-120b` cites as `【S1】`. The output guard accepted only `[S1]`.
+  This is the likely cause of T06, T08 and T10. Rejected drafts are not stored, so it is inferred.
+- **Grading errors.** T21, T46 and T50 gave the correct fixed reply. T31 held the facts it was
+  marked down for.
+- **Wrong expectations.** T60 and T66 assumed CLM-4521 is the latest denied claim. The seeded
+  data held a newer denial, which the app chose correctly.
+- **Real faults.** "Couldn't find this" for prior approval, dropped figures, a raw `NOT_FOUND`.
+
+### What changed in the app
+
+All of these are plain rules in Python around the model. None is written for one question.
+
+| Fault | Change |
+| --- | --- |
+| Citations in another style | `output_guard.normalise_citations` reads `【S1】` as `[S1]` |
+| A figure left out | `gateway/completeness.py` compares the reply with the verified records and appends what is missing, with its source |
+| Plan silent on prior approval | The reply says the plan's row has no note, where such a rule is listed, and that silence is not permission |
+| "No prior authorization needed" | Withheld unless the plan's own text says so |
+| "You owe nothing" beside an amount due | Withheld (`contradicts_estimate`) |
+| "Not found" while a record is in hand | The record is shown |
+| Only one lookup planned | The filed benefit is read whenever a coverage question names it, and the second one in a comparison |
+| Raw `NOT_FOUND`, field names in brackets | Removed or replaced by the member-facing wording |
+
+A draft withheld for a safety reason (a link, an identifier) still ends in the safe reply. Only a
+draft withheld for quality can be replaced by verified records, and its own words never appear.
+
+### What changed in the measurement
+
+- Fixed replies are graded in code against the configured text, not by a judge.
+- A withheld reply always counts as wrong.
+- Faithfulness now sees the data of every evidence tool and the filed rules that search adds.
+  It is not comparable with the earlier 64.6%.
+- The holdout has 50 questions. H21 to H50 were written on 30 December. None was used for tuning.
+- `manage.py latency` saves `eval/results/<time>-latency.json` and `.md`.
+
+### Where the time goes
+
+Single-turn questions in the two December files:
+
+| Part | Time |
+| --- | --- |
+| Our own code | 2.8 s median, 3.9 s p90, mostly search |
+| Gemini, when it answered | 4.9 to 25 s |
+| Gemini, when it failed | about 30 s, our own timeout |
+| Groq, not held up | 0.5 to 3.6 s |
+| Groq, held up | about 30 or 55 to 60 s, consistent with waiting for the per-minute quota |
+
+Changes: a provider that just failed is tried last for `LLM_COOLDOWN_SECONDS` (60). When the first
+provider is silent for `LLM_HEDGE_SECONDS` (3), the next is asked as well and the first answer
+wins. The first message of a conversation is searched while the planner is thinking
+(`SEARCH_PREFETCH`). The reranker reads 12 candidates in place of 20.
+
+The hedge sends the same masked messages to both providers. It is off when an evaluation limits
+its attempts.
+
+@@RESULTS@@
 
 ## 12 Dec failure analysis (Stage 0, `20261212T115937Z-final-cpu`)
 

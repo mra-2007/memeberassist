@@ -504,6 +504,7 @@ _QUALITY_FAILURES = frozenset(
         "unsupported_authorization_claim",
         "contradicts_plan_record",
         "contradicts_estimate",
+        "rewrites_letter",
         "unsettled_plan_question",
         "missing_verified_denial_details",
         "missing_sourced_eob_explanation",
@@ -561,7 +562,10 @@ _DENIED_NEXT_STEP = re.compile(
 )
 #: How long the plan has to decide, as the HealthCare.gov appeals page words it.
 _APPEAL_DECISION = re.compile(
-    r"[^.\n]*\b60 days\b[^.\n]*\balready (?:received|had)\b[^.\n]*\.?", re.IGNORECASE
+    r"[^.\n]*\b60 days\b[^.\n]*\balready (?:received|had)\b[^.\n]*\.?"
+    # The member FAQ states the same rule as a table row.
+    r"|[^.\n]*\binternal appeal\b[^.\n]*\balready (?:received|had)\b[^.\n]*\b60 days\b",
+    re.IGNORECASE,
 )
 _QUALIFIED_EOB = re.compile(r"\bnot necessarily (?:a bill|a request for payment)\b", re.IGNORECASE)
 _PLAN_SPECIFIC = re.compile(
@@ -1697,6 +1701,8 @@ class _Run:
                     return reply, OutputVerdict(False, ("contradicts_plan_record",), ())
                 if completeness.contradicts_estimate(reply, verified):
                     return reply, OutputVerdict(False, ("contradicts_estimate",), ())
+                if completeness.rewrites_letter(reply, verified):
+                    return reply, OutputVerdict(False, ("rewrites_letter",), ())
                 if completeness.unsupported_authorization_claim(reply, plan_text):
                     return reply, OutputVerdict(False, ("unsupported_authorization_claim",), ())
                 completed = finish_reply(reply)
@@ -1732,7 +1738,10 @@ class _Run:
                     rendered = finish_reply(rendered)
                     return rendered, check_output(
                         rendered, vault=self.vault, canary=CANARY, source_labels=labels,
-                        source_urls=urls, require_citation=bool(labels) and not _is_not_found(rendered),
+                        source_urls=urls,
+                        # Records come from the database, so they need no page.
+                        require_citation=bool(labels) and not _is_not_found(rendered)
+                        and completeness.HEADING not in rendered,
                     )  # fmt: skip
                 if legacy_gap or keep_gap or gap_required or required:
                     return reply, OutputVerdict(False, ("unsupported_plan_gap",), verdict.cited)
@@ -1838,6 +1847,11 @@ class _Run:
                     " The plan evidence does not say that prior authorization is not needed."
                     " Say that it does not state a requirement, not that there is none."
                 )
+            if "rewrites_letter" in verdict.failures:
+                correction_text += (
+                    " The letter is already drafted and shown below your answer. Do not write"
+                    " any part of it. Name the claim, what the letter asks for and the deadline."
+                )
             if "contradicts_estimate" in verdict.failures:
                 correction_text += (
                     " The estimate shows an amount the member pays. Money that goes toward the"
@@ -1869,7 +1883,15 @@ class _Run:
                 max_tokens=ANSWER_MAX_TOKENS,
             )
             reply, verdict = check(reply, keep_gap=keep_gap)
-            on_record = bool(silence or excluded) or any(
+            # Both drafts said "not found" and only broke its format: say just that.
+            declined = (
+                intent == "coverage"
+                and first["failures"] == ["unsupported_plan_gap"]
+                and verdict.failures == ("unsupported_plan_gap",)
+                and _is_not_found(reply)
+                and not _CITED.search(reply)
+            )
+            on_record = bool(silence or excluded or declined) or any(
                 e.ok and e.name != "search_plan_documents" for e in self.executions
             )
             if on_record and not verdict.allowed and set(verdict.failures) <= _QUALITY_FAILURES:
@@ -1910,11 +1932,13 @@ class _Run:
         deadline = topics.get("internal appeal deadline")
         cited = next((p for p in passages if p["label"] == deadline), None)
         if cited and re.search(r"\b180\s+days\b", str(cited["text"])):
-            decision = _APPEAL_DECISION.search(str(cited["text"]))
-            appeal = {
-                "appeal_source": deadline,
-                "appeal_decision": " ".join(decision[0].split()) if decision else "",
-            }
+            appeal = {"appeal_source": deadline}
+            for page in (cited, *passages):
+                if decision := _APPEAL_DECISION.search(str(page["text"])):
+                    cells = [" ".join(c.split()) for c in decision[0].split("|")]
+                    appeal["appeal_decision"] = ": ".join(c for c in cells if c)
+                    appeal["decision_source"] = str(page["label"])
+                    break
             verified = [
                 (name, {**payload, **appeal}, label)
                 if name == "get_claim"

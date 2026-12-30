@@ -38,7 +38,7 @@ Only `backend/app/gateway/llm_router.py` may import an LLM SDK (`test_architectu
 | # | Model | Job | Licence | Size on disk | Latency |
 |---|---|---|---|---|---|
 | 1 | `BAAI/bge-small-en-v1.5` | Embeddings for plan-document search | MIT | ~130 MB (33M params) | TODO |
-| 2 | `BAAI/bge-reranker-base` | Cross-encoder reranking of 20 candidates | MIT | ~1.1 GB (278M params) | 11–30 s per document question on a 2-core cloud box (2026-12-10); laptop TODO |
+| 2 | `BAAI/bge-reranker-base` | Cross-encoder reranking of 12 candidates (20 until 2026-12-30) | MIT | ~1.1 GB (278M params) | 11–30 s per document question on a 2-core cloud box (2026-12-10); laptop TODO |
 | 3 | `protectai/deberta-v3-base-prompt-injection-v2` | Prompt-injection score (second line after rules) | Apache-2.0 | ~740 MB | TODO |
 | 4 | `j-hartmann/emotion-english-distilroberta-base` | Frustration signal for handoff (Phase 5) and sentiment tracking (Phase 16) | see model card | ~330 MB | TODO |
 | 5 | spaCy `en_core_web_lg` in Microsoft Presidio | PII/PHI detection for masking | MIT | ~400 MB | TODO |
