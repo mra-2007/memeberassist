@@ -1552,15 +1552,16 @@ class _Run:
 
         verified = self._verified_results(results, passages)
 
+        silence = (
+            completeness.authorization_silence(requested, verified, plan_text)
+            if intent == "coverage"
+            else ""
+        )
+
         def finish_reply(reply: str) -> str:
             """Add the verified facts the draft left out, and the source it relied on."""
             if not verified or _is_clarifying_question(reply):
                 return reply
-            silence = (
-                completeness.authorization_silence(requested, verified, plan_text)
-                if intent == "coverage"
-                else ""
-            )
             if _is_not_found(reply):
                 if not silence:
                     return reply
@@ -1763,7 +1764,9 @@ class _Run:
                 max_tokens=ANSWER_MAX_TOKENS,
             )
             reply, verdict = check(reply, keep_gap=keep_gap)
-            looked_up = any(e.ok and e.name != "search_plan_documents" for e in self.executions)
+            looked_up = bool(silence) or any(
+                e.ok and e.name != "search_plan_documents" for e in self.executions
+            )
             if looked_up and not verdict.allowed and set(verdict.failures) <= _QUALITY_FAILURES:
                 # Both drafts were withheld for quality, not safety, and a lookup returned the
                 # member's record: show that. After a search alone the reply stays withheld.
