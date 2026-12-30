@@ -1,0 +1,107 @@
+# Quota-free live evaluation on measure/** branches: the real app, the real data and one
+# local model (Ollama) for planning, answering and judging. No API key, no fallback, no
+# shortened replies, so two branches can be compared like for like. The score is the local
+# model's, not Gemini's.
+name: Local evaluation
+on:
+  push:
+    branches: ["measure/local-eval-**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  UV_PYTHON: "3.11"
+  OPENVINO_TELEMETRY_OPTOUT: "1"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+jobs:
+  eval:
+    name: ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "h0", "h1", "h2", "h3"]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: memberassist_eval
+          POSTGRES_USER: memberassist
+          POSTGRES_PASSWORD: ci-only-throwaway
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U memberassist -d memberassist_eval"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://memberassist:ci-only-throwaway@localhost:5432/memberassist_eval
+      POSTGRES_PASSWORD: ci-only-throwaway
+      SHARD: ${{ matrix.shard }}
+      OLLAMA_MODEL: qwen3:4b-instruct
+      MAIN_LLM_ORDER: ollama
+      AUX_LLM_ORDER: ollama
+      LLM_TIMEOUT_SECONDS: "300"
+      LLM_TEMPERATURE: "0"
+      OLLAMA_CONTEXT_LENGTH: "16384"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: "60m"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --all-extras --group eval
+      - name: Throwaway demo password and JWT secret
+        run: |
+          demo="ci-$(openssl rand -hex 12)"; jwt="$(openssl rand -hex 32)"
+          echo "::add-mask::$demo"; echo "::add-mask::$jwt"
+          echo "DEMO_PASSWORD=$demo" >> "$GITHUB_ENV"; echo "JWT_SECRET=$jwt" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            data/raw
+            data/cache
+          key: seed-data-${{ hashFiles('backend/scripts/fetch_*.py', 'backend/scripts/verify_mappings.py', 'backend/app/external/**') }}
+          restore-keys: seed-data-
+      - run: uv run python manage.py seed
+      - uses: actions/cache@v4
+        with:
+          path: |
+            data/kb/files
+            ~/.cache/huggingface
+          key: kb-models-${{ hashFiles('data/kb/manifest.yaml', 'backend/scripts/fetch_kb.py', 'backend/app/config.py') }}
+          restore-keys: kb-models-
+      - run: uv run python manage.py fetch-kb && uv run python manage.py build-index
+      - name: Start the local model
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh > install.log 2>&1
+          sudo systemctl stop ollama || true
+          nohup ollama serve > ollama.log 2>&1 &
+          timeout 60 bash -c 'until curl -sf http://127.0.0.1:11434/api/version; do sleep 1; done'
+          ollama pull "$OLLAMA_MODEL" > pull.log 2>&1 || { tail -c 600 pull.log; exit 1; }
+      - name: Evaluate
+        run: |
+          if [[ "$SHARD" = h* ]]; then
+            # Measurement branch only: the 50 questions are split over four runners.
+            sed -i "s/^    return items$/    return items[${SHARD#h}::4]/" backend/scripts/eval_holdout.py
+            args="--only holdout --label ci-holdout"
+          else
+            ids=$(uv run python -c "
+          import yaml
+          rows = [r['id'] for r in yaml.safe_load(open('eval/testset.yaml'))]
+          print(','.join(rows[int('$SHARD')::14]))")
+            args="--only testset --ids $ids --label ci-shard-$SHARD"
+          fi
+          uv run python manage.py eval $args --reseed --pace 0 --retries 1 --no-ragas 2>&1 | tail -90
+      - name: Print the record
+        if: always()
+        run: |
+          python3 - <<'P'
+          import glob, json
+          for path in glob.glob("eval/results/2*.json"):
+              for row in json.load(open(path)).get("testset", []):
+                  keep = {k: row.get(k) for k in ("id", "path", "intent", "total_ms", "turn_paths", "tools", "models", "sources", "cited", "reply_masked", "judgement", "behaviour", "turn_output_guard_attempts", "provider_attempts", "turn_wall_ms", "stages_ms", "timings")}
+                  print("EVALROW " + json.dumps(keep))
+          P
