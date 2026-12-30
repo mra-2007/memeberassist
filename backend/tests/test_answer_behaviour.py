@@ -351,6 +351,27 @@ def test_a_withheld_draft_is_replaced_by_the_filed_rule_only_when_it_was_safe(
     assert ("40% coinsurance after the deductible" in result["reply"]) is (path == "answered")
 
 
+def test_a_benefit_lookup_always_reads_both_networks(api, monkeypatch) -> None:
+    from app.gateway import llm_router
+
+    client, _ = api
+    question = "What do I pay for a knee MRI in network?"
+
+    def complete(messages: list[Any], **kwargs: Any) -> Any:
+        if "planning step" not in messages[0].content:
+            return llm_router.Completion("You pay 40% coinsurance [S1].", "stub", "stub", 1)
+        lookup = {
+            "name": "get_plan_benefit",
+            "args": {"service": "knee MRI", "network": "in_network"},
+        }
+        plan = {"standalone_question": question, "intent": "coverage", "tools": [lookup]}
+        return llm_router.Completion(json.dumps(plan), "stub", "stub", 1)
+
+    monkeypatch.setattr(llm_router, "complete", complete)
+    reply = _chat(client, question)["reply"]
+    assert "out of network: not covered" in reply
+
+
 def test_a_not_found_answer_with_related_facts_offers_a_person(api, monkeypatch) -> None:
     client, model = api
     text = "Routine adult eye care is excluded."

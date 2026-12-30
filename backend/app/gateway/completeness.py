@@ -528,7 +528,10 @@ def contradicts_plan_record(reply: str, results: Iterable[tuple[str, dict[str, A
 
 
 _OWES_NOTHING = re.compile(
-    r"\byou\b[^.;]{0,40}\b(?:owe|pay)\b(?: \w+){0,2} (?:nothing|\$0(?:\.00)?(?!\d|\.\d))", re.I
+    r"(?:\byou\b[^.;]{0,40}\b(?:owe|pay)\b(?: \w+){0,2}"
+    r"|\byour (?:share|cost|total|bill|part)\b[^.;]{0,30}\b(?:is|be))"
+    r" (?:nothing|zero|\$0(?:\.00)?(?!\d|\.\d))",
+    re.I,
 )
 _OTHER_STAGE = re.compile(
     r"\b(?:after|once|until|before|maximum|coinsurance|copay\w*|preventive|if)\b", re.I
