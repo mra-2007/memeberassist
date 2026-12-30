@@ -182,8 +182,15 @@ def _use_document(
     direct_topic: str = "",
     missing_topic: str = "",
     matched_benefits: tuple[str, ...] = (),
+    lookup: bool = False,
 ) -> None:
+    """Serve one made-up page. The real filed rules contradict it, so unless a test
+    asks for them, no benefit lookup is added and the answer rests on the page alone."""
     from app.rag import answer
+    from app.tools import plan_benefits
+
+    if not lookup:
+        monkeypatch.setattr(plan_benefits, "unasked_benefits", lambda *_: [])
     from app.rag.retrieve import Retrieved, bm25_search
 
     (base, score), *_ = bm25_search("coinsurance", plan_id=None)
@@ -319,6 +326,29 @@ def test_unknown_prose_unit_fails_even_with_a_valid_page(api, monkeypatch):
     result = _chat(client, "Does my plan cover imaging?")
     assert result["path"] == "blocked_output"
     assert "citation_not_retrieved" in result["trace"]["output_guard"]["failures"]
+
+
+@pytest.mark.parametrize(
+    ("draft", "path"),
+    [
+        ("Imaging is free for you [S1.U9].", "answered"),
+        ("UNCERTAIN PARTIAL\n[S1.U9]", "answered"),
+        ("Imaging is free, see https://unlisted.invalid/plan [S1].", "blocked_output"),
+        ("Imaging is free for member M67890 [S1].", "blocked_output"),
+    ],
+)
+def test_a_withheld_draft_is_replaced_by_the_filed_rule_only_when_it_was_safe(
+    api, monkeypatch, draft: str, path: str
+) -> None:
+    """The draft's own words never appear; an unsafe draft still ends the turn."""
+    client, model = api
+    _use_document(monkeypatch, "Imaging is covered after deductible.", lookup=True)
+    model.answer_text = draft
+    result = _chat(client, "Does my plan cover imaging?")
+    assert result["path"] == path
+    assert "free" not in result["reply"] and "unlisted" not in result["reply"]
+    assert "M67890" not in result["reply"] and "U9" not in result["reply"]
+    assert ("40% coinsurance after the deductible" in result["reply"]) is (path == "answered")
 
 
 def test_a_not_found_answer_with_related_facts_offers_a_person(api, monkeypatch) -> None:
