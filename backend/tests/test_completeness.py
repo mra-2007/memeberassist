@@ -261,21 +261,21 @@ def test_the_second_service_in_a_comparison_is_noticed() -> None:
     ],
 )
 def test_internal_tool_names_never_reach_the_member(tag: str) -> None:
-    from app.gateway.secure_gateway import _TOOL_TAG
+    from app.gateway.secure_gateway import _drop_field_names
 
-    assert _TOOL_TAG.sub("", f"You pay 40% {tag}. See [S1].") == "You pay 40%. See [S1]."
+    assert _drop_field_names(f"You pay 40% {tag}. See [S1].") == "You pay 40%. See [S1]."
 
 
 def test_a_plan_row_without_an_approval_note_is_reported_as_silent() -> None:
     results = [("get_plan_benefit", {"plan_benefit": "Imaging"}, "S1")]
     ask = "Does a knee MRI need prior authorization?"
-    text = completeness.authorization_silence(ask, results, "For Imaging you pay: 40%")
+    text = completeness.authorization_silence(ask, results, {"S1": "For Imaging you pay: 40%"})
     assert "no prior authorization note [S1]" in text and "confirm with your plan" in text
     assert not completeness.unsupported_authorization_claim(text, "")
-    assert not completeness.authorization_silence("Is an MRI covered?", results, "")
-    noted = "Imaging: preauthorization may be required."
+    assert not completeness.authorization_silence("Is an MRI covered?", results, {"S1": "x"})
+    noted = {"S1": "Imaging: preauthorization may be required.", "S2": "x"}
     assert not completeness.authorization_silence(ask, results, noted)
-    assert not completeness.authorization_silence(ask, [("get_plan_benefit", {}, "")], "")
+    assert not completeness.authorization_silence(ask, [("get_plan_benefit", {}, "")], {})
 
 
 @pytest.mark.parametrize(
@@ -358,3 +358,46 @@ def test_a_category_named_outright_wins_a_tie() -> None:
     assert match and match.benefit_name == names[0]
     with pytest.raises(AmbiguousServiceError):
         match_benefit("dental", ["Dental Check-Up for Children", "Basic Dental Care - Adult"])
+
+
+def test_a_field_name_is_dropped_but_its_value_is_kept() -> None:
+    from app.gateway.secure_gateway import _drop_field_names
+
+    said = 'Denied [denial_code:"PA_MISSING"]. No approval [prior_authorization_on_file:null].'
+    assert _drop_field_names(said) == "Denied (PA_MISSING). No approval."
+    assert _drop_field_names("See [S1] and [S2.U1] and <CLAIM_1>.") == (
+        "See [S1] and [S2.U1] and <CLAIM_1>."
+    )
+
+
+def test_a_flat_claim_hidden_behind_another_clause_is_still_caught() -> None:
+    said = (
+        "The rule states that you pay 40% after the deductible, but no prior authorization is "
+        "required for this service, however the claim was denied for missing documents."
+    )
+    assert completeness.unsupported_authorization_claim(said, "")
+    fine = "The claim was denied because no prior authorization was on file."
+    assert not completeness.unsupported_authorization_claim(fine, "")
+    fine = "Your plan documents do not state whether prior authorization is required, so ask first."
+    assert not completeness.unsupported_authorization_claim(fine, "")
+
+
+@pytest.mark.parametrize(
+    ("question", "found"),
+    [
+        ("Does my plan cover adult dental braces?", True),
+        ("Will my insurance pay for LASIK eye surgery?", False),
+        ("Is imaging covered?", False),
+    ],
+)
+def test_only_an_exclusion_named_in_full_is_quoted(question: str, found: bool) -> None:
+    from app.gateway.secure_gateway import _EvidenceUnit, _named_exclusion
+
+    units = {
+        "[S1.U1]": _EvidenceUnit("S1", "\u2022 Routine eye care (Adult)", True),
+        "[S1.U2]": _EvidenceUnit("S1", "\u2022 Dental care (Adult)", True),
+    }
+    match = _named_exclusion(units, question)
+    assert (match is not None) is found
+    if match:
+        assert "Dental" in match.text

@@ -390,6 +390,26 @@ def _partial_evidence(
     return required, scope
 
 
+def _named_exclusion(units: dict[str, _EvidenceUnit], question: str) -> _EvidenceUnit | None:
+    """An excluded service the question names in full, such as adult dental care.
+
+    Every scope word of the exclusion must be in the question. "Routine eye care"
+    is not named by a question about eye surgery, so that one stays unresolved.
+    """
+    requested = _scope_words(question) | {"care", "services", "service"}
+    return next(
+        (
+            unit
+            for unit in units.values()
+            if unit.excluded
+            and (words := _scope_words(unit.text))
+            and words <= requested
+            and words - {"care", "services", "service"}
+        ),
+        None,
+    )
+
+
 def _render_coverage_gap(
     draft: str,
     units: dict[str, _EvidenceUnit],
@@ -441,6 +461,9 @@ def _render_coverage_gap(
         if direct is not None:
             selected = [(direct, False)]
             notice = "UNCERTAIN PARTIAL"
+        elif (exclusion := _named_exclusion(units, question)) is not None:
+            selected = [(exclusion, True)]
+            has_exclusion = True
     rendered = [_COVERAGE_MODES[notice]]
     for unit, _ in selected:
         heading = (
@@ -516,6 +539,21 @@ _TOOL_TAG = re.compile(
     r"\s?\[(?:tool[ _]results?|(?:get|list|find|search|estimate|explain|draft|before)_[\w.]+)\]",
     re.IGNORECASE,
 )
+#: A field name printed with or without its value, such as [claim.denial_reason]
+#: or [denial_code: "PA_MISSING"].
+_FIELD_TAG = re.compile(r"\s?\[[a-z]+(?:[._][a-z0-9]+)+(?:\s*:\s*([^\]\n]*))?\]")
+
+
+def _drop_field_names(reply: str) -> str:
+    """Remove internal names from brackets, keeping any value that came with them."""
+
+    def value(match: re.Match[str]) -> str:
+        shown = (match[1] or "").strip(" \"'")
+        return f" ({shown})" if shown and shown != "null" else ""
+
+    return _TOOL_TAG.sub("", _FIELD_TAG.sub(value, reply))
+
+
 _EOB_QUESTION = re.compile(r"\b(?:eob|explanation of benefits)\b", re.IGNORECASE)
 #: A denial and what to do about it, whether or not the member says "appeal".
 _DENIED_NEXT_STEP = re.compile(
@@ -1598,8 +1636,14 @@ class _Run:
 
         verified = self._verified_results(results, passages)
 
+        looked_up = [
+            row for row in verified if any(e.ok and e.name == row[0] for e in self.executions)
+        ]
+        excluded = _named_exclusion(units, requested) if intent == "coverage" else None
         silence = (
-            completeness.authorization_silence(requested, verified, plan_text)
+            completeness.authorization_silence(
+                requested, verified, {str(p["label"]): str(p["text"]) for p in passages}
+            )
             if intent == "coverage"
             else ""
         )
@@ -1609,9 +1653,12 @@ class _Run:
             if not verified or _is_clarifying_question(reply):
                 return reply
             if _is_not_found(reply):
-                if not silence:
+                # "Not found" is wrong while the member's own record is in hand.
+                known = completeness.missing_facts("", requested, looked_up, intent=intent)
+                if not silence and not known:
                     return reply
-                reply = _with_person_offer(PARTIAL_SENTENCE)
+                unsettled = silence or _DOCUMENT_DETAIL.search(requested)
+                reply = _with_person_offer(PARTIAL_SENTENCE) if unsettled else RECORDS_ONLY_LINE
             missing = completeness.missing_facts(reply, requested, verified, intent=intent)
             if silence and "limitations and exceptions" not in reply.lower():
                 missing.insert(0, silence)
@@ -1624,7 +1671,7 @@ class _Run:
 
         def check(reply: str, *, keep_gap: bool = False) -> tuple[str, OutputVerdict]:
             self.trace.pop("verified_facts_added", None)
-            reply = normalise_citations(reply)
+            reply = _drop_field_names(normalise_citations(reply))
             if intent == "coverage":
                 reply = _repair_gap_format(reply)
             proposed_gap = intent == "coverage" and reply.lstrip().upper().startswith("UNCERTAIN")
@@ -1817,10 +1864,10 @@ class _Run:
                 max_tokens=ANSWER_MAX_TOKENS,
             )
             reply, verdict = check(reply, keep_gap=keep_gap)
-            looked_up = bool(silence) or any(
+            on_record = bool(silence or excluded) or any(
                 e.ok and e.name != "search_plan_documents" for e in self.executions
             )
-            if looked_up and not verdict.allowed and set(verdict.failures) <= _QUALITY_FAILURES:
+            if on_record and not verdict.allowed and set(verdict.failures) <= _QUALITY_FAILURES:
                 # Both drafts were withheld for quality, not safety, and a lookup returned the
                 # member's record: show that. After a search alone the reply stays withheld.
                 draft = "UNCERTAIN NOT_FOUND" if intent == "coverage" else RECORDS_ONLY_LINE
@@ -1831,7 +1878,7 @@ class _Run:
         self.trace["output_guard_attempts"] = guard_attempts_metadata(
             {"first": first, "final": attempt_metadata(verdict)}
         )
-        return _TOOL_TAG.sub("", reply).strip(), verdict
+        return reply.strip(), verdict
 
     def _verified_results(
         self, results: dict[str, Any], passages: list[dict[str, Any]]

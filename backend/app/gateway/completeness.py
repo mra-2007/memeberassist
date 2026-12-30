@@ -438,6 +438,10 @@ _HEDGE = re.compile(
 )
 
 
+#: A hedge in one clause does not cover a flat claim in the next.
+_CLAUSE = re.compile(r",\s|\s-+\s|;|:|\bbut\b|\bhowever\b|\bso\b")
+
+
 def unsupported_authorization_claim(reply: str, plan_text: str) -> bool:
     """A flat "no prior authorization needed" that the member's plan never says.
 
@@ -450,7 +454,8 @@ def unsupported_authorization_claim(reply: str, plan_text: str) -> bool:
             _NEGATED_AUTHORIZATION.search(part)
             and _REQUIREMENT.search(part)
             and not _HEDGE.search(part)
-            for part in _segments(_plain(text))
+            for sentence in _segments(_plain(text))
+            for part in _CLAUSE.split(sentence)
         )
 
     return flat(reply) and not flat(plan_text)
@@ -462,17 +467,20 @@ _AUTHORIZATION = re.compile(
 
 
 def authorization_silence(
-    question: str, results: Iterable[tuple[str, dict[str, Any], str]], plan_text: str
+    question: str, results: Iterable[tuple[str, dict[str, Any], str]], pages: dict[str, str]
 ) -> str:
     """What to say when the member asks about prior approval and their plan row has no note.
 
-    Returned only when the plan's own row for the service was read, can be cited
-    and, like the rest of the retrieved plan text, never mentions prior approval.
+    Returned only when the passage holding the plan's own row for the service was
+    read, can be cited and never mentions prior approval.
     """
-    if not _AUTHORIZATION.search(question) or _AUTHORIZATION.search(plan_text):
+    if not _AUTHORIZATION.search(question):
         return ""
     for name, payload, label in results:
-        if name == "get_plan_benefit" and label and payload.get("plan_benefit"):
+        page = pages.get(label, "")
+        if _AUTHORIZATION.search(page):
+            continue
+        if name == "get_plan_benefit" and page and payload.get("plan_benefit"):
             return (
                 f"The {payload['plan_benefit']} row in your Summary of Benefits has no prior"
                 f" authorization note [{label}]. When a plan states such a rule there, it is in"
