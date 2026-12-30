@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        s: ["torch 20 512", "torch 20 384", "torch 20 256", "torch 16 256", "torch 12 512", "torch 12 256", "onnx 20 512", "onnx-int8 20 512"]
+        s: ["torch 14 512", "torch 15 512", "torch 16 512", "torch 18 512", "torch 10 512"]
     timeout-minutes: 60
     services:
       postgres:
