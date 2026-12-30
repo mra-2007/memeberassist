@@ -80,7 +80,27 @@ def load_yaml(path: Path) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # what one exchange produced
 # ---------------------------------------------------------------------------
-_EVIDENCE_TOOLS = frozenset({"estimate_cost", "get_claim", "get_benefits_balance"})
+#: Tools whose results the answering model reads as facts. All of them count as
+#: evidence: with only three listed, a reply that correctly restated a prior
+#: authorization, a refill or a plan benefit was graded as unsupported.
+#: ``search_plan_documents`` counts only for its verified plan rules, because its
+#: passages are added as text. ``draft_appeal_letter`` is left out
+#: because the letter itself stays out of evaluation files.
+_EVIDENCE_TOOLS = frozenset(
+    {
+        "before_visit",
+        "estimate_cost",
+        "explain_codes",
+        "find_provider",
+        "get_benefits_balance",
+        "get_claim",
+        "get_my_refills",
+        "get_pa_status",
+        "get_plan_benefit",
+        "list_my_claims",
+        "search_plan_documents",
+    }
+)
 
 
 def _answer_results(messages: list[llm_router.Message]) -> dict[str, Any] | None:
@@ -111,7 +131,13 @@ def _answer_results(messages: list[llm_router.Message]) -> dict[str, Any] | None
         return {}
     if not isinstance(results, dict):
         return {}
-    return {name: data for name, data in results.items() if name in _EVIDENCE_TOOLS}
+    evidence = {name: data for name, data in results.items() if name in _EVIDENCE_TOOLS}
+    search = evidence.pop("search_plan_documents", None)
+    if isinstance(search, dict) and search.get("verified_benefit_rules"):
+        evidence["search_plan_documents"] = {
+            key: search[key] for key in ("ok", "verified_benefit_rules") if key in search
+        }
+    return evidence
 
 
 def _safe_results(results: dict[str, Any], tools: set[str]) -> dict[str, list[dict[str, Any]]]:

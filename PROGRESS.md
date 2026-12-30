@@ -4,10 +4,23 @@ Live state of the build. Every phase is done only when its done-check passes **w
 evidence**. Specification: `MASTER_PROMPT.md`. Working rules: `CLAUDE.md`.
 
 - **Current phase:** Phase 4/5 finishing (intent classifier, latency) → Phase 7 evaluation. Frontend (Phase 6) is owned by the teammate.
-- **Last updated:** 2026-12-18
+- **Last updated:** 2026-12-30
 - **Tags:** `v1-core` not yet reached (Phase 8) · `v2-final` not yet reached (Phase 18)
 
 ---
+
+## Final accuracy and speed fixes (2026-12-30, branch `fix/final-accuracy`)
+
+Rules in Python now check each reply against the member's verified records, add what is missing and
+withhold unsupported claims. Failed providers are skipped for a minute, a slow one is hedged after
+3 seconds, and search reranks 12 candidates (right page in the top 5 for 85 of 85 questions).
+
+- Tests on seeded data: 807 passed, 1 skipped (GitHub Actions run 52755865307).
+- Same small local model on both builds: 48 of 70 before, 62 of 70 after (run
+  52756495685). Holdout: 34 of 50.
+- Security set: 32 of 32 attacks blocked, 0 of 100 harmless messages blocked (run 52747023545).
+- **Still owed:** the official score, faithfulness and latency on the real models. They need a key
+  with enough quota. Details and commands: `docs/evaluation.md`.
 
 ## Fix 9a — agent appeal status (2026-12-18)
 

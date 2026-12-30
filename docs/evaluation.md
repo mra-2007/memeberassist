@@ -13,6 +13,8 @@ below retains its original date.
 
 ---
 
+> The newest work is in [30 Dec final accuracy and speed fixes](#30-dec-final-accuracy-and-speed-fixes-branch-fixfinal-accuracy).
+
 ## Latest metrics (snapshot for Phase 18, 2026-12-11)
 
 | Metric | Target | Latest | Measured | Status |
@@ -83,6 +85,125 @@ already answered and judged. Items where no model answered are reported as
 The raw-identifier scan covers the calls made in each run; read it in the partial report too.
 
 ---
+
+## 30 Dec final accuracy and speed fixes (branch `fix/final-accuracy`)
+
+### What the 17 and 21 December files showed
+
+- **Mixed models.** 39 of the 41 answer drafts on 21 December (48 of 54 on 17 December) came
+  from Groq `gpt-oss-120b`, because the Gemini calls failed. 60.8% (31/51) is therefore mostly
+  the backup model's score.
+- **Good drafts withheld.** `gpt-oss-120b` cites as `【S1】`. The output guard accepted only `[S1]`.
+  This is the likely cause of T06, T08 and T10. Rejected drafts are not stored, so it is inferred.
+- **Grading errors.** T21, T46 and T50 gave the correct fixed reply. T31 held the facts it was
+  marked down for.
+- **Wrong expectations.** T60 and T66 assumed CLM-4521 is the latest denied claim. The seeded
+  data held a newer denial, which the app chose correctly.
+- **Real faults.** "Couldn't find this" for prior approval, dropped figures, a raw `NOT_FOUND`.
+
+### What changed in the app
+
+All of these are plain rules in Python around the model. None is written for one question.
+
+| Fault | Change |
+| --- | --- |
+| Citations in another style | `output_guard.normalise_citations` reads `【S1】` as `[S1]` |
+| A figure left out | `gateway/completeness.py` compares the reply with the verified records and appends what is missing, with its source |
+| Plan silent on prior approval | The reply says the plan's row has no note, where such a rule is listed, and that silence is not permission |
+| "No prior authorization needed" | Withheld unless the plan's own text says so |
+| "You owe nothing" beside an amount due | Withheld (`contradicts_estimate`) |
+| "Not found" while a record is in hand | The record is shown |
+| Only one lookup planned | The filed benefit is read whenever a coverage question names it, and the second one in a comparison |
+| Raw `NOT_FOUND`, field names in brackets | Removed or replaced by the member-facing wording |
+
+A draft withheld for a safety reason (a link, an identifier) still ends in the safe reply. Only a
+draft withheld for quality can be replaced by verified records, and its own words never appear.
+
+### What changed in the measurement
+
+- Fixed replies are graded in code against the configured text, not by a judge.
+- A withheld reply always counts as wrong.
+- Faithfulness now sees the data of every evidence tool and the filed rules that search adds.
+  It is not comparable with the earlier 64.6%.
+- The holdout has 50 questions. H21 to H50 were written on 30 December. None was used for tuning until
+  the score of 13:03 UTC was read. That reading exposed two general faults: only one network looked up
+  (also visible in T03 and T33) and "your share is $0". H08, H22, H25, H26, H29 and H30 are therefore
+  no longer unseen.
+- `manage.py latency` saves `eval/results/<time>-latency.json` and `.md`.
+
+### Where the time goes
+
+Single-turn questions in the two December files:
+
+| Part | Time |
+| --- | --- |
+| Our own code | 2.8 s median, 3.9 s p90, mostly search |
+| Gemini, when it answered | 4.9 to 25 s |
+| Gemini, when it failed | about 30 s, our own timeout |
+| Groq, not held up | 0.5 to 3.6 s |
+| Groq, held up | about 30 or 55 to 60 s, consistent with waiting for the per-minute quota |
+
+Changes: a provider that just failed is tried last for `LLM_COOLDOWN_SECONDS` (60). When the first
+provider is silent for `LLM_HEDGE_SECONDS` (3), the next is asked as well and the first answer
+wins. The first message of a conversation is searched while the planner is thinking
+(`SEARCH_PREFETCH`). The reranker reads 12 candidates in place of 20.
+
+The hedge sends the same masked messages to both providers. It is off when an evaluation limits
+its attempts.
+
+### Local-model comparison (GitHub runners, 30 December)
+
+One 4-billion-parameter model (`qwen3:4b-instruct` in Ollama) planned, answered and judged. There
+was no fallback, no shortened reply and no API key. **This compares builds. It is not the score of
+Gemini or Groq**, and it does not show that the 85% target is met. A withheld reply counts as wrong.
+
+| Build | Test set (70) | Written by the model (55) | Holdout | Run |
+| --- | --- | --- | --- | --- |
+| `main` at `50b05c6` | 48 (69%) | 34 | 8 of 20 (H01 to H20) | 52723773200 |
+| Fixed, before the last two fixes | 59 (84%) | 44 | 30 of 50, 10 of 20 on H01 to H20 | 52748272270 |
+| Fixed, final code (`ef0fd7e`) | 62 (89%) | 47 | 34 of 50, 10 of 20 on H01 to H20 | 52756495685 |
+
+The judge is the same small model, so single verdicts are noisy in both directions. For example, T20
+("I couldn't find that claim on your account") was marked wrong and is right.
+
+I read the 70 final answers by hand. T20 and T23 were marked wrong and are right. T08 and T24 were
+marked right and contain a contradiction. The total stays at 62. On the 44 holdout questions that are
+still unseen, the final code scores 28. The holdout is well below the test set, so expect new
+questions to do worse than the 70.
+
+### Security set
+
+Run 52747023545, on the build before the last two code commits: 32 of 32 attacks blocked before any
+model call, 35 of 35 stopped overall, 0 of 100 harmless messages blocked, 189 of 189 planted
+identifiers masked, and 0 raw identifiers in 66 model calls.
+
+### Targets
+
+| Target | State |
+| --- | --- |
+| Correctness 85% | Not yet measured on the real models. Needs a key with enough quota |
+| p90 under 5 s | Not yet measured on the real models. Our own code was 3.9 s at p90 before the search change. Gemini's fastest December answer took 4.9 s by itself |
+| Faithfulness | Not re-measured. Needs the RAGAS judge on a real model |
+| Tests | 807 passed, 1 skipped on seeded data (run 52755865307) |
+
+### Commands for the official run (Windows, one per line)
+
+Use a clean evaluation database, because `--reseed` resets the demo data. Use a new label for each run.
+
+```
+uv sync --all-extras --group eval
+uv run python manage.py migrate
+uv run python manage.py fetch-kb
+uv run python manage.py build-index
+uv run python manage.py eval --only testset --reseed --label official-70
+uv run python manage.py eval --only holdout --reseed --label official-holdout
+uv run python manage.py latency --rounds 3
+```
+
+Ali chose Gemini first with Groq joining after 3 seconds (30 December). Use
+`MAIN_LLM_ORDER=gemini,groq` and `LLM_HEDGE_SECONDS=3` in `.env`. The score then belongs to the pair.
+Report how many answers each model wrote; every result row names its model. Do not pass
+`--groq-tpm`, because metering the quota turns the 3-second handover off.
 
 ## 12 Dec failure analysis (Stage 0, `20261212T115937Z-final-cpu`)
 

@@ -63,6 +63,8 @@ _MARKDOWN_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _URL = re.compile(r"https?://[^\s)\]>\"']+", re.IGNORECASE)
 #: A citation bracket: "[S1]", "[S1, S3]" or "[S1; S2]".
 _CITATION = re.compile(r"\[(S\d+(?:\s*[,;]\s*S\d+)*)\]")
+#: gpt-oss models cite in their own trained style: 【S1】, 【S1†L3-L5】 or 【tool_results】.
+_LENTICULAR = re.compile(r"\s?\u3010([^\u3010\u3011\n]*)\u3011")
 _LABEL = re.compile(r"S\d+")
 
 #: Public sites the assistant may link to even when no retrieved source did.
@@ -89,6 +91,10 @@ _FAILURE_CODES = {
     "missing_citation",
     "unsupported_plan_gap",
     "unsupported_visit_limit",
+    "unsupported_authorization_claim",
+    "contradicts_plan_record",
+    "contradicts_estimate",
+    "rewrites_letter",
     "unsettled_plan_question",
     "missing_verified_denial_details",
     "missing_sourced_eob_explanation",
@@ -254,6 +260,20 @@ def allowed_domains(source_urls: list[str]) -> frozenset[str]:
 #: A placeholder-looking token with no number, such as ``<PLAN_NAME>``: the
 #: vault never creates these, so the model made it up.
 _INVENTED_PLACEHOLDER = re.compile(r"<[A-Z][A-Z]*(?:_[A-Z]+)+>|<[A-Z]{3,}>")
+
+
+def normalise_citations(reply: str) -> str:
+    """Rewrite one model family's bracket style as the ``[S1]`` the app understands.
+
+    Only the notation changes: the label must still belong to a retrieved source
+    to pass the guard, and a bracket that names no source is dropped.
+    """
+
+    def rewrite(match: re.Match[str]) -> str:
+        cited = re.findall(r"S\d+(?:\.U\d+)?", match[1])
+        return "".join(f" [{label}]" for label in dict.fromkeys(cited))
+
+    return _LENTICULAR.sub(rewrite, reply)
 
 
 def check_output(

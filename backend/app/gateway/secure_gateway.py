@@ -42,7 +42,7 @@ from sqlalchemy.orm import Session
 from app.ai import signals
 from app.config import get_settings
 from app.db.models import AuditLog, Claim, Conversation, Member, Message, User
-from app.gateway import audit, llm_router, privacy_receipt
+from app.gateway import audit, completeness, llm_router, privacy_receipt
 from app.gateway.input_guard import POLITE_REFUSAL, check_input
 from app.gateway.masking import DenyList, mask_text, mask_value, ner_backend
 from app.gateway.output_guard import (
@@ -50,6 +50,8 @@ from app.gateway.output_guard import (
     OutputVerdict,
     check_output,
     guard_attempts_metadata,
+    normalise_citations,
+    ungrounded_figures,
 )
 from app.gateway.system_prompt import (
     CANARY,
@@ -93,6 +95,15 @@ RECORD_LOOKUP_TOOLS = frozenset({"get_claim", "get_pa_status", "list_my_claims"}
 _PLAN_QUOTE = re.compile(r'["\u201c](.+)["\u201d]\s+\[(S\d+)\]\.?')
 _PLAN_BULLET = re.compile(r"^(?:[•●▪]|[-*]\s)\s*")
 _LINK = re.compile(r"https?://", re.IGNORECASE)
+_CITED = re.compile(r"\[S\d+")
+#: Details a cost-sharing row never holds. They are only in the plan documents, so
+#: a benefit lookup alone cannot answer a question about them.
+_DOCUMENT_DETAIL = re.compile(
+    r"\bhow (?:many|often)\b|\b(?:visit|session)s? (?:limit|cap|maximum)|\blimits?\b"
+    r"|\b(?:prior|pre)[- ]?(?:auth\w*|approv\w*|cert\w*)|\breferrals?\b"
+    r"|\bmedical(?:ly)? necess\w+|\b(?:exclu\w+|exceptions?)\b",
+    re.IGNORECASE,
+)
 _VISIT_COUNT = re.compile(
     r"(?<![\w$.])(?:\d+|unlimited)(?:[\s-]+\w+){0,4}[\s-]+(?:visits?|sessions?)\b"
     r"|\b(?:visit|session)s?\s+(?:limit|cap|maximum)\D{0,15}\d+"
@@ -121,6 +132,32 @@ _CONTEXT_WORDS = re.compile(
     r"pay|plan|services?|should|so|than|that|the|their|this|to|treatment|us|visits|was|"
     r"what|when|whether|which|who|will|with|would|you|your)\b"
 )
+
+
+def _is_clarifying_question(reply: str) -> bool:
+    """A reply that is one short question back to the member and nothing else."""
+    text = reply.strip()
+    return text.endswith("?") and len(re.findall(r"[.!?](?:\s|$)", text)) == 1
+
+
+def _repair_gap_format(reply: str) -> str:
+    """Accept the uncertainty format when only its first word or a page label is off.
+
+    A bare ``NOT_FOUND`` or ``PARTIAL`` line is an instruction to the gateway, and
+    must never be shown to a member as if it were an answer.
+    """
+    lines = [line.strip() for line in reply.strip().splitlines() if line.strip()]
+    if not lines:
+        return reply
+    head = lines[0].upper().replace(" ", "_").strip("*`.:")
+    head = head.removeprefix("UNCERTAIN_")
+    if head not in ("NOT_FOUND", "PARTIAL"):
+        return reply
+    rest = lines[1:]
+    if head == "NOT_FOUND":
+        # A page label selects no evidence, so it adds nothing to a "not found".
+        rest = [line for line in rest if not re.fullmatch(r"(?:\[S\d+\]\s*)+", line)]
+    return "\n".join([f"UNCERTAIN {head}", *rest])
 
 
 def _is_not_found(reply: str) -> bool:
@@ -353,6 +390,34 @@ def _partial_evidence(
     return required, scope
 
 
+def _named_exclusion(units: dict[str, _EvidenceUnit], question: str) -> _EvidenceUnit | None:
+    """An excluded service the question names in full, such as adult dental care.
+
+    Every scope word of the exclusion must be in the question. "Routine eye care"
+    is not named by a question about eye surgery, so that one stays unresolved.
+    """
+    requested = _scope_words(question) | {"care", "services", "service"}
+    return next(
+        (
+            unit
+            for unit in units.values()
+            if unit.excluded
+            and (words := _scope_words(unit.text))
+            and words <= requested
+            and words - {"care", "services", "service"}
+        ),
+        None,
+    )
+
+
+_LETTER_STEPS = re.compile(r"[^.\n]*\bshow the full letter\b[^.\n]*\.?", re.IGNORECASE)
+_DECLINES = re.compile(
+    r"I couldn['\u2019]t find this in your plan documents\.?"
+    r"|Your plan documents don['\u2019]t fully settle this\.?",
+    re.IGNORECASE,
+)
+
+
 def _render_coverage_gap(
     draft: str,
     units: dict[str, _EvidenceUnit],
@@ -404,6 +469,20 @@ def _render_coverage_gap(
         if direct is not None:
             selected = [(direct, False)]
             notice = "UNCERTAIN PARTIAL"
+        elif (exclusion := _named_exclusion(units, question)) is not None:
+            selected = [(exclusion, True)]
+            has_exclusion = True
+    named = _named_exclusion(units, question)
+    if named and notice == "UNCERTAIN NOT_FOUND" and named in [unit for unit, _ in selected]:
+        # The plan does answer this: the service falls inside a category it excludes.
+        return "\n\n".join(
+            [
+                "Your plan lists this under services it generally does not cover: "
+                f'"{named.text}" [{named.label}]',
+                "Exceptions can apply, so confirm with your plan before you pay for care.",
+                OFFER_PERSON_LINE,
+            ]
+        )
     rendered = [_COVERAGE_MODES[notice]]
     for unit, _ in selected:
         heading = (
@@ -431,6 +510,27 @@ def _with_person_offer(reply: str) -> str:
     return f"{reply.rstrip()}\n\n{OFFER_PERSON_LINE}"
 
 
+#: Answer defects that say nothing about safety: the draft was incomplete or not
+#: supported. When the corrected draft still has one, verified records can be
+#: shown instead of an apology. Any other failure always ends in SAFE_FALLBACK.
+_QUALITY_FAILURES = frozenset(
+    {
+        "missing_citation",
+        "citation_not_retrieved",
+        "figure_not_in_sources",
+        "unsupported_plan_gap",
+        "unsupported_visit_limit",
+        "unsupported_authorization_claim",
+        "contradicts_plan_record",
+        "contradicts_estimate",
+        "rewrites_letter",
+        "unsettled_plan_question",
+        "missing_verified_denial_details",
+        "missing_sourced_eob_explanation",
+    }
+)
+RECORDS_ONLY_LINE = "Here is what your plan and claim records show."
+
 LLM_UNAVAILABLE_REPLY = (
     "I'm having trouble reaching my language service right now. "
     "Please try again in a moment, or I can connect you with a person."
@@ -454,8 +554,38 @@ _CLAIM_PLACEHOLDER = re.compile(r"<CLAIM_\d+>")
 # Tool results the chat shows as cards, keyed by the done-event field.
 _CARD_FIELDS = {"providers": "find_provider", "refills": "get_my_refills"}
 #: A stray "[tool result]" tag some models add despite the prompt; removed, not shown.
-_TOOL_TAG = re.compile(r"\s?\[tool[ _]results?\]", re.IGNORECASE)
+#: Internal names a model sometimes prints as if they were citations.
+_TOOL_TAG = re.compile(
+    r"\s?\[(?:tool[ _]results?|(?:get|list|find|search|estimate|explain|draft|before)_[\w.]+)\]",
+    re.IGNORECASE,
+)
+#: A field name printed with or without its value, such as [claim.denial_reason]
+#: or [denial_code: "PA_MISSING"].
+_FIELD_TAG = re.compile(r"\s?\[[a-z]+(?:[._][a-z0-9]+)+(?:\s*:\s*([^\]\n]*))?\]")
+
+
+def _drop_field_names(reply: str) -> str:
+    """Remove internal names from brackets, keeping any value that came with them."""
+
+    def value(match: re.Match[str]) -> str:
+        shown = (match[1] or "").strip(" \"'")
+        return f" ({shown})" if shown and shown != "null" else ""
+
+    return _TOOL_TAG.sub("", _FIELD_TAG.sub(value, reply))
+
+
 _EOB_QUESTION = re.compile(r"\b(?:eob|explanation of benefits)\b", re.IGNORECASE)
+#: A denial and what to do about it, whether or not the member says "appeal".
+_DENIED_NEXT_STEP = re.compile(
+    r"\bdenied\b.*\b(?:do|next|options)\b|\b(?:do|next|options)\b.*\bdenied\b", re.IGNORECASE | re.S
+)
+#: How long the plan has to decide, as the HealthCare.gov appeals page words it.
+_APPEAL_DECISION = re.compile(
+    r"[^.\n]*\b60 days\b[^.\n]*\balready (?:received|had)\b[^.\n]*\.?"
+    # The member FAQ states the same rule as a table row.
+    r"|[^.\n]*\binternal appeal\b[^.\n]*\balready (?:received|had)\b[^.\n]*\b60 days\b",
+    re.IGNORECASE,
+)
 _QUALIFIED_EOB = re.compile(r"\bnot necessarily (?:a bill|a request for payment)\b", re.IGNORECASE)
 _PLAN_SPECIFIC = re.compile(
     r"\b(?:(?:my|this|our|your) (?:health |insurance )?plan|my insurance|am i covered)\b",
@@ -1079,6 +1209,7 @@ class _Run:
             self.trace["plan"] = {"reused_previous_results": True}
         else:
             yield {"type": "stage", "label": "Understanding your question…"}
+            self._prefetch_search()
             plan = self._make_plan()
             self.trace["plan"] = {
                 "standalone_question": plan.standalone_question,
@@ -1198,6 +1329,35 @@ class _Run:
             offer_human=(not_found or partial) and handoff is None,
         )
 
+    def _searches_own_words(self) -> bool:
+        """Whether the documents are searched with the member's own (masked) wording.
+
+        The first message of a conversation already stands alone, so there is
+        nothing to rewrite, and the search can start before the planner replies.
+        """
+        return not self.state.history and 3 <= len(self.masked) <= 400
+
+    def _prefetch_search(self) -> None:
+        """Start the likely document search in the background; its result is cached.
+
+        Only local models and the local index are involved, and the text is masked.
+        If the planner asks for no search, the result is simply never used.
+        """
+        member = self.member
+        if member is None or not get_settings().search_prefetch or not self._searches_own_words():
+            return
+        question, plan_id = self.masked, member.plan_id
+
+        def search() -> None:
+            from app.rag import answer
+
+            try:
+                answer.search(question, plan_id=plan_id, original_question=question)
+            except Exception as error:  # the real search reports its own failure
+                logger.warning("search prefetch failed: %s", type(error).__name__)
+
+        threading.Thread(target=search, daemon=True).start()
+
     def _run_tools(self, plan: Plan) -> Iterator[Event]:
         labels = {
             "search_plan_documents": "Checking your plan documents…",
@@ -1236,10 +1396,36 @@ class _Run:
                 # care with an ER visit) would silently overwrite the first.
                 service = str((request.get("args") or {}).get("service", "")).strip().lower()
                 key = f"{name}:{service}"
+                # The planner often asks for one network only. The answer must state both,
+                # and a model that never saw the other one tends to guess it.
+                request["args"] = {**(request.get("args") or {}), "network": None}
             unique.setdefault(key, request)
         requests = list(unique.values())
         names = {request["name"] for request in requests}
         question = (plan.standalone_question or self.masked)[:400]
+        if self._searches_own_words():
+            question = self.masked
+            for request in requests:
+                if request["name"] == "search_plan_documents":
+                    request["args"] = {**(request.get("args") or {}), "question": question}
+        if (
+            plan.intent == "coverage"
+            and names & {"get_plan_benefit", "search_plan_documents"}
+            and not APPEAL_GUIDANCE.search(question)
+        ):
+            # A comparison names two services, and the planner sometimes looks up one or
+            # only searches. The filed rule is exact, so it is read alongside the page.
+            from app.tools.plan_benefits import unasked_benefits
+
+            looked_up = [
+                str((r.get("args") or {}).get("service", ""))
+                for r in requests
+                if r["name"] == "get_plan_benefit"
+            ]
+            for benefit in unasked_benefits(self.masked, looked_up):
+                if len(requests) < MAX_TOOLS_PER_MESSAGE:
+                    requests.append({"name": "get_plan_benefit", "args": {"service": benefit}})
+                    self.trace["benefit_lookup_added"] = True
         search_question = ""
         if "search_plan_documents" not in names and len(requests) < MAX_TOOLS_PER_MESSAGE:
             if plan.intent == "cost" and "estimate_cost" in names:
@@ -1251,6 +1437,8 @@ class _Run:
                 and _EOB_QUESTION.search(f"{self.masked} {question}")
             ):
                 search_question = "What is an Explanation of Benefits (EOB)? Is it a bill?"
+                if _DENIED_NEXT_STEP.search(f"{self.masked} {question}"):
+                    search_question += " What is the deadline to appeal a denied claim?"
             elif (
                 plan.intent == "claim"
                 and "get_claim" in names
@@ -1260,10 +1448,24 @@ class _Run:
                 search_question = (
                     "What is the deadline to file an internal appeal of a denied claim?"
                 )
-            elif "get_benefits_balance" in names and asks_plan_deductible(
-                f"{self.masked} {question}"
+            elif (
+                plan.intent == "coverage"
+                and "get_plan_benefit" in names
+                and _DOCUMENT_DETAIL.search(f"{self.masked} {question}")
+            ) or (
+                "get_benefits_balance" in names
+                and asks_plan_deductible(f"{self.masked} {question}")
             ):
                 search_question = question
+        if plan.intent == "cost" and "estimate_cost" not in names:
+            # A rate alone invites the model to do the arithmetic; the calculator does it.
+            asked: dict[str, Any] = next(
+                (r["args"] for r in requests if r["name"] == "get_plan_benefit"), {}
+            )
+            if asked.get("service") and len(requests) < MAX_TOOLS_PER_MESSAGE:
+                estimate = {"procedure": asked["service"], "network": asked.get("network")}
+                requests.append({"name": "estimate_cost", "args": estimate})
+                self.trace["cost_estimate_added"] = True
         if len(search_question) >= 3:
             requests.append(
                 {"name": "search_plan_documents", "args": {"question": search_question}}
@@ -1453,6 +1655,9 @@ class _Run:
         urls = [s.url for s in self.sources] + [
             str(v) for e in self.executions for v in _urls_in(e.result)
         ]
+        plan_text = "\n".join(
+            str(p["text"]) for p in passages if p.get("evidence_scope") == "member_plan"
+        )
         plan_labels = {p["label"] for p in passages if p.get("evidence_scope") == "member_plan"}
         needs_plan_evidence = (
             bool(passages)
@@ -1460,7 +1665,56 @@ class _Run:
             and bool(_PLAN_SPECIFIC.search(f"{self.masked} {question}"))
         )
 
+        verified = self._verified_results(results, passages)
+
+        looked_up = [
+            row for row in verified if any(e.ok and e.name == row[0] for e in self.executions)
+        ]
+        excluded = _named_exclusion(units, requested) if intent == "coverage" else None
+        silence = (
+            completeness.authorization_silence(
+                requested, verified, {str(p["label"]): str(p["text"]) for p in passages}
+            )
+            if intent == "coverage"
+            else ""
+        )
+
+        def finish_reply(reply: str) -> str:
+            """Add the verified facts the draft left out, and the source it relied on."""
+            if not verified or _is_clarifying_question(reply):
+                return reply
+            if _is_not_found(reply):
+                providers = completeness.provider_list(verified) if not labels else ""
+                if providers:
+                    return providers
+                # "Not found" is wrong while the member's own record is in hand.
+                known = completeness.missing_facts("", requested, looked_up, intent=intent)
+                if not silence and not known:
+                    return reply
+                unsettled = silence or _DOCUMENT_DETAIL.search(requested)
+                reply = _with_person_offer(PARTIAL_SENTENCE) if unsettled else RECORDS_ONLY_LINE
+            missing = completeness.missing_facts(reply, requested, verified, intent=intent)
+            if silence and "limitations and exceptions" not in reply.lower():
+                missing.insert(0, silence)
+            if missing:
+                self.trace["verified_facts_added"] = len(missing)
+                offer = f"\n\n{OFFER_PERSON_LINE}"
+                if reply.endswith(offer):
+                    return completeness.append_missing(reply.removesuffix(offer), missing) + offer
+            return completeness.append_missing(reply, missing)
+
         def check(reply: str, *, keep_gap: bool = False) -> tuple[str, OutputVerdict]:
+            self.trace.pop("verified_facts_added", None)
+            reply = _drop_field_names(normalise_citations(reply))
+            if not any(row[0] == "draft_appeal_letter" for row in verified):
+                # Download steps belong only beside a letter that exists.
+                reply = _LETTER_STEPS.sub("", reply)
+            if intent == "coverage":
+                reply = _repair_gap_format(reply)
+            elif _is_not_found(reply) and any(row[0] == "estimate_cost" for row in looked_up):
+                # A decline in front of a calculated cost contradicts the cost below it.
+                rest = _DECLINES.sub("", reply).strip()
+                reply = rest if "$" in rest else reply
             proposed_gap = intent == "coverage" and reply.lstrip().upper().startswith("UNCERTAIN")
             if not proposed_gap and _UNIT_CITATION.search(reply):
                 # In prose only an actual selectable unit can become its registered page.
@@ -1474,6 +1728,24 @@ class _Run:
             needs_citation = (
                 bool(labels) and intent == "coverage" and not (proposed_gap or _is_not_found(reply))
             )
+            if not (proposed_gap or legacy_gap):
+                if completeness.contradicts_plan_record(reply, verified):
+                    return reply, OutputVerdict(False, ("contradicts_plan_record",), ())
+                if completeness.contradicts_estimate(reply, verified):
+                    return reply, OutputVerdict(False, ("contradicts_estimate",), ())
+                if completeness.rewrites_letter(reply, verified):
+                    return reply, OutputVerdict(False, ("rewrites_letter",), ())
+                if completeness.unsupported_authorization_claim(reply, plan_text):
+                    return reply, OutputVerdict(False, ("unsupported_authorization_claim",), ())
+                completed = finish_reply(reply)
+                # A draft that cites nothing may only borrow a citation when every
+                # figure in it already matched the record; otherwise it is redrafted.
+                if (
+                    not needs_citation
+                    or _CITED.search(reply)
+                    or completeness.HEADING not in completed
+                ):
+                    reply = completed
             verdict = check_output(
                 reply, vault=self.vault, canary=CANARY, source_labels=labels,
                 source_urls=urls, require_citation=needs_citation, evidence=grounding_evidence,
@@ -1490,9 +1762,18 @@ class _Run:
                     )
                     if rendered is None:
                         return reply, OutputVerdict(False, ("unsupported_plan_gap",), verdict.cited)
+                    if _is_not_found(rendered):
+                        # "Not in your plan documents" is wrong when nothing was looked
+                        # up there and the provider directory did return a list.
+                        providers = completeness.provider_list(verified) if not labels else ""
+                        rendered = providers or rendered
+                    rendered = finish_reply(rendered)
                     return rendered, check_output(
                         rendered, vault=self.vault, canary=CANARY, source_labels=labels,
-                        source_urls=urls, require_citation=not _is_not_found(rendered),
+                        source_urls=urls,
+                        # Records come from the database, so they need no page.
+                        require_citation=bool(labels) and not _is_not_found(rendered)
+                        and completeness.HEADING not in rendered,
                     )  # fmt: skip
                 if legacy_gap or keep_gap or gap_required or required:
                     return reply, OutputVerdict(False, ("unsupported_plan_gap",), verdict.cited)
@@ -1511,7 +1792,14 @@ class _Run:
                         return reply, OutputVerdict(
                             False, ("unsupported_visit_limit",), verdict.cited
                         )
-                if needs_plan_evidence and not plan_labels.intersection(verdict.cited):
+                # Appeal deadlines are federal rules that bind every plan, so the shared
+                # page that states them settles an appeal question by itself.
+                settled_by = plan_labels | (
+                    {evidence.get("internal appeal deadline")}
+                    if APPEAL_GUIDANCE.search(requested)
+                    else set()
+                )
+                if needs_plan_evidence and not settled_by.intersection(verdict.cited):
                     return reply, OutputVerdict(False, ("unsettled_plan_question",), verdict.cited)
             if (
                 verdict.allowed
@@ -1586,10 +1874,34 @@ class _Run:
                 correction_text += " Include the verified claim reference, exact denial code, and supplied appeal citation when available."
             if "missing_sourced_eob_explanation" in verdict.failures:
                 correction_text += " Cite the EOB explanation separately from its availability. Quote any qualified wording as supplied."
-            correction = llm_router.Message(
-                role="user",
-                content=correction_text,
-            )
+            if "unsupported_authorization_claim" in verdict.failures:
+                correction_text += (
+                    " The plan evidence does not say that prior authorization is not needed."
+                    " Say that it does not state a requirement, not that there is none."
+                )
+            if "rewrites_letter" in verdict.failures:
+                correction_text += (
+                    " The letter is already drafted and shown below your answer. Do not write"
+                    " any part of it. Name the claim, what the letter asks for and the deadline."
+                )
+            if "contradicts_estimate" in verdict.failures:
+                correction_text += (
+                    " The estimate shows an amount the member pays. Money that goes toward the"
+                    " deductible is paid by the member, so never say they owe nothing."
+                )
+            if "contradicts_plan_record" in verdict.failures:
+                correction_text += (
+                    " The plan record covers this service in network. Report its in-network and"
+                    " out-of-network rules separately and exactly."
+                )
+            invented = ungrounded_figures(reply, grounding_evidence)
+            if invented:
+                correction_text += (
+                    " These figures are not in the evidence, so leave them out: "
+                    + ", ".join(dict.fromkeys(invented))
+                    + "."
+                )
+            correction = llm_router.Message(role="user", content=correction_text)
             self.trace["output_guard_first_attempt"] = list(verdict.failures)
             reply = self.llm(
                 "answer_retry",
@@ -1603,10 +1915,69 @@ class _Run:
                 max_tokens=ANSWER_MAX_TOKENS,
             )
             reply, verdict = check(reply, keep_gap=keep_gap)
+            # Both drafts said "not found" and only broke its format: say just that.
+            declined = (
+                intent == "coverage"
+                and first["failures"] == ["unsupported_plan_gap"]
+                and verdict.failures == ("unsupported_plan_gap",)
+                and _is_not_found(reply)
+                and not _CITED.search(reply)
+            )
+            on_record = bool(silence or excluded or declined) or any(
+                e.ok and e.name != "search_plan_documents" for e in self.executions
+            )
+            if on_record and not verdict.allowed and set(verdict.failures) <= _QUALITY_FAILURES:
+                # Both drafts were withheld for quality, not safety, and a lookup returned the
+                # member's record: show that. After a search alone the reply stays withheld.
+                draft = "UNCERTAIN NOT_FOUND" if intent == "coverage" else RECORDS_ONLY_LINE
+                fallback, checked = check(draft)
+                if checked.allowed and fallback != RECORDS_ONLY_LINE:
+                    self.trace["records_only_fallback"] = True
+                    reply, verdict = fallback, checked
         self.trace["output_guard_attempts"] = guard_attempts_metadata(
             {"first": first, "final": attempt_metadata(verdict)}
         )
-        return _TOOL_TAG.sub("", reply).strip(), verdict
+        return reply.strip(), verdict
+
+    def _verified_results(
+        self, results: dict[str, Any], passages: list[dict[str, Any]]
+    ) -> list[tuple[str, dict[str, Any], str]]:
+        """Successful tool results with the label of the plan page that supports each."""
+        verified = []
+        for execution in self.executions:
+            if not execution.ok:
+                continue
+            label = self._benefit_citation_labels.get(id(execution), "")
+            verified.append((execution.name, execution.result, label))
+        search = results.get("search_plan_documents", {})
+        topics = search.get("evidence_by_topic", {})
+        looked_up = any(name == "get_plan_benefit" for name, _, _ in verified)
+        rules: dict[str, list[dict[str, Any]]] = {}
+        if not looked_up:
+            for rule in search.get("verified_benefit_rules", []):
+                rules.setdefault(rule["benefit"], []).append(rule)
+        for benefit, tiers in rules.items():
+            # Only a benefit whose own row is among the passages can be cited.
+            if label := topics.get(benefit):
+                row = {"service_asked": benefit, "plan_benefit": benefit, "rules": tiers}
+                verified.append(("get_plan_benefit", row, label))
+        deadline = topics.get("internal appeal deadline")
+        cited = next((p for p in passages if p["label"] == deadline), None)
+        if cited and re.search(r"\b180\s+days\b", str(cited["text"])):
+            appeal = {"appeal_source": deadline}
+            for page in (cited, *passages):
+                if decision := _APPEAL_DECISION.search(str(page["text"])):
+                    cells = [" ".join(c.split()) for c in decision[0].split("|")]
+                    appeal["appeal_decision"] = ": ".join(c for c in cells if c)
+                    appeal["decision_source"] = str(page["label"])
+                    break
+            verified = [
+                (name, {**payload, **appeal}, label)
+                if name == "get_claim"
+                else (name, payload, label)
+                for name, payload, label in verified
+            ]
+        return verified
 
     def _handoff(self, trigger: str) -> Any:
         turns = [*self.state.history, ("user", self.masked)]

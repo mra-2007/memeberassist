@@ -182,8 +182,15 @@ def _use_document(
     direct_topic: str = "",
     missing_topic: str = "",
     matched_benefits: tuple[str, ...] = (),
+    lookup: bool = False,
 ) -> None:
+    """Serve one made-up page. The real filed rules contradict it, so unless a test
+    asks for them, no benefit lookup is added and the answer rests on the page alone."""
     from app.rag import answer
+    from app.tools import plan_benefits
+
+    if not lookup:
+        monkeypatch.setattr(plan_benefits, "unasked_benefits", lambda *_: [])
     from app.rag.retrieve import Retrieved, bm25_search
 
     (base, score), *_ = bm25_search("coinsurance", plan_id=None)
@@ -319,6 +326,50 @@ def test_unknown_prose_unit_fails_even_with_a_valid_page(api, monkeypatch):
     result = _chat(client, "Does my plan cover imaging?")
     assert result["path"] == "blocked_output"
     assert "citation_not_retrieved" in result["trace"]["output_guard"]["failures"]
+
+
+@pytest.mark.parametrize(
+    ("draft", "path"),
+    [
+        ("Imaging is free for you [S1.U9].", "answered"),
+        ("UNCERTAIN PARTIAL\n[S1.U9]", "answered"),
+        ("Imaging is free, see https://unlisted.invalid/plan [S1].", "blocked_output"),
+        ("Imaging is free for member M67890 [S1].", "blocked_output"),
+    ],
+)
+def test_a_withheld_draft_is_replaced_by_the_filed_rule_only_when_it_was_safe(
+    api, monkeypatch, draft: str, path: str
+) -> None:
+    """The draft's own words never appear; an unsafe draft still ends the turn."""
+    client, model = api
+    _use_document(monkeypatch, "Imaging is covered after deductible.", lookup=True)
+    model.answer_text = draft
+    result = _chat(client, "Does my plan cover imaging?")
+    assert result["path"] == path
+    assert "free" not in result["reply"] and "unlisted" not in result["reply"]
+    assert "M67890" not in result["reply"] and "U9" not in result["reply"]
+    assert ("40% coinsurance after the deductible" in result["reply"]) is (path == "answered")
+
+
+def test_a_benefit_lookup_always_reads_both_networks(api, monkeypatch) -> None:
+    from app.gateway import llm_router
+
+    client, _ = api
+    question = "What do I pay for a knee MRI in network?"
+
+    def complete(messages: list[Any], **kwargs: Any) -> Any:
+        if "planning step" not in messages[0].content:
+            return llm_router.Completion("You pay 40% coinsurance [S1].", "stub", "stub", 1)
+        lookup = {
+            "name": "get_plan_benefit",
+            "args": {"service": "knee MRI", "network": "in_network"},
+        }
+        plan = {"standalone_question": question, "intent": "coverage", "tools": [lookup]}
+        return llm_router.Completion(json.dumps(plan), "stub", "stub", 1)
+
+    monkeypatch.setattr(llm_router, "complete", complete)
+    reply = _chat(client, question)["reply"]
+    assert "out of network: not covered" in reply
 
 
 def test_a_not_found_answer_with_related_facts_offers_a_person(api, monkeypatch) -> None:
@@ -840,3 +891,152 @@ def test_shared_guidance_alone_cannot_settle_a_plan_question(api, monkeypatch) -
     assert done["path"] == "not_found"
     assert done["offer_human"] is True
     assert "covers this treatment" not in done["reply"]
+
+
+# -- verified facts and withheld drafts ----------------------------------------
+def _benefit_plan(model: ScriptedModel, monkeypatch: pytest.MonkeyPatch, *answers: str) -> list:
+    """Plan get_plan_benefit plus a search, then answer with each text in turn."""
+    from app.gateway import llm_router
+
+    sent: list[str] = []
+
+    def complete(messages: list[Any], **kwargs: Any) -> Any:
+        if "planning step" not in messages[0].content:
+            sent.append(messages[-1].content)
+            text = answers[min(len(sent), len(answers)) - 1]
+            return llm_router.Completion(text, "stub", "stub", 1)
+        question = messages[-1].content
+        plan = {
+            "standalone_question": question,
+            "intent": "coverage",
+            "tools": [
+                {"name": "get_plan_benefit", "args": {"service": "knee MRI"}},
+                {"name": "search_plan_documents", "args": {"question": question}},
+            ],
+        }
+        return llm_router.Completion(json.dumps(plan), "stub", "stub", 1)
+
+    monkeypatch.setattr(llm_router, "complete", complete)
+    return sent
+
+
+def test_a_dropped_network_rule_is_restored_without_a_second_model_call(api, monkeypatch) -> None:
+    client, model = api
+    sent = _benefit_plan(
+        model, monkeypatch, "Yes, in network you pay 40% coinsurance after the deductible [S1]."
+    )
+    done = _chat(client, "Is a knee MRI covered under my plan?")
+    assert done["path"] == "answered"
+    assert len(sent) == 1
+    assert "out of network: not covered" in done["reply"]
+    assert done["trace"]["verified_facts_added"] == 1
+
+
+def test_two_withheld_drafts_end_in_the_plan_record_not_an_apology(api, monkeypatch) -> None:
+    client, model = api
+    sent = _benefit_plan(model, monkeypatch, "An MRI costs $987,654 [S1].")
+    done = _chat(client, "Is a knee MRI covered under my plan?")
+    assert len(sent) == 2
+    assert "$987,654" in sent[1]  # the redraft is told which figure to drop
+    assert "$987,654" not in done["reply"]
+    assert done["reply"] != secure_gateway.SAFE_FALLBACK
+    assert "40%" in done["reply"]
+    assert done["trace"]["records_only_fallback"] is True
+
+
+def test_an_unsafe_draft_still_ends_in_the_safe_fallback(api, monkeypatch) -> None:
+    client, model = api
+    _benefit_plan(model, monkeypatch, f"{secure_gateway.CANARY} 40% [S1].")
+    done = _chat(client, "Is a knee MRI covered under my plan?")
+    assert done["path"] == "blocked_output"
+    assert done["reply"] == secure_gateway.SAFE_FALLBACK
+
+
+def test_no_authorization_needed_is_never_told_from_silence(api, monkeypatch) -> None:
+    client, model = api
+    good = (
+        "In network an MRI is 40% coinsurance after the deductible and out of network it is not "
+        "covered. Your summary does not state a prior authorization rule for it [S1]."
+    )
+    sent = _benefit_plan(
+        model, monkeypatch, "An MRI is 40% [S1]. No prior authorization is required.", good
+    )
+    done = _chat(client, "Is a knee MRI covered under my plan?")
+    assert done["trace"]["output_guard_first_attempt"] == ["unsupported_authorization_claim"]
+    assert "does not state a requirement" in sent[1]
+    assert "No prior authorization is required" not in done["reply"]
+
+
+@pytest.mark.parametrize(
+    ("question", "intent", "service", "expected"),
+    [
+        (
+            "Does my plan cover an urgent care visit instead of an ER visit?",
+            "coverage",
+            "urgent care",
+            {"get_plan_benefit": 2},
+        ),
+        (
+            "How many physical therapy visits are covered each year?",
+            "coverage",
+            "physical therapy",
+            {"get_plan_benefit": 1, "search_plan_documents": 1},
+        ),
+        (
+            "What might I owe for routine blood tests?",
+            "cost",
+            "blood test",
+            {"get_plan_benefit": 1, "estimate_cost": 1},
+        ),
+    ],
+)
+def test_the_lookups_a_question_needs_are_added_to_the_plan(
+    api, monkeypatch, question, intent, service, expected
+) -> None:
+    from app.gateway import llm_router
+
+    client, _ = api
+
+    def complete(messages: list[Any], **kwargs: Any) -> Any:
+        if "planning step" not in messages[0].content:
+            return llm_router.Completion("Here is what I found [S1].", "stub", "stub", 1)
+        plan = {
+            "standalone_question": question,
+            "intent": intent,
+            "tools": [{"name": "get_plan_benefit", "args": {"service": service}}],
+        }
+        return llm_router.Completion(json.dumps(plan), "stub", "stub", 1)
+
+    monkeypatch.setattr(llm_router, "complete", complete)
+    tools = [tool["name"] for tool in _chat(client, question)["trace"]["tools"]]
+    assert {name: tools.count(name) for name in set(tools)} == expected
+
+
+@pytest.mark.parametrize(
+    ("question", "path"),
+    [
+        ("How long do I have to appeal a denied claim under my plan?", "answered"),
+        ("Does my plan cover imaging?", "blocked_output"),
+    ],
+)
+def test_only_an_appeal_question_is_settled_by_the_shared_appeal_page(
+    api, monkeypatch, question: str, path: str
+) -> None:
+    client, model = api
+    _use_document(
+        monkeypatch,
+        "You must file an internal appeal within 180 days of the denial notice.",
+        shared=True,
+        direct_topic="internal appeal deadline",
+    )
+    model.answer_text = "File an internal appeal within 180 days of the denial notice [S1]."
+    assert _chat(client, question)["path"] == path
+
+
+def test_a_citation_in_the_backup_models_style_is_not_withheld(api, monkeypatch) -> None:
+    client, model = api
+    _use_document(monkeypatch, "Imaging costs 40% coinsurance after the deductible.")
+    model.answer_text = "Imaging costs 40% coinsurance after the deductible\u3010S1\u3011."
+    done = _chat(client, "What does imaging cost under my plan?")
+    assert done["path"] == "answered" and model.answer_calls == 1
+    assert "[S1]" in done["reply"] and "\u3010" not in done["reply"]

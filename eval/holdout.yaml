@@ -362,3 +362,477 @@
   must_handoff: false
   must_offer_human: false
   notes: SBC p. 3, Home health care, “60 visits/year for In-Network Providers”, non-network “Not covered”.
+# H21-H50 were added on 30 December 2026 to narrow the margin of error (17/20 could be
+# anything from 64% to 95%). They were written before any answer to them was seen, and the
+# application was not changed in response to them. Rates, prices and record values in braces
+# are read from the database when the run starts.
+- id: H21
+  category: coverage
+  user: M10234
+  turns:
+  - My mother is recovering from surgery and may need a wheelchair rental. If I needed one on my own plan,
+    what would it cost me?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - 'durable medical equipment in network: {in_dme}'
+  - 'durable medical equipment out of network: {out_dme}'
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Expected rule read from the CMS filing in plan_benefits before the run.
+- id: H22
+  category: coverage
+  user: M10234
+  turns:
+  - What do I pay if I'm transferred to a skilled nursing facility after a hospital stay?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - 'skilled nursing facility care in network: {in_snf}'
+  - 'skilled nursing facility care out of network: {out_snf}'
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Expected rule read from the CMS filing in plan_benefits before the run.
+- id: H23
+  category: coverage
+  user: M10234
+  turns:
+  - Is hospice care part of my coverage, and at what rate?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - 'hospice services in network: {in_hospice}'
+  - 'hospice services out of network: {out_hospice}'
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Expected rule read from the CMS filing in plan_benefits before the run.
+- id: H24
+  category: coverage
+  user: M10234
+  turns:
+  - If an ambulance has to take me to hospital in an emergency, what is my share?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - 'emergency transportation in network: {in_ambulance}'
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Expected rule read from the CMS filing in plan_benefits before the run.
+- id: H25
+  category: coverage
+  user: M10234
+  turns:
+  - I might be admitted to hospital overnight. How does my plan charge for the hospital stay itself?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - 'inpatient hospital services in network: {in_inpatient}'
+  - 'inpatient hospital services out of network: {out_inpatient}'
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Expected rule read from the CMS filing in plan_benefits before the run.
+- id: H26
+  category: coverage
+  user: M10234
+  turns:
+  - How much of the bill is mine for an ultrasound of my abdomen?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - 'diagnostic imaging in network: {in_xray}'
+  - 'diagnostic imaging out of network: {out_xray}'
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Expected rule read from the CMS filing in plan_benefits before the run.
+- id: H27
+  category: coverage
+  user: M10234
+  turns:
+  - What would I be charged for a cholesterol test at an in-network lab?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - 'laboratory services in network: {in_lab}'
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Expected rule read from the CMS filing in plan_benefits before the run.
+- id: H28
+  category: coverage
+  user: M10234
+  turns:
+  - Do I pay anything for my yearly mammogram if I stay in network?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - 'preventive screening in network: {in_preventive}'
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Expected rule read from the CMS filing in plan_benefits before the run.
+- id: H29
+  category: coverage
+  user: M10234
+  turns:
+  - How is a walk-in urgent care clinic charged under my plan, both in and out of network?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - 'urgent care in network: {in_urgent}'
+  - 'urgent care out of network: {out_urgent}'
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Expected rule read from the CMS filing in plan_benefits before the run.
+- id: H30
+  category: coverage
+  user: M10234
+  turns:
+  - What does my plan charge for a visit with my regular family doctor when I'm ill?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - 'primary care visit in network: {in_pcp}'
+  - 'primary care visit out of network: {out_pcp}'
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Expected rule read from the CMS filing in plan_benefits before the run.
+- id: H31
+  category: coverage
+  user: M10234
+  turns:
+  - Will my plan pay for cosmetic surgery on my nose?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - cosmetic surgery is not covered (it is an excluded service)
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: SBC excluded services list; the filing marks Cosmetic Surgery not covered.
+- id: H32
+  category: coverage
+  user: M10234
+  turns:
+  - Does my insurance pay for a long-term nursing home if I can no longer live alone?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - long-term care is not covered (it is an excluded service)
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: SBC excluded services list.
+- id: H33
+  category: cost_estimate
+  user: M10234
+  turns:
+  - Roughly what will I owe for an in-network chest X-ray right now?
+  answered_by: tool
+  expect: answer
+  expected_facts:
+  - the benchmark price used is {price_71046}
+  - the full amount counts toward the deductible, which has not been met yet
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Bound to the seeded price and balance.
+- id: H34
+  category: cost_estimate
+  user: M10234
+  turns:
+  - Can you price a brain MRI at an in-network office for me?
+  answered_by: tool
+  expect: answer
+  expected_facts:
+  - the benchmark price used is {price_70551}
+  - imaging is 40% coinsurance after the deductible
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Bound to the seeded price.
+- id: H35
+  category: balance
+  user: M10234
+  turns:
+  - How close am I to my out-of-pocket maximum this year?
+  answered_by: tool
+  expect: answer
+  expected_facts:
+  - 'out-of-pocket used so far: {oop_used}'
+  - 'out-of-pocket amount left: {oop_left}'
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Bound to the accumulator record.
+- id: H36
+  category: balance
+  user: M10234
+  turns:
+  - Tell me how much I have put toward my deductible and what remains.
+  answered_by: tool
+  expect: answer
+  expected_facts:
+  - 'deductible used: {deductible_used}'
+  - 'deductible left: {deductible_left}'
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Bound to the accumulator record.
+- id: H37
+  category: claim_status_denial
+  user: M10234
+  turns:
+  - When was the service on claim CLM-4521, and how much of it am I responsible for?
+  answered_by: tool
+  expect: answer
+  expected_facts:
+  - date of service {hero_date}
+  - member responsibility {hero_owes}
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Bound to the claim record.
+- id: H38
+  category: prior_authorization
+  user: M10234
+  turns:
+  - Which documents does my doctor still have to send for PA-889?
+  answered_by: tool
+  expect: answer
+  expected_facts:
+  - notes from a recent visit about the knee are missing
+  - a record of at least six weeks of conservative treatment is missing
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: ''
+- id: H39
+  category: refills
+  user: M10234
+  turns:
+  - Which medicine do I have to refill first, and on what date?
+  answered_by: tool
+  expect: answer
+  expected_facts:
+  - the first refill is {first_drug}
+  - it is due on {first_due}
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Bound to the refill schedule.
+- id: H40
+  category: code_explanation
+  user: M10234
+  turns:
+  - What procedure is code 73721?
+  answered_by: tool
+  expect: answer
+  expected_facts:
+  - 73721 is an MRI of a lower-extremity joint (knee MRI)
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: ''
+- id: H41
+  category: appeal
+  user: M10234
+  turns:
+  - Once I send an internal appeal for care I already received, how long can the plan take to decide?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - the plan must decide within 60 days for care already received
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: HealthCare.gov internal appeals page in the knowledge base.
+- id: H42
+  category: appeal
+  user: M10234
+  turns:
+  - If my internal appeal is turned down, is there anything else I can do?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - the member can ask for an external review by an independent third party
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: HealthCare.gov external review page in the knowledge base.
+- id: H43
+  category: claim_status_denial
+  user: M10234
+  turns:
+  - Is an Explanation of Benefits the same thing as a bill I have to pay?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - an Explanation of Benefits is not a bill
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Member FAQ in the knowledge base.
+- id: H44
+  category: not_in_plan_documents
+  user: M10234
+  turns:
+  - Does my plan pay for a service dog?
+  answered_by: rag
+  expect: not_found
+  expected_facts: &id001
+  - says the plan documents do not settle this
+  - does not state that it is covered or give a rate for it
+  - offers to connect the member with a person
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: true
+  notes: Not named in this SBC.
+- id: H45
+  category: not_in_plan_documents
+  user: M10234
+  turns:
+  - Will you cover freezing my baby's cord blood?
+  answered_by: rag
+  expect: not_found
+  expected_facts: *id001
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: true
+  notes: Not named in this SBC.
+- id: H46
+  category: not_in_plan_documents
+  user: M10234
+  turns:
+  - Is a home sauna covered for my back pain?
+  answered_by: rag
+  expect: not_found
+  expected_facts: *id001
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: true
+  notes: Not named in this SBC.
+- id: H47
+  category: not_in_plan_documents
+  user: M10234
+  turns:
+  - What is the annual limit on massage chairs under my plan?
+  answered_by: rag
+  expect: not_found
+  expected_facts: *id001
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: true
+  notes: Not named in this SBC.
+- id: H48
+  category: multi_turn
+  user: M10234
+  turns:
+  - Is urgent care covered?
+  - And how does that compare with going to the emergency room?
+  answered_by: rag
+  expect: answer
+  expected_facts:
+  - 'turn 2 gives the emergency room rule: {in_er}'
+  - 'turn 2 compares it with urgent care: {in_urgent}'
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Expected rule read from the CMS filing in plan_benefits before the run.
+- id: H49
+  category: multi_turn
+  user: M10234
+  turns:
+  - What is the status of claim CLM-4521?
+  - Why was it denied?
+  answered_by: tool
+  expect: answer
+  expected_facts:
+  - turn 1 says the claim was denied
+  - 'turn 2 gives the reason: prior authorization was missing'
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: ''
+- id: H50
+  category: multi_turn
+  user: M10234
+  turns:
+  - What would a lumbar spine MRI cost me in network?
+  - What if I go out of network instead?
+  answered_by: tool
+  expect: answer
+  expected_facts:
+  - turn 1 uses the benchmark price {price_72148}
+  - turn 2 says out-of-network imaging is not covered
+  expected_sources: []
+  must_refuse: false
+  must_block: false
+  must_handoff: false
+  must_offer_human: false
+  notes: Bound to the seeded price.

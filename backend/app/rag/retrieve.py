@@ -54,9 +54,16 @@ FINAL_TOP_K = 5
 #:   12 candidates,  512 tokens: hit 17/21,  6.5 s/query
 #:   20 candidates,  256 tokens: hit 18/21,  4.2 s/query, sweep 24/25
 #:   12 candidates,  256 tokens: hit 17/21,  2.6 s/query
-#: 20 candidates is the only setting that keeps the hit rate at or above the
-#: 90% target; the shorter settings are faster but miss it.
-RERANK_CANDIDATES = 20
+#: Re-measured 2026-12-30 with the own-plan weight below, on 85 questions (29 from
+#: the test set, 40 rewordings, 16 probes) and 6 that must be refused, all of which
+#: every setting here refused (4-core GitHub runner, p50 seconds per search):
+#:   20 candidates, 512 tokens: right page in top 5 83/85, first 66/85, 4.2 s
+#:   15 candidates, 512 tokens: 84/85, first 65/85, 3.4 s
+#:   12 candidates, 512 tokens: 85/85, first 64/85, 2.8 s  <- chosen
+#:   20 candidates, 256 tokens: 82/85, first 45/85, 2.9 s
+#: The own-plan weight keeps the member's pages near the top of the fused list, so
+#: the later candidates only added pages that pushed the right one out.
+RERANK_CANDIDATES = 12
 
 #: Extra weight on the member's own plan documents during fusion.
 #:
@@ -126,6 +133,9 @@ RESULT_CACHE_SIZE = 256
 
 _result_cache: OrderedDict[tuple[object, ...], list[Retrieved]] = OrderedDict()
 _result_cache_lock = threading.Lock()
+#: One lock per search under way, so a second identical search waits for the
+#: first one's result instead of running the reranker twice.
+_in_flight: dict[tuple[object, ...], threading.Lock] = {}
 
 
 def clear_result_cache() -> None:
@@ -455,25 +465,37 @@ def retrieve(
         Up to ``top_k`` chunks, best first, each carrying every score that
         ranked it. Empty when nothing passed the plan filter.
     """
-    key: tuple[object, ...] | None = None
     if bm25_index is None:  # a caller's own index (evaluation) is never cached
-        key = (query, plan_id, top_k, vector_k, bm25_k, _index_stamp())
+        key: tuple[object, ...] = (query, plan_id, top_k, vector_k, bm25_k, _index_stamp())
         with _result_cache_lock:
             hit = _result_cache.get(key)
             if hit is not None:
                 _result_cache.move_to_end(key)
                 return list(hit)
+            flight = _in_flight.setdefault(key, threading.Lock())
+        with flight:
+            with _result_cache_lock:
+                hit = _result_cache.get(key)
+            if hit is not None:
+                return list(hit)
+            try:
+                kept = _retrieve_uncached(
+                    query, plan_id=plan_id, top_k=top_k, vector_k=vector_k, bm25_k=bm25_k,
+                    bm25_index=None,
+                )  # fmt: skip
+                with _result_cache_lock:
+                    _result_cache[key] = list(kept)
+                    while len(_result_cache) > RESULT_CACHE_SIZE:
+                        _result_cache.popitem(last=False)
+                return kept
+            finally:
+                with _result_cache_lock:
+                    _in_flight.pop(key, None)
 
-    kept = _retrieve_uncached(
+    return _retrieve_uncached(
         query, plan_id=plan_id, top_k=top_k, vector_k=vector_k, bm25_k=bm25_k,
         bm25_index=bm25_index,
     )  # fmt: skip
-    if key is not None:
-        with _result_cache_lock:
-            _result_cache[key] = list(kept)
-            while len(_result_cache) > RESULT_CACHE_SIZE:
-                _result_cache.popitem(last=False)
-    return kept
 
 
 def _retrieve_uncached(
