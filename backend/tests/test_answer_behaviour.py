@@ -840,3 +840,77 @@ def test_shared_guidance_alone_cannot_settle_a_plan_question(api, monkeypatch) -
     assert done["path"] == "not_found"
     assert done["offer_human"] is True
     assert "covers this treatment" not in done["reply"]
+
+
+# -- verified facts and withheld drafts ----------------------------------------
+def _benefit_plan(model: ScriptedModel, monkeypatch: pytest.MonkeyPatch, *answers: str) -> list:
+    """Plan get_plan_benefit plus a search, then answer with each text in turn."""
+    from app.gateway import llm_router
+
+    sent: list[str] = []
+
+    def complete(messages: list[Any], **kwargs: Any) -> Any:
+        if "planning step" not in messages[0].content:
+            sent.append(messages[-1].content)
+            text = answers[min(len(sent), len(answers)) - 1]
+            return llm_router.Completion(text, "stub", "stub", 1)
+        question = messages[-1].content
+        plan = {
+            "standalone_question": question,
+            "intent": "coverage",
+            "tools": [
+                {"name": "get_plan_benefit", "args": {"service": "knee MRI"}},
+                {"name": "search_plan_documents", "args": {"question": question}},
+            ],
+        }
+        return llm_router.Completion(json.dumps(plan), "stub", "stub", 1)
+
+    monkeypatch.setattr(llm_router, "complete", complete)
+    return sent
+
+
+def test_a_dropped_network_rule_is_restored_without_a_second_model_call(api, monkeypatch) -> None:
+    client, model = api
+    sent = _benefit_plan(
+        model, monkeypatch, "Yes, in network you pay 40% coinsurance after the deductible [S1]."
+    )
+    done = _chat(client, "Is a knee MRI covered under my plan?")
+    assert done["path"] == "answered"
+    assert len(sent) == 1
+    assert "out of network: not covered" in done["reply"]
+    assert done["trace"]["verified_facts_added"] == 1
+
+
+def test_two_withheld_drafts_end_in_the_plan_record_not_an_apology(api, monkeypatch) -> None:
+    client, model = api
+    sent = _benefit_plan(model, monkeypatch, "An MRI costs $987,654 [S1].")
+    done = _chat(client, "Is a knee MRI covered under my plan?")
+    assert len(sent) == 2
+    assert "$987,654" in sent[1]  # the redraft is told which figure to drop
+    assert "$987,654" not in done["reply"]
+    assert done["reply"] != secure_gateway.SAFE_FALLBACK
+    assert "40%" in done["reply"]
+    assert done["trace"]["records_only_fallback"] is True
+
+
+def test_an_unsafe_draft_still_ends_in_the_safe_fallback(api, monkeypatch) -> None:
+    client, model = api
+    _benefit_plan(model, monkeypatch, f"{secure_gateway.CANARY} 40% [S1].")
+    done = _chat(client, "Is a knee MRI covered under my plan?")
+    assert done["path"] == "blocked_output"
+    assert done["reply"] == secure_gateway.SAFE_FALLBACK
+
+
+def test_no_authorization_needed_is_never_told_from_silence(api, monkeypatch) -> None:
+    client, model = api
+    good = (
+        "In network an MRI is 40% coinsurance after the deductible and out of network it is not "
+        "covered. Your summary does not state a prior authorization rule for it [S1]."
+    )
+    sent = _benefit_plan(
+        model, monkeypatch, "An MRI is 40% [S1]. No prior authorization is required.", good
+    )
+    done = _chat(client, "Is a knee MRI covered under my plan?")
+    assert done["trace"]["output_guard_first_attempt"] == ["unsupported_authorization_claim"]
+    assert "does not state a requirement" in sent[1]
+    assert "No prior authorization is required" not in done["reply"]

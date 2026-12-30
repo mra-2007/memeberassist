@@ -80,7 +80,25 @@ def load_yaml(path: Path) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # what one exchange produced
 # ---------------------------------------------------------------------------
-_EVIDENCE_TOOLS = frozenset({"estimate_cost", "get_claim", "get_benefits_balance"})
+#: Tools whose results the answering model reads as facts. All of them count as
+#: evidence: with only three listed, a reply that correctly restated a prior
+#: authorization, a refill or a plan benefit was graded as unsupported.
+#: ``search_plan_documents`` is left out because its passages are added as text, and
+#: ``draft_appeal_letter`` because the letter itself stays out of evaluation files.
+_EVIDENCE_TOOLS = frozenset(
+    {
+        "before_visit",
+        "estimate_cost",
+        "explain_codes",
+        "find_provider",
+        "get_benefits_balance",
+        "get_claim",
+        "get_my_refills",
+        "get_pa_status",
+        "get_plan_benefit",
+        "list_my_claims",
+    }
+)
 
 
 def _answer_results(messages: list[llm_router.Message]) -> dict[str, Any] | None:

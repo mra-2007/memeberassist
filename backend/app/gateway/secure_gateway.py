@@ -42,7 +42,7 @@ from sqlalchemy.orm import Session
 from app.ai import signals
 from app.config import get_settings
 from app.db.models import AuditLog, Claim, Conversation, Member, Message, User
-from app.gateway import audit, llm_router, privacy_receipt
+from app.gateway import audit, completeness, llm_router, privacy_receipt
 from app.gateway.input_guard import POLITE_REFUSAL, check_input
 from app.gateway.masking import DenyList, mask_text, mask_value, ner_backend
 from app.gateway.output_guard import (
@@ -50,6 +50,7 @@ from app.gateway.output_guard import (
     OutputVerdict,
     check_output,
     guard_attempts_metadata,
+    ungrounded_figures,
 )
 from app.gateway.system_prompt import (
     CANARY,
@@ -93,6 +94,7 @@ RECORD_LOOKUP_TOOLS = frozenset({"get_claim", "get_pa_status", "list_my_claims"}
 _PLAN_QUOTE = re.compile(r'["\u201c](.+)["\u201d]\s+\[(S\d+)\]\.?')
 _PLAN_BULLET = re.compile(r"^(?:[•●▪]|[-*]\s)\s*")
 _LINK = re.compile(r"https?://", re.IGNORECASE)
+_CITED = re.compile(r"\[S\d+")
 _VISIT_COUNT = re.compile(
     r"(?<![\w$.])(?:\d+|unlimited)(?:[\s-]+\w+){0,4}[\s-]+(?:visits?|sessions?)\b"
     r"|\b(?:visit|session)s?\s+(?:limit|cap|maximum)\D{0,15}\d+"
@@ -121,6 +123,12 @@ _CONTEXT_WORDS = re.compile(
     r"pay|plan|services?|should|so|than|that|the|their|this|to|treatment|us|visits|was|"
     r"what|when|whether|which|who|will|with|would|you|your)\b"
 )
+
+
+def _is_clarifying_question(reply: str) -> bool:
+    """A reply that is one short question back to the member and nothing else."""
+    text = reply.strip()
+    return text.endswith("?") and len(re.findall(r"[.!?](?:\s|$)", text)) == 1
 
 
 def _is_not_found(reply: str) -> bool:
@@ -430,6 +438,25 @@ def _with_person_offer(reply: str) -> str:
         return reply
     return f"{reply.rstrip()}\n\n{OFFER_PERSON_LINE}"
 
+
+#: Answer defects that say nothing about safety: the draft was incomplete or not
+#: supported. When the corrected draft still has one, verified records can be
+#: shown instead of an apology. Any other failure always ends in SAFE_FALLBACK.
+_QUALITY_FAILURES = frozenset(
+    {
+        "missing_citation",
+        "citation_not_retrieved",
+        "figure_not_in_sources",
+        "unsupported_plan_gap",
+        "unsupported_visit_limit",
+        "unsupported_authorization_claim",
+        "contradicts_plan_record",
+        "unsettled_plan_question",
+        "missing_verified_denial_details",
+        "missing_sourced_eob_explanation",
+    }
+)
+RECORDS_ONLY_LINE = "Here is what your plan and claim records show."
 
 LLM_UNAVAILABLE_REPLY = (
     "I'm having trouble reaching my language service right now. "
@@ -1453,6 +1480,9 @@ class _Run:
         urls = [s.url for s in self.sources] + [
             str(v) for e in self.executions for v in _urls_in(e.result)
         ]
+        plan_text = "\n".join(
+            str(p["text"]) for p in passages if p.get("evidence_scope") == "member_plan"
+        )
         plan_labels = {p["label"] for p in passages if p.get("evidence_scope") == "member_plan"}
         needs_plan_evidence = (
             bool(passages)
@@ -1460,7 +1490,22 @@ class _Run:
             and bool(_PLAN_SPECIFIC.search(f"{self.masked} {question}"))
         )
 
+        verified = self._verified_results(results, passages)
+
+        def finish_reply(reply: str) -> str:
+            """Add the verified facts the draft left out, and the source it relied on."""
+            if not verified or _is_not_found(reply) or _is_clarifying_question(reply):
+                return reply
+            missing = completeness.missing_facts(reply, requested, verified, intent=intent)
+            if missing:
+                self.trace["verified_facts_added"] = len(missing)
+                offer = f"\n\n{OFFER_PERSON_LINE}"
+                if reply.endswith(offer):
+                    return completeness.append_missing(reply.removesuffix(offer), missing) + offer
+            return completeness.append_missing(reply, missing)
+
         def check(reply: str, *, keep_gap: bool = False) -> tuple[str, OutputVerdict]:
+            self.trace.pop("verified_facts_added", None)
             proposed_gap = intent == "coverage" and reply.lstrip().upper().startswith("UNCERTAIN")
             if not proposed_gap and _UNIT_CITATION.search(reply):
                 # In prose only an actual selectable unit can become its registered page.
@@ -1474,6 +1519,20 @@ class _Run:
             needs_citation = (
                 bool(labels) and intent == "coverage" and not (proposed_gap or _is_not_found(reply))
             )
+            if not (proposed_gap or legacy_gap):
+                if completeness.contradicts_plan_record(reply, verified):
+                    return reply, OutputVerdict(False, ("contradicts_plan_record",), ())
+                if completeness.unsupported_authorization_claim(reply, plan_text):
+                    return reply, OutputVerdict(False, ("unsupported_authorization_claim",), ())
+                completed = finish_reply(reply)
+                # A draft that cites nothing may only borrow a citation when every
+                # figure in it already matched the record; otherwise it is redrafted.
+                if (
+                    not needs_citation
+                    or _CITED.search(reply)
+                    or completeness.HEADING not in completed
+                ):
+                    reply = completed
             verdict = check_output(
                 reply, vault=self.vault, canary=CANARY, source_labels=labels,
                 source_urls=urls, require_citation=needs_citation, evidence=grounding_evidence,
@@ -1490,6 +1549,7 @@ class _Run:
                     )
                     if rendered is None:
                         return reply, OutputVerdict(False, ("unsupported_plan_gap",), verdict.cited)
+                    rendered = finish_reply(rendered)
                     return rendered, check_output(
                         rendered, vault=self.vault, canary=CANARY, source_labels=labels,
                         source_urls=urls, require_citation=not _is_not_found(rendered),
@@ -1590,6 +1650,23 @@ class _Run:
                 role="user",
                 content=correction_text,
             )
+            if "unsupported_authorization_claim" in verdict.failures:
+                correction_text += (
+                    " The plan evidence does not say that prior authorization is not needed."
+                    " Say that it does not state a requirement, not that there is none."
+                )
+            if "contradicts_plan_record" in verdict.failures:
+                correction_text += (
+                    " The plan record covers this service in network. Report its in-network and"
+                    " out-of-network rules separately and exactly."
+                )
+            invented = ungrounded_figures(reply, grounding_evidence)
+            if invented:
+                correction_text += (
+                    " These figures are not in the evidence, so leave them out: "
+                    + ", ".join(dict.fromkeys(invented))
+                    + "."
+                )
             self.trace["output_guard_first_attempt"] = list(verdict.failures)
             reply = self.llm(
                 "answer_retry",
@@ -1603,10 +1680,56 @@ class _Run:
                 max_tokens=ANSWER_MAX_TOKENS,
             )
             reply, verdict = check(reply, keep_gap=keep_gap)
+            if not verdict.allowed and set(verdict.failures) <= _QUALITY_FAILURES:
+                # Both drafts were withheld for quality, not safety. The member still
+                # gets what the records say, or an honest "not found", never a guess.
+                fallback = ""
+                if intent == "coverage":
+                    fallback, checked = check("UNCERTAIN NOT_FOUND")
+                elif verified:
+                    fallback, checked = check(RECORDS_ONLY_LINE)
+                    if fallback == RECORDS_ONLY_LINE:
+                        fallback = ""
+                if fallback and checked.allowed:
+                    self.trace["records_only_fallback"] = True
+                    reply, verdict = fallback, checked
         self.trace["output_guard_attempts"] = guard_attempts_metadata(
             {"first": first, "final": attempt_metadata(verdict)}
         )
         return _TOOL_TAG.sub("", reply).strip(), verdict
+
+    def _verified_results(
+        self, results: dict[str, Any], passages: list[dict[str, Any]]
+    ) -> list[tuple[str, dict[str, Any], str]]:
+        """Successful tool results with the label of the plan page that supports each."""
+        verified = []
+        for execution in self.executions:
+            if not execution.ok:
+                continue
+            label = self._benefit_citation_labels.get(id(execution), "")
+            verified.append((execution.name, execution.result, label))
+        search = results.get("search_plan_documents", {})
+        topics = search.get("evidence_by_topic", {})
+        looked_up = any(name == "get_plan_benefit" for name, _, _ in verified)
+        rules: dict[str, list[dict[str, Any]]] = {}
+        if not looked_up:
+            for rule in search.get("verified_benefit_rules", []):
+                rules.setdefault(rule["benefit"], []).append(rule)
+        for benefit, tiers in rules.items():
+            # Only a benefit whose own row is among the passages can be cited.
+            if label := topics.get(benefit):
+                row = {"service_asked": benefit, "plan_benefit": benefit, "rules": tiers}
+                verified.append(("get_plan_benefit", row, label))
+        deadline = topics.get("internal appeal deadline")
+        cited = next((p for p in passages if p["label"] == deadline), None)
+        if cited and re.search(r"\b180\s+days\b", str(cited["text"])):
+            verified = [
+                (name, {**payload, "appeal_source": deadline}, label)
+                if name == "get_claim"
+                else (name, payload, label)
+                for name, payload, label in verified
+            ]
+        return verified
 
     def _handoff(self, trigger: str) -> Any:
         turns = [*self.state.history, ("user", self.masked)]

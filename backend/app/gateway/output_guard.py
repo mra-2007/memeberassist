@@ -89,6 +89,8 @@ _FAILURE_CODES = {
     "missing_citation",
     "unsupported_plan_gap",
     "unsupported_visit_limit",
+    "unsupported_authorization_claim",
+    "contradicts_plan_record",
     "unsettled_plan_question",
     "missing_verified_denial_details",
     "missing_sourced_eob_explanation",

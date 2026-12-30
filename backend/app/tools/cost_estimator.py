@@ -100,6 +100,17 @@ def _rule(row: PlanBenefit | None, benefit_name: str, tier: str) -> BenefitRule:
     )
 
 
+#: Price tables by the name members can look up, not our internal key.
+_PRICE_SOURCES = {
+    "cms_pfs_rvu": "CMS Physician Fee Schedule",
+    "cms_clfs": "CMS Clinical Laboratory Fee Schedule",
+}
+
+
+def _price_source(price: ProcedurePrice) -> str:
+    return _PRICE_SOURCES.get(price.source, price.source)
+
+
 def _money(value: Decimal) -> str:
     return f"${value:,.2f}"
 
@@ -240,7 +251,7 @@ def estimate_cost(ctx: ToolContext, args: EstimateArgs) -> ToolResult:
         "deductible_left_before": _money(left.deductible_left),
         "out_of_pocket_left_before": _money(left.oop_left),
         "estimate": _settlement_view(low),
-        "price_basis": (f"Medicare average allowed amount, {price.data_year} ({price.source})"),
+        "price_basis": f"Medicare average allowed amount, {_price_source(price)}, {price.data_year}",
         "price_source_url": price.source_url,
         "prior_authorization_commonly_required": mapping.pa_commonly_required,
         "authorization_note": (

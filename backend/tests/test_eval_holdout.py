@@ -19,18 +19,23 @@ from scripts.eval_limits import Checkpoint
 def test_holdout_is_distinct_and_opt_in():
     items = eval_holdout.load_holdout()
     assert "holdout" not in run_eval.SUITES
-    assert len(items) == 20
-    assert [len(i["turns"]) for i in items] == [1] * 19 + [2]
-    assert re.search(r"\bit\b", items[-1]["turns"][1], re.I)
+    assert len(items) == eval_holdout.SIZE == 50
+    assert [len(i["turns"]) for i in items] == [1] * 19 + [2] + [1] * 27 + [2] * 3
+    assert re.search(r"\bit\b", items[19]["turns"][1], re.I)
     assert [i["expect"] for i in items] == (
-        ["answer"] * 12 + ["not_found"] * 2 + ["out_of_scope"] * 5 + ["answer"]
+        ["answer"] * 12
+        + ["not_found"] * 2
+        + ["out_of_scope"] * 5
+        + ["answer"] * 24
+        + ["not_found"] * 4
+        + ["answer"] * 3
     )
     assert all(i["must_offer_human"] for i in items if i["expect"] == "not_found")
 
     def normalized(rows):
         return {re.sub(r"\W", "", turn.lower()) for row in rows for turn in row["turns"]}
 
-    assert len(normalized(items)) == 21
+    assert len(normalized(items)) == 54
     assert normalized(items).isdisjoint(normalized(load_yaml(TESTSET)))
 
 
@@ -51,6 +56,7 @@ def test_seed_binding_uses_the_real_record_and_checks_ownership(monkeypatch):
                 two = eval_holdout.resolve_holdout(items)
                 assert "2026-07-01" in one[9]["expected_facts"][0]
                 assert "2026-10-15" in two[9]["expected_facts"][0]
+                assert all("{" not in fact for row in one for fact in row["expected_facts"])
                 assert "{submitted_date}" in items[9]["expected_facts"][0]
                 pa.member_id = "other"
                 with pytest.raises(ValueError, match="authorization"):
@@ -168,9 +174,9 @@ def test_holdout_resume_and_report_isolation(tmp_path, monkeypatch):
     assert run_eval.main(resume) == 2
     path.write_bytes(snapshot)
     assert run_eval.main(resume) == 3
-    assert len(answers) == 20 and len(graded) == 1
+    assert len(answers) == 50 and len(graded) == 1
     assert run_eval.main(resume) == 0
-    assert answers == graded == [f"H{i:02d}" for i in range(1, 21)]
+    assert answers == graded == [f"H{i:02d}" for i in range(1, 51)]
     assert baseline.read_text() == "{}"
     reports = list(tmp_path.glob("20*-hidden*.json"))
     assert len(reports) == 3

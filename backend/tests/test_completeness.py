@@ -1,0 +1,227 @@
+"""Verified-facts check: facts a reply left out are added from the tool results only."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from app.gateway.completeness import (
+    HEADING,
+    SOURCE_LINE,
+    append_missing,
+    contradicts_plan_record,
+    missing_facts,
+    unsupported_authorization_claim,
+)
+
+IN = {
+    "network": "in_network",
+    "covered": True,
+    "coinsurance": "40%",
+    "copay": None,
+    "after_deductible": True,
+    "cost_sharing_type": "coinsurance_after_deductible",
+}
+OUT = {
+    "network": "out_of_network",
+    "covered": False,
+    "coinsurance": "100%",
+    "cost_sharing_type": "not_covered",
+}
+
+
+def _benefit(service: str, benefit: str, *rules: dict[str, Any], label: str = "S1") -> Any:
+    row = {"service_asked": service, "plan_benefit": benefit, "rules": list(rules)}
+    return ("get_plan_benefit", row, label)
+
+
+MRI = _benefit("knee MRI", "Imaging (CT/PET Scans, MRIs)", IN, OUT)
+CLAIM = {
+    "claim_id": "<CLAIM_1>",
+    "status": "DENIED",
+    "denial_code": "PA_MISSING",
+    "denial_reason": "No prior authorization on file.",
+    "service_date": "2026-11-19",
+    "procedure_code": "73721",
+    "procedure": "Knee MRI",
+    "you_owe": "$583.76",
+    "appeal_deadline": "Internal appeals must generally be filed within 180 days of the denial notice.",
+    "pending_authorizations_for_same_procedure": [
+        {
+            "pa_id": "<PA_1>",
+            "status": "PENDING",
+            "procedure": "Knee MRI",
+            "missing_items": ["Notes from a visit in the last 60 days about the knee"],
+        }
+    ],
+}
+
+
+def _coverage(reply: str, *results: Any) -> list[str]:
+    return missing_facts(reply, "Is a knee MRI covered?", results or [MRI], intent="coverage")
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "In network you pay **40% coinsurance** after the deductible. Out-of-network MRIs "
+        "aren't covered [S1].",
+        "- In\u2011network: 40% after your deductible\n- Out\u2011of\u2011network: not covered [S1]",
+        "You pay 40% once your deductible is met. If you go outside your network, the plan pays "
+        "nothing [S1, S2].",
+    ],
+)
+def test_a_complete_answer_is_left_alone(reply: str) -> None:
+    assert _coverage(reply) == []
+    assert append_missing(reply, []) == reply
+
+
+def test_the_dropped_network_rule_is_added_with_its_citation() -> None:
+    missing = _coverage("Yes. You pay 40% coinsurance after the deductible [S1].")
+    assert missing == ["Imaging (CT/PET Scans, MRIs), out of network: not covered [S1]."]
+    reply = append_missing("Yes [S1].", missing)
+    assert reply == f"Yes [S1].\n\n{HEADING}\n- {missing[0]}"
+
+
+def test_correct_figures_without_a_citation_get_only_the_source() -> None:
+    reply = "In network it is 40% after the deductible; out-of-network care is not covered."
+    missing = _coverage(reply)
+    assert missing == [f"{SOURCE_LINE} [S1]."]
+    assert HEADING not in append_missing(reply, missing)
+
+
+def test_two_services_are_checked_separately() -> None:
+    copay = {**IN, "coinsurance": None, "copay": "$75.00", "after_deductible": False}
+    rows = [
+        _benefit("urgent care", "Urgent Care Centers or Facilities", IN, label="S1"),
+        _benefit("ER visit", "Emergency Room Services", copay, label="S2"),
+    ]
+    missing = _coverage("Urgent care is 40% after the deductible [S1].", *rows)
+    assert missing == ["Emergency Room Services, in network: $75.00 copay [S2]."]
+
+
+def test_a_claim_status_question_gets_every_field_of_the_summary() -> None:
+    reply = "<CLAIM_1> was denied."
+    missing = missing_facts(
+        reply, "What is the status of my claim?", [("get_claim", {"claim": CLAIM}, "")],
+        intent="claim",
+    )  # fmt: skip
+    text = "\n".join(missing)
+    for value in ("PA_MISSING", "2026-11-19", "73721", "$583.76"):
+        assert value in text
+    assert "180 days" not in text  # nobody asked how to appeal
+
+
+def test_next_steps_bring_the_deadline_and_the_pending_request() -> None:
+    result = ("get_claim", {"claim": CLAIM, "appeal_source": "S3"}, "")
+    missing = missing_facts(
+        "It was denied (PA_MISSING).", "What can I do next?", [result], intent="claim"
+    )
+    text = "\n".join(missing)
+    assert "within 180 days of the denial notice. [S3]" in text
+    assert "<PA_1>" in text and "last 60 days" in text
+    assert "$583.76" not in text
+
+
+def test_a_date_written_out_counts_as_stated() -> None:
+    reply = (
+        "Claim <CLAIM_1> for a knee MRI (73721) on November 19, 2026 was denied: PA_MISSING. "
+        "You owe $583.76."
+    )
+    result = ("get_claim", {"claim": CLAIM}, "")
+    assert missing_facts(reply, "What is the status?", [result], intent="claim") == []
+
+
+def test_every_missing_document_is_listed() -> None:
+    request = {
+        "pa_id": "<PA_1>",
+        "status": "PENDING",
+        "procedure": "Knee MRI",
+        "missing_items": [
+            "Notes from a visit in the last 60 days about the knee",
+            "Record of at least 6 weeks of conservative treatment",
+        ],
+    }
+    missing = missing_facts(
+        "Your knee MRI request <PA_1> is pending. It needs visit notes about the knee from the "
+        "last 60 days.",
+        "Is anything missing?",
+        [("get_pa_status", {"prior_authorization": request}, "")],
+        intent="claim",
+    )
+    assert missing == [
+        "Still missing from <PA_1>: Record of at least 6 weeks of conservative treatment."
+    ]
+
+
+def test_an_estimate_states_price_code_and_rule() -> None:
+    estimate = {
+        "network": "in_network",
+        "plan_benefit": "Imaging (CT/PET Scans, MRIs)",
+        "procedure_code": "73721",
+        "coinsurance_fraction": "0.4000",
+        "after_deductible": True,
+        "covered": True,
+        "deductible_left_before": "$3,359.63",
+        "price_basis": "CMS Physician Fee Schedule, 2026",
+        "estimate": {"price_used": "$204.41", "you_pay": "$204.41"},
+    }
+    missing = missing_facts(
+        "You would pay about $204.41 because your deductible isn't met.",
+        "How much is a knee MRI?",
+        [("estimate_cost", estimate, "")],
+        intent="cost",
+    )
+    text = "\n".join(missing)
+    assert "40% coinsurance after the deductible" in text
+    assert "$204.41 for procedure 73721" in text
+    assert "estimated share" not in text  # already stated
+
+
+def test_a_balance_names_the_record_it_came_from() -> None:
+    balance = {
+        "deductible": "$4,000.00",
+        "deductible_used": "$640.37",
+        "deductible_left": "$3,359.63",
+        "accumulator_year": 2026,
+    }
+    missing = missing_facts(
+        "Your deductible is $4,000.", "How much have I met?", [("get_benefits_balance", balance, "")],
+        intent="balance",
+    )  # fmt: skip
+    assert missing == [
+        "Member accumulator record for 2026: $640.37 of the deductible used, $3,359.63 left."
+    ]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "You do not need prior authorization.",
+        "No prior authorization is required for a CT scan.",
+        "Prior authorization isn't required.",
+    ],
+)
+def test_silence_in_the_plan_is_not_permission(reply: str) -> None:
+    assert unsupported_authorization_claim(reply, "For Imaging you pay: 40% coinsurance.")
+    assert not unsupported_authorization_claim(reply, "Prior authorization is not required.")
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Your plan's summary does not state that prior authorization is required.",
+        "The claim was denied because no prior authorization was on file.",
+        "A referral isn't required, but prior authorization may be needed.",
+        "I couldn't confirm whether you need prior authorization.",
+    ],
+)
+def test_honest_uncertainty_about_authorization_passes(reply: str) -> None:
+    assert not unsupported_authorization_claim(reply, "")
+
+
+def test_a_reply_that_denies_covered_care_is_caught() -> None:
+    assert contradicts_plan_record("In-network MRIs are not covered [S1].", [MRI])
+    assert not contradicts_plan_record("Out-of-network MRIs are not covered [S1].", [MRI])
+    assert not contradicts_plan_record("In-network MRIs cost 40% [S1].", [MRI])

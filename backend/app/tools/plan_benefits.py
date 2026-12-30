@@ -145,7 +145,8 @@ def _percent(fraction: Decimal | None) -> str | None:
     return f"{fraction * 100:.2f}".rstrip("0").rstrip(".") + "%"
 
 
-def _rule_view(row: PlanBenefit) -> dict[str, Any]:
+def rule_view(row: PlanBenefit) -> dict[str, Any]:
+    """One filed rule as members should read it; the only place filings are interpreted."""
     rule = BenefitRule(
         benefit_name=row.benefit_name,
         network_tier=row.network_tier,
@@ -256,7 +257,7 @@ def lookup_plan_benefit(
         "plan_year": plan.year,
         "plan_benefit": match.benefit_name,
         "matched_by": match.matched_by,
-        "rules": [_rule_view(r) for r in found],
+        "rules": [rule_view(r) for r in found],
         "plan_deductible": f"${plan.deductible_ind:,.2f}",
         "plan_out_of_pocket_maximum": f"${plan.oop_max_ind:,.2f}",
         "source": f"Plan filing ({plan.source})",

@@ -13,6 +13,7 @@ from app.db.models import PlanBenefit
 from app.gateway.masking import mask_text
 from app.gateway.tool_registry import Source, Tool, ToolContext, ToolResult, register
 from app.rag import answer
+from app.tools.plan_benefits import rule_view
 
 
 class SearchArgs(BaseModel):
@@ -99,19 +100,7 @@ def search_plan_documents(ctx: ToolContext, args: SearchArgs) -> ToolResult:
             )
         ).all()
 
-        benefit_rules = [
-            {
-                "benefit": row.benefit_name,
-                "network": row.network_tier,
-                "rule": row.display_text,
-                "after_deductible": row.after_deductible,
-                "coinsurance_fraction": (
-                    str(row.coinsurance) if row.coinsurance is not None else None
-                ),
-                "covered_in_filing": row.is_covered,
-            }
-            for row in rows
-        ]
+        benefit_rules = [{"benefit": row.benefit_name, **rule_view(row)} for row in rows]
 
     return ToolResult(
         ok=True,

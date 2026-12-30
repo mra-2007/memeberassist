@@ -54,6 +54,7 @@ hf_cache/
 # ---- eval outputs (keep small reports, drop bulk) ----
 eval/results/*.json
 !eval/results/.gitkeep
+!eval/results/*-latency.json
 
 # ---- os / editor ----
 .DS_Store
