@@ -200,7 +200,10 @@ uv run python manage.py eval --only holdout --reseed --label official-holdout
 uv run python manage.py latency --rounds 3
 ```
 
-Set `MAIN_LLM_ORDER` in `.env` to one provider first, so the score belongs to one model.
+Ali chose Gemini first with Groq joining after 3 seconds (30 December). Use
+`MAIN_LLM_ORDER=gemini,groq` and `LLM_HEDGE_SECONDS=3` in `.env`. The score then belongs to the pair.
+Report how many answers each model wrote; every result row names its model. Do not pass
+`--groq-tpm`, because metering the quota turns the 3-second handover off.
 
 ## 12 Dec failure analysis (Stage 0, `20261212T115937Z-final-cpu`)
 
