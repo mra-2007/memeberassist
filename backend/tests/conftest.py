@@ -11,6 +11,16 @@ from sqlalchemy.orm import sessionmaker
 from app.main import create_app
 
 
+@pytest.fixture(autouse=True)
+def _independent_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No provider outage or background search carries over between tests."""
+    from app.config import get_settings
+    from app.gateway import llm_router
+
+    llm_router._cooling_until.clear()
+    monkeypatch.setattr(get_settings(), "search_prefetch", False)
+
+
 @pytest.fixture
 async def client() -> AsyncIterator[AsyncClient]:
     """An HTTP client bound to the ASGI app, with no network involved."""

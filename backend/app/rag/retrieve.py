@@ -126,6 +126,9 @@ RESULT_CACHE_SIZE = 256
 
 _result_cache: OrderedDict[tuple[object, ...], list[Retrieved]] = OrderedDict()
 _result_cache_lock = threading.Lock()
+#: One lock per search under way, so a second identical search waits for the
+#: first one's result instead of running the reranker twice.
+_in_flight: dict[tuple[object, ...], threading.Lock] = {}
 
 
 def clear_result_cache() -> None:
@@ -455,25 +458,37 @@ def retrieve(
         Up to ``top_k`` chunks, best first, each carrying every score that
         ranked it. Empty when nothing passed the plan filter.
     """
-    key: tuple[object, ...] | None = None
     if bm25_index is None:  # a caller's own index (evaluation) is never cached
-        key = (query, plan_id, top_k, vector_k, bm25_k, _index_stamp())
+        key: tuple[object, ...] = (query, plan_id, top_k, vector_k, bm25_k, _index_stamp())
         with _result_cache_lock:
             hit = _result_cache.get(key)
             if hit is not None:
                 _result_cache.move_to_end(key)
                 return list(hit)
+            flight = _in_flight.setdefault(key, threading.Lock())
+        with flight:
+            with _result_cache_lock:
+                hit = _result_cache.get(key)
+            if hit is not None:
+                return list(hit)
+            try:
+                kept = _retrieve_uncached(
+                    query, plan_id=plan_id, top_k=top_k, vector_k=vector_k, bm25_k=bm25_k,
+                    bm25_index=None,
+                )  # fmt: skip
+                with _result_cache_lock:
+                    _result_cache[key] = list(kept)
+                    while len(_result_cache) > RESULT_CACHE_SIZE:
+                        _result_cache.popitem(last=False)
+                return kept
+            finally:
+                with _result_cache_lock:
+                    _in_flight.pop(key, None)
 
-    kept = _retrieve_uncached(
+    return _retrieve_uncached(
         query, plan_id=plan_id, top_k=top_k, vector_k=vector_k, bm25_k=bm25_k,
         bm25_index=bm25_index,
     )  # fmt: skip
-    if key is not None:
-        with _result_cache_lock:
-            _result_cache[key] = list(kept)
-            while len(_result_cache) > RESULT_CACHE_SIZE:
-                _result_cache.popitem(last=False)
-    return kept
 
 
 def _retrieve_uncached(

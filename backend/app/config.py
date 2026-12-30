@@ -92,6 +92,13 @@ class Settings(BaseSettings):
     voice_max_bytes: int = 2 * 1024 * 1024 - 64 * 1024
     voice_max_seconds: int = 60
     llm_timeout_seconds: float = 30.0
+    #: When the first provider has not answered after this long, also ask the next one
+    #: and use whichever replies first. 0 waits for the first provider to fail.
+    llm_hedge_seconds: float = Field(default=3.0, ge=0)
+    #: How long a provider that timed out or refused a call is tried last.
+    llm_cooldown_seconds: float = Field(default=60.0, ge=0)
+    #: Start the document search for a new conversation while the planner is thinking.
+    search_prefetch: bool = True
     #: Optional wall-clock budget across all stages and provider attempts in a chat turn.
     chat_turn_timeout_seconds: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     llm_temperature: float = 0.2

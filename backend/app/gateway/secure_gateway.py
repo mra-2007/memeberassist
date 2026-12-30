@@ -1139,6 +1139,7 @@ class _Run:
             self.trace["plan"] = {"reused_previous_results": True}
         else:
             yield {"type": "stage", "label": "Understanding your question…"}
+            self._prefetch_search()
             plan = self._make_plan()
             self.trace["plan"] = {
                 "standalone_question": plan.standalone_question,
@@ -1258,6 +1259,35 @@ class _Run:
             offer_human=(not_found or partial) and handoff is None,
         )
 
+    def _searches_own_words(self) -> bool:
+        """Whether the documents are searched with the member's own (masked) wording.
+
+        The first message of a conversation already stands alone, so there is
+        nothing to rewrite, and the search can start before the planner replies.
+        """
+        return not self.state.history and 3 <= len(self.masked) <= 400
+
+    def _prefetch_search(self) -> None:
+        """Start the likely document search in the background; its result is cached.
+
+        Only local models and the local index are involved, and the text is masked.
+        If the planner asks for no search, the result is simply never used.
+        """
+        member = self.member
+        if member is None or not get_settings().search_prefetch or not self._searches_own_words():
+            return
+        question, plan_id = self.masked, member.plan_id
+
+        def search() -> None:
+            from app.rag import answer
+
+            try:
+                answer.search(question, plan_id=plan_id, original_question=question)
+            except Exception as error:  # the real search reports its own failure
+                logger.warning("search prefetch failed: %s", type(error).__name__)
+
+        threading.Thread(target=search, daemon=True).start()
+
     def _run_tools(self, plan: Plan) -> Iterator[Event]:
         labels = {
             "search_plan_documents": "Checking your plan documents…",
@@ -1300,6 +1330,11 @@ class _Run:
         requests = list(unique.values())
         names = {request["name"] for request in requests}
         question = (plan.standalone_question or self.masked)[:400]
+        if self._searches_own_words():
+            question = self.masked
+            for request in requests:
+                if request["name"] == "search_plan_documents":
+                    request["args"] = {**(request.get("args") or {}), "question": question}
         if plan.intent == "coverage" and "get_plan_benefit" in names:
             # A comparison names two services, and the planner sometimes looks up one.
             from app.tools.plan_benefits import unasked_benefits

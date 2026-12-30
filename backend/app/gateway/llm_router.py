@@ -26,12 +26,14 @@ from __future__ import annotations
 
 import contextvars
 import logging
+import queue
 import re
+import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Literal, NotRequired, Protocol, TypedDict
 
@@ -693,77 +695,60 @@ def complete(
     chain = provider_chain(kind)
     deadline = _deadline.get()
     timings = _timings.get()
-    gate = _attempt_gate.get()
     attempts: list[str] = []
     failures: list[str] = []
-
+    usable: list[tuple[str, _Adapter]] = []
     for name in chain:
-        remaining_time(deadline)
         adapter = _adapter_for(name)
         if adapter is None:
             failures.append(f"{name}: not configured")
-            continue
-        attempts.append(name)
-        remaining = remaining_time(deadline)
-        started = time.perf_counter()
-        outcome = "error"
-        quota_wait_ms = 0
-        observed: AttemptResult | None = None
-        try:
-            if gate is not None:
-                quota_wait_ms, observed = gate(name, adapter.model, messages, max_tokens, remaining)
-                remaining = remaining_time(deadline)
-            nominal_timeout = settings.llm_timeout_seconds * (4 if name == "ollama" else 1)
-            result = adapter.complete(
-                messages,
-                temperature=settings.llm_temperature if temperature is None else temperature,
-                max_tokens=max_tokens,
-                timeout_seconds=min(nominal_timeout, remaining) if remaining is not None else None,
-            )
-            if observed is not None:
-                observed(result, None)
-            remaining_time(deadline)
-            outcome = "answered"
-        except TurnTimeoutError:
-            outcome = "deadline"
-            raise
-        except LlmError as error:
-            if observed is not None:
-                observed(None, error)
-            outcome = "retryable_error" if error.retryable else "error"
-            failures.append(str(error))
-            LAST_CALLS[name] = {
-                "ok": False,
-                "ms": None,
-                "at": time.time(),
-                "detail": str(error)[:200],
-            }
-            if not error.retryable:
-                logger.error("%s failed and is not retryable: %s", name, error)
-                raise
-            logger.warning("%s failed, trying the next provider: %s", name, error)
-            continue
-        finally:
-            if timings is not None:
-                timing: AttemptTiming = {
-                    "provider": name,
-                    "ms": int((time.perf_counter() - started) * 1000),
-                    "outcome": outcome,
-                }
-                if quota_wait_ms:
-                    timing["quota_wait_ms"] = quota_wait_ms
-                timings.append(timing)
+        else:
+            usable.append((name, adapter))
+    # A provider that just failed is tried last, not first: otherwise every message
+    # of an outage waits out the same timeout before reaching the backup.
+    usable.sort(key=lambda entry: _is_cooling(entry[0]))
+    call = _Call(
+        messages,
+        settings.llm_temperature if temperature is None else temperature,
+        max_tokens,
+        deadline,
+        settings.llm_timeout_seconds,
+    )
+
+    def finish(name: str, result: Completion) -> Completion:
         logger.info("%s answered in %d ms using %s", name, result.latency_ms, result.model)
         LAST_CALLS[name] = {"ok": True, "ms": result.latency_ms, "at": time.time(), "detail": ""}
-        return Completion(
-            text=result.text,
-            provider=result.provider,
-            model=result.model,
-            latency_ms=result.latency_ms,
-            attempts=tuple(attempts),
-            prompt_tokens=result.prompt_tokens,
-            completion_tokens=result.completion_tokens,
-        )
+        return replace(result, attempts=tuple(attempts))
+
+    # An evaluation that meters its quota runs one call at a time, so it never hedges.
+    hedge = settings.llm_hedge_seconds if _attempt_gate.get() is None else 0
+    if hedge > 0 and len(usable) > 1:
+        winner = _race(usable, call, hedge, attempts, failures, timings)
+        if winner is not None:
+            return finish(*winner)
+    else:
+        for name, adapter in usable:
+            remaining_time(deadline)
+            attempts.append(name)
+            started = time.perf_counter()
+            outcome = "error"
+            waited: list[int] = []
+            try:
+                result = _attempt(name, adapter, call, waited)
+                remaining_time(deadline)
+                outcome = "answered"
+            except TurnTimeoutError:
+                outcome = "deadline"
+                raise
+            except LlmError as error:
+                outcome = "retryable_error" if error.retryable else "error"
+                _note_failure(name, error, failures)
+                if not error.retryable:
+                    raise
+                continue
+            finally:
+                _record(timings, name, started, outcome, waited)
+            return finish(name, result)
 
     remaining_time(deadline)
     raise LlmError(
@@ -771,6 +756,154 @@ def complete(
         "no provider in the chain could answer: " + "; ".join(failures),
         retryable=False,
     )
+
+
+@dataclass(frozen=True)
+class _Call:
+    """One request, identical for every provider it is sent to."""
+
+    messages: list[Message]
+    temperature: float
+    max_tokens: int
+    deadline: float | None
+    timeout_seconds: float
+
+
+#: Until when (``perf_counter`` clock) a provider that failed is tried last.
+_cooling_until: dict[str, float] = {}
+
+
+def _is_cooling(name: str) -> bool:
+    return _cooling_until.get(name, 0.0) > time.perf_counter()
+
+
+def _attempt(name: str, adapter: _Adapter, call: _Call, waited: list[int]) -> Completion:
+    """Send the request to one provider; ``waited`` receives any quota wait in ms."""
+    remaining = remaining_time(call.deadline)
+    observed: AttemptResult | None = None
+    gate = _attempt_gate.get()
+    if gate is not None:
+        wait_ms, observed = gate(name, adapter.model, call.messages, call.max_tokens, remaining)
+        waited.append(wait_ms)
+        remaining = remaining_time(call.deadline)
+    nominal = call.timeout_seconds * (4 if name == "ollama" else 1)
+    try:
+        result = adapter.complete(
+            call.messages,
+            temperature=call.temperature,
+            max_tokens=call.max_tokens,
+            timeout_seconds=min(nominal, remaining) if remaining is not None else None,
+        )
+    except LlmError as error:
+        if observed is not None:
+            observed(None, error)
+        raise
+    if observed is not None:
+        observed(result, None)
+    _cooling_until.pop(name, None)
+    return result
+
+
+def _note_failure(name: str, error: LlmError, failures: list[str]) -> None:
+    failures.append(str(error))
+    LAST_CALLS[name] = {"ok": False, "ms": None, "at": time.time(), "detail": str(error)[:200]}
+    if not error.retryable:
+        logger.error("%s failed and is not retryable: %s", name, error)
+        return
+    logger.warning("%s failed, trying the next provider: %s", name, error)
+    # Only a failed request counts as an outage. A reply that came back empty or
+    # cut off has no underlying exception and says nothing about the next call.
+    if error.__cause__ is not None:
+        _cooling_until[name] = time.perf_counter() + get_settings().llm_cooldown_seconds
+
+
+def _record(
+    timings: list[AttemptTiming] | None,
+    name: str,
+    started: float,
+    outcome: str,
+    waited: list[int],
+) -> None:
+    if timings is None:
+        return
+    timing: AttemptTiming = {
+        "provider": name,
+        "ms": int((time.perf_counter() - started) * 1000),
+        "outcome": outcome,
+    }
+    if any(waited):
+        timing["quota_wait_ms"] = sum(waited)
+    timings.append(timing)
+
+
+def _race(
+    usable: list[tuple[str, _Adapter]],
+    call: _Call,
+    hedge_seconds: float,
+    attempts: list[str],
+    failures: list[str],
+    timings: list[AttemptTiming] | None,
+) -> tuple[str, Completion] | None:
+    """Ask the first provider and, when it is slow, the next one too; first answer wins.
+
+    At most two requests run at once. A provider that fails hands over at once.
+    The slower request is left to finish in its own thread and its reply is
+    dropped, so nothing is shown twice.
+    """
+    done: queue.SimpleQueue[tuple[str, Completion | Exception]] = queue.SimpleQueue()
+    waiting = list(usable)
+    running: dict[str, float] = {}
+
+    def work(name: str, adapter: _Adapter) -> None:
+        try:
+            done.put((name, _attempt(name, adapter, call, [])))
+        except Exception as error:  # handed to the caller's thread
+            done.put((name, error))
+
+    def start_next() -> None:
+        name, adapter = waiting.pop(0)
+        attempts.append(name)
+        running[name] = time.perf_counter()
+        context = contextvars.copy_context()
+        threading.Thread(target=context.run, args=(work, name, adapter), daemon=True).start()
+
+    try:
+        start_next()
+        while running:
+            may_hedge = bool(waiting) and len(running) == 1
+            remaining = remaining_time(call.deadline)
+            limits = [t for t in (hedge_seconds if may_hedge else None, remaining) if t is not None]
+            try:
+                name, outcome = done.get(timeout=min(limits) if limits else None)
+            except queue.Empty:
+                remaining_time(call.deadline)
+                if may_hedge:
+                    start_next()
+                continue
+            started = running.pop(name)
+            if isinstance(outcome, Completion):
+                try:
+                    remaining_time(call.deadline)
+                except TurnTimeoutError:
+                    running[name] = started
+                    raise
+                _record(timings, name, started, "answered", [])
+                return name, outcome
+            if not isinstance(outcome, LlmError) or isinstance(outcome, TurnTimeoutError):
+                _record(timings, name, started, "error", [])
+                raise outcome
+            label = "retryable_error" if outcome.retryable else "error"
+            _record(timings, name, started, label, [])
+            _note_failure(name, outcome, failures)
+            if not outcome.retryable and not running:
+                raise outcome
+            if waiting and not running:
+                start_next()
+        return None
+    finally:
+        late = call.deadline is not None and time.perf_counter() >= call.deadline
+        for name, started in running.items():
+            _record(timings, name, started, "deadline" if late else "superseded", [])
 
 
 def check_provider(name: str, *, call: bool = True) -> ProviderStatus:
