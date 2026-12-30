@@ -125,7 +125,10 @@ draft withheld for quality can be replaced by verified records, and its own word
 - A withheld reply always counts as wrong.
 - Faithfulness now sees the data of every evidence tool and the filed rules that search adds.
   It is not comparable with the earlier 64.6%.
-- The holdout has 50 questions. H21 to H50 were written on 30 December. None was used for tuning.
+- The holdout has 50 questions. H21 to H50 were written on 30 December. None was used for tuning until
+  the score of 13:03 UTC was read. That reading exposed two general faults: only one network looked up
+  (also visible in T03 and T33) and "your share is $0". H08, H22, H25, H26, H29 and H30 are therefore
+  no longer unseen.
 - `manage.py latency` saves `eval/results/<time>-latency.json` and `.md`.
 
 ### Where the time goes
@@ -148,7 +151,45 @@ wins. The first message of a conversation is searched while the planner is think
 The hedge sends the same masked messages to both providers. It is off when an evaluation limits
 its attempts.
 
-@@RESULTS@@
+### Local-model comparison (GitHub runners, 30 December)
+
+One 4-billion-parameter model (`qwen3:4b-instruct` in Ollama) planned, answered and judged. There
+was no fallback, no shortened reply and no API key. **This compares builds. It is not the score of
+Gemini or Groq**, and it does not show that the 85% target is met. A withheld reply counts as wrong.
+
+| Build | Test set (70) | Written by the model (55) | Holdout | Run |
+| --- | --- | --- | --- | --- |
+| `main` at `50b05c6` | 48 (69%) | 34 | 8 of 20 (H01 to H20) | 52723773200 |
+| Fixed, before the last two fixes | 59 (84%) | 44 | 30 of 50, 10 of 20 on H01 to H20 | 52748272270 |
+| Fixed, final code (`ef0fd7e`) | pending | pending | pending | 52756495685 |
+
+The judge is the same small model, so single verdicts are noisy in both directions. For example, T20
+("I couldn't find that claim on your account") was marked wrong and is right.
+
+### Targets
+
+| Target | State |
+| --- | --- |
+| Correctness 85% | Not yet measured on the real models. Needs a key with enough quota |
+| p90 under 5 s | Not yet measured on the real models. Our own code was 3.9 s at p90 before the search change. Gemini's fastest December answer took 4.9 s by itself |
+| Faithfulness | Not re-measured. Needs the RAGAS judge on a real model |
+| Tests | 807 passed, 1 skipped on seeded data (run 52755865307) |
+
+### Commands for the official run (Windows, one per line)
+
+Use a clean evaluation database, because `--reseed` resets the demo data. Use a new label for each run.
+
+```
+uv sync --all-extras --group eval
+uv run python manage.py migrate
+uv run python manage.py fetch-kb
+uv run python manage.py build-index
+uv run python manage.py eval --only testset --reseed --label official-70
+uv run python manage.py eval --only holdout --reseed --label official-holdout
+uv run python manage.py latency --rounds 3
+```
+
+Set `MAIN_LLM_ORDER` in `.env` to one provider first, so the score belongs to one model.
 
 ## 12 Dec failure analysis (Stage 0, `20261212T115937Z-final-cpu`)
 
