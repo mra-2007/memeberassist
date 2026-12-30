@@ -16,7 +16,9 @@ withhold unsupported claims. Failed providers are skipped for a minute, a slow o
 3 seconds, and search reranks 12 candidates (right page in the top 5 for 85 of 85 questions).
 
 - Tests on seeded data: 807 passed, 1 skipped (GitHub Actions run 52755865307).
-- Same small local model on both builds: 48 of 70 before, 59 of 70 after (run 52748272270).
+- Same small local model on both builds: 48 of 70 before, 62 of 70 after (run
+  52756495685). Holdout: 34 of 50.
+- Security set: 32 of 32 attacks blocked, 0 of 100 harmless messages blocked (run 52747023545).
 - **Still owed:** the official score, faithfulness and latency on the real models. They need a key
   with enough quota. Details and commands: `docs/evaluation.md`.
 

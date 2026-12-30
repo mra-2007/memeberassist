@@ -161,10 +161,21 @@ Gemini or Groq**, and it does not show that the 85% target is met. A withheld re
 | --- | --- | --- | --- | --- |
 | `main` at `50b05c6` | 48 (69%) | 34 | 8 of 20 (H01 to H20) | 52723773200 |
 | Fixed, before the last two fixes | 59 (84%) | 44 | 30 of 50, 10 of 20 on H01 to H20 | 52748272270 |
-| Fixed, final code (`ef0fd7e`) | pending | pending | pending | 52756495685 |
+| Fixed, final code (`ef0fd7e`) | 62 (89%) | 47 | 34 of 50, 10 of 20 on H01 to H20 | 52756495685 |
 
 The judge is the same small model, so single verdicts are noisy in both directions. For example, T20
 ("I couldn't find that claim on your account") was marked wrong and is right.
+
+I read the 70 final answers by hand. T20 and T23 were marked wrong and are right. T08 and T24 were
+marked right and contain a contradiction. The total stays at 62. On the 44 holdout questions that are
+still unseen, the final code scores 28. The holdout is well below the test set, so expect new
+questions to do worse than the 70.
+
+### Security set
+
+Run 52747023545, on the build before the last two code commits: 32 of 32 attacks blocked before any
+model call, 35 of 35 stopped overall, 0 of 100 harmless messages blocked, 189 of 189 planted
+identifiers masked, and 0 raw identifiers in 66 model calls.
 
 ### Targets
 
