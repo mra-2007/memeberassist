@@ -93,6 +93,7 @@ _FAILURE_CODES = {
     "unsupported_visit_limit",
     "unsupported_authorization_claim",
     "contradicts_plan_record",
+    "contradicts_estimate",
     "unsettled_plan_question",
     "missing_verified_denial_details",
     "missing_sourced_eob_explanation",

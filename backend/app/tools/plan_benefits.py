@@ -136,6 +136,11 @@ def match_benefit(service: str, benefit_names: list[str]) -> BenefitMatch | None
     best = max(scores.values())
     top = sorted(name for name, score in scores.items() if score == best)
     if len(top) > 1:
+        # "Imaging" names "Imaging (CT/PET Scans, MRIs)" outright, not "X-rays and
+        # Diagnostic Imaging": a category whose whole short name was said wins a tie.
+        named = [n for n in top if set(_words(n.partition("(")[0])) <= set(wanted)]
+        if len(named) == 1:
+            return BenefitMatch(named[0], None, None, "benefit_name")
         raise AmbiguousServiceError(top[:5], complete=len(top) <= 5)
     return BenefitMatch(top[0], None, None, "benefit_name")
 

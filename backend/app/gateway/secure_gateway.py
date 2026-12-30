@@ -480,6 +480,7 @@ _QUALITY_FAILURES = frozenset(
         "unsupported_visit_limit",
         "unsupported_authorization_claim",
         "contradicts_plan_record",
+        "contradicts_estimate",
         "unsettled_plan_question",
         "missing_verified_denial_details",
         "missing_sourced_eob_explanation",
@@ -1642,6 +1643,8 @@ class _Run:
             if not (proposed_gap or legacy_gap):
                 if completeness.contradicts_plan_record(reply, verified):
                     return reply, OutputVerdict(False, ("contradicts_plan_record",), ())
+                if completeness.contradicts_estimate(reply, verified):
+                    return reply, OutputVerdict(False, ("contradicts_estimate",), ())
                 if completeness.unsupported_authorization_claim(reply, plan_text):
                     return reply, OutputVerdict(False, ("unsupported_authorization_claim",), ())
                 completed = finish_reply(reply)
@@ -1782,6 +1785,11 @@ class _Run:
                 correction_text += (
                     " The plan evidence does not say that prior authorization is not needed."
                     " Say that it does not state a requirement, not that there is none."
+                )
+            if "contradicts_estimate" in verdict.failures:
+                correction_text += (
+                    " The estimate shows an amount the member pays. Money that goes toward the"
+                    " deductible is paid by the member, so never say they owe nothing."
                 )
             if "contradicts_plan_record" in verdict.failures:
                 correction_text += (

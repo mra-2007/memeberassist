@@ -330,3 +330,31 @@ def test_the_plans_decision_time_is_quoted_from_the_appeals_page() -> None:
     said = "Claim <CLAIM_1> was denied."
     lines = completeness.missing_facts(said, ask, [("get_claim", payload, "")], intent="claim")
     assert any("60 days" in line and "[S1]" in line for line in lines)
+
+
+@pytest.mark.parametrize(
+    ("reply", "wrong"),
+    [
+        ("If you have not met your deductible, you might owe nothing for the test.", True),
+        ("You pay $0.00 for this service.", True),
+        ("You pay $7.77, all of it toward your deductible.", False),
+        ("You will pay nothing in coinsurance, and $7.77 toward your deductible.", False),
+        ("The plan pays nothing until you meet the deductible.", False),
+        ("Your coinsurance is $0.00 because the deductible comes first.", False),
+    ],
+)
+def test_owing_nothing_is_refused_when_the_calculator_shows_an_amount(reply, wrong) -> None:
+    results = [("estimate_cost", {"estimate": {"you_pay": "$7.77"}}, "")]
+    assert completeness.contradicts_estimate(reply, results) is wrong
+    free = [("estimate_cost", {"estimate": {"you_pay": "$0.00"}}, "")]
+    assert not completeness.contradicts_estimate(reply, free)
+
+
+def test_a_category_named_outright_wins_a_tie() -> None:
+    from app.tools.plan_benefits import AmbiguousServiceError, match_benefit
+
+    names = ["Imaging (CT/PET Scans, MRIs)", "X-rays and Diagnostic Imaging"]
+    match = match_benefit("in-network imaging", names)
+    assert match and match.benefit_name == names[0]
+    with pytest.raises(AmbiguousServiceError):
+        match_benefit("dental", ["Dental Check-Up for Children", "Basic Dental Care - Adult"])

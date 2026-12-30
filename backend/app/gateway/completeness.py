@@ -504,6 +504,31 @@ def contradicts_plan_record(reply: str, results: Iterable[tuple[str, dict[str, A
     )
 
 
+_OWES_NOTHING = re.compile(
+    r"\byou\b[^.;]{0,40}\b(?:owe|pay)\b(?: \w+){0,2} (?:nothing|\$0(?:\.00)?(?!\d|\.\d))", re.I
+)
+_OTHER_STAGE = re.compile(
+    r"\b(?:after|once|until|before|maximum|coinsurance|copay\w*|preventive|if)\b", re.I
+)
+
+
+def contradicts_estimate(reply: str, results: Iterable[tuple[str, dict[str, Any], str]]) -> bool:
+    """The reply says the member owes nothing while the calculator says otherwise."""
+    owed = [
+        str(payload["estimate"].get("you_pay") or "")
+        for name, payload, _ in results
+        if name == "estimate_cost" and isinstance(payload.get("estimate"), dict)
+    ]
+    if not owed or not all(_figures(amount) - {"$0"} for amount in owed):
+        return False
+    return any(
+        (match := _OWES_NOTHING.search(part))
+        and not _OTHER_STAGE.search(match[0])
+        and not any(_figures(amount) <= _figures(part) for amount in owed)
+        for part in _segments(_plain(reply))
+    )
+
+
 def missing_facts(
     reply: str,
     question: str,
