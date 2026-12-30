@@ -145,6 +145,27 @@ def match_benefit(service: str, benefit_names: list[str]) -> BenefitMatch | None
     return BenefitMatch(top[0], None, None, "benefit_name")
 
 
+#: Words in a category name that do not say which service it is.
+_GENERIC = frozenset({"visit", "visits", "care", "service", "services"})
+
+
+def _named_outright(text: str) -> list[str]:
+    """Categories whose own name, or an example in its brackets, is in the text.
+
+    "Imaging" and "MRI" both name "Imaging (CT/PET Scans, MRIs)".
+    """
+    said = {word.rstrip("s") for word in _words(text)}
+    found = []
+    for name in dict.fromkeys(benefit.benefit_name for benefit in code_benefits().values()):
+        short, _, examples = name.partition("(")
+        for label in (short, *re.split(r"[,/)]", examples)):
+            words = {word.rstrip("s") for word in _words(label) if word not in _GENERIC}
+            if words and words <= said:
+                found.append(name)
+                break
+    return found
+
+
 def unasked_benefits(text: str, services: list[str]) -> list[str]:
     """Benefit categories of procedures a text names that no listed service covers."""
 
@@ -156,7 +177,7 @@ def unasked_benefits(text: str, services: list[str]) -> list[str]:
     plain = {word for s in services if not categories(s) for word in _words(s) if len(word) > 3}
     return [
         name
-        for name in dict.fromkeys(categories(text))
+        for name in dict.fromkeys(categories(text) or _named_outright(text))
         if name not in covered
         and not plain.intersection(re.findall(r"[a-z0-9]+", name.lower())) - {"visit", "care"}
     ]

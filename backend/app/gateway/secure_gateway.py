@@ -1382,8 +1382,13 @@ class _Run:
             for request in requests:
                 if request["name"] == "search_plan_documents":
                     request["args"] = {**(request.get("args") or {}), "question": question}
-        if plan.intent == "coverage" and "get_plan_benefit" in names:
-            # A comparison names two services, and the planner sometimes looks up one.
+        if (
+            plan.intent == "coverage"
+            and names & {"get_plan_benefit", "search_plan_documents"}
+            and not APPEAL_GUIDANCE.search(question)
+        ):
+            # A comparison names two services, and the planner sometimes looks up one or
+            # only searches. The filed rule is exact, so it is read alongside the page.
             from app.tools.plan_benefits import unasked_benefits
 
             looked_up = [

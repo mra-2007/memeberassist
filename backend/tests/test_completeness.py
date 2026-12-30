@@ -401,3 +401,19 @@ def test_only_an_exclusion_named_in_full_is_quoted(question: str, found: bool) -
     assert (match is not None) is found
     if match:
         assert "Dental" in match.text
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("Does imaging require prior authorization?", ["Imaging (CT/PET Scans, MRIs)"]),
+        ("Do I need approval for an MRI?", ["Imaging (CT/PET Scans, MRIs)"]),
+        ("Do I need a referral to see a specialist?", ["Specialist Visit"]),
+        ("Does my plan cover adult dental braces?", []),
+        ("What is my deductible?", []),
+    ],
+)
+def test_a_category_named_outright_is_looked_up(question: str, expected: list[str]) -> None:
+    from app.tools.plan_benefits import unasked_benefits
+
+    assert unasked_benefits(question, []) == expected
