@@ -20,7 +20,13 @@ jobs:
       - uses: actions/checkout@v4
       - run: nproc; free -g; df -h / | tail -1; lscpu | grep -E "Model name|avx512" | cut -c1-200
       - run: curl -fsSL https://ollama.com/install.sh | sh
-      - run: ollama --version; ollama pull "$MODEL" 2>&1 | tail -1
+      # Own server process, so the context length above applies.
+      - name: Start the server and pull
+        run: |
+          sudo systemctl stop ollama || true
+          nohup ollama serve > ollama.log 2>&1 &
+          timeout 60 bash -c 'until curl -sf http://127.0.0.1:11434/api/version; do sleep 1; done'
+          ollama pull "$MODEL" > pull.log 2>&1 || { tail -c 600 pull.log; exit 1; }
       - name: Time one answer-sized call
         run: |
           python3 - <<'P'
@@ -29,7 +35,7 @@ jobs:
           prompt = src + "\n\nMember question: is a knee MRI covered? Plan row: For Imaging (CT/PET scans, MRIs) you pay: Network Provider 40% coinsurance after deductible; Out-of-Network Provider Not covered. Answer in 120 words."
           for i in range(2):
               body = {"model": os.environ["MODEL"], "stream": False, "messages": [{"role": "user", "content": prompt + " " * i}], "options": {"temperature": 0}}
-              r = json.load(urllib.request.urlopen(urllib.request.Request("http://localhost:11434/api/chat", json.dumps(body).encode()), timeout=1000))
+              r = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:11434/api/chat", json.dumps(body).encode()), timeout=1000))
               pe, ev = r.get("prompt_eval_count", 0), r["eval_count"]
               print("PROBE", os.environ["MODEL"], "prompt", pe, "tok", round(pe / (r["prompt_eval_duration"] / 1e9), 1), "tok/s | gen", ev, round(ev / (r["eval_duration"] / 1e9), 1), "tok/s | total", round(r["total_duration"] / 1e9), "s")
           print("PROBE_REPLY", re.sub(r"\s+", " ", r["message"]["content"])[:700])
