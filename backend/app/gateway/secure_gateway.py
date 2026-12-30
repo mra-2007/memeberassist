@@ -1646,10 +1646,6 @@ class _Run:
                 correction_text += " Include the verified claim reference, exact denial code, and supplied appeal citation when available."
             if "missing_sourced_eob_explanation" in verdict.failures:
                 correction_text += " Cite the EOB explanation separately from its availability. Quote any qualified wording as supplied."
-            correction = llm_router.Message(
-                role="user",
-                content=correction_text,
-            )
             if "unsupported_authorization_claim" in verdict.failures:
                 correction_text += (
                     " The plan evidence does not say that prior authorization is not needed."
@@ -1667,6 +1663,7 @@ class _Run:
                     + ", ".join(dict.fromkeys(invented))
                     + "."
                 )
+            correction = llm_router.Message(role="user", content=correction_text)
             self.trace["output_guard_first_attempt"] = list(verdict.failures)
             reply = self.llm(
                 "answer_retry",
@@ -1680,17 +1677,12 @@ class _Run:
                 max_tokens=ANSWER_MAX_TOKENS,
             )
             reply, verdict = check(reply, keep_gap=keep_gap)
-            if not verdict.allowed and set(verdict.failures) <= _QUALITY_FAILURES:
-                # Both drafts were withheld for quality, not safety. The member still
-                # gets what the records say, or an honest "not found", never a guess.
-                fallback = ""
-                if intent == "coverage":
-                    fallback, checked = check("UNCERTAIN NOT_FOUND")
-                elif verified:
-                    fallback, checked = check(RECORDS_ONLY_LINE)
-                    if fallback == RECORDS_ONLY_LINE:
-                        fallback = ""
-                if fallback and checked.allowed:
+            if verified and not verdict.allowed and set(verdict.failures) <= _QUALITY_FAILURES:
+                # Both drafts were withheld for quality, not safety, and the tools returned
+                # verified records: show those. With no record the reply stays withheld.
+                draft = "UNCERTAIN NOT_FOUND" if intent == "coverage" else RECORDS_ONLY_LINE
+                fallback, checked = check(draft)
+                if checked.allowed and fallback != RECORDS_ONLY_LINE:
                     self.trace["records_only_fallback"] = True
                     reply, verdict = fallback, checked
         self.trace["output_guard_attempts"] = guard_attempts_metadata(
