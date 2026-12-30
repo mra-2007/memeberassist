@@ -1323,7 +1323,9 @@ class _Run:
                 search_question = question
         if plan.intent == "cost" and "estimate_cost" not in names:
             # A rate alone invites the model to do the arithmetic; the calculator does it.
-            asked = next((r["args"] for r in requests if r["name"] == "get_plan_benefit"), {})
+            asked: dict[str, Any] = next(
+                (r["args"] for r in requests if r["name"] == "get_plan_benefit"), {}
+            )
             if asked.get("service") and len(requests) < MAX_TOOLS_PER_MESSAGE:
                 estimate = {"procedure": asked["service"], "network": asked.get("network")}
                 requests.append({"name": "estimate_cost", "args": estimate})
