@@ -410,6 +410,14 @@ def _named_exclusion(units: dict[str, _EvidenceUnit], question: str) -> _Evidenc
     )
 
 
+_LETTER_STEPS = re.compile(r"[^.\n]*\bshow the full letter\b[^.\n]*\.?", re.IGNORECASE)
+_DECLINES = re.compile(
+    r"I couldn['\u2019]t find this in your plan documents\.?"
+    r"|Your plan documents don['\u2019]t fully settle this\.?",
+    re.IGNORECASE,
+)
+
+
 def _render_coverage_gap(
     draft: str,
     units: dict[str, _EvidenceUnit],
@@ -464,6 +472,17 @@ def _render_coverage_gap(
         elif (exclusion := _named_exclusion(units, question)) is not None:
             selected = [(exclusion, True)]
             has_exclusion = True
+    named = _named_exclusion(units, question)
+    if named and notice == "UNCERTAIN NOT_FOUND" and named in [unit for unit, _ in selected]:
+        # The plan does answer this: the service falls inside a category it excludes.
+        return "\n\n".join(
+            [
+                "Your plan lists this under services it generally does not cover: "
+                f'"{named.text}" [{named.label}]',
+                "Exceptions can apply, so confirm with your plan before you pay for care.",
+                OFFER_PERSON_LINE,
+            ]
+        )
     rendered = [_COVERAGE_MODES[notice]]
     for unit, _ in selected:
         heading = (
@@ -1662,6 +1681,9 @@ class _Run:
             if not verified or _is_clarifying_question(reply):
                 return reply
             if _is_not_found(reply):
+                providers = completeness.provider_list(verified) if not labels else ""
+                if providers:
+                    return providers
                 # "Not found" is wrong while the member's own record is in hand.
                 known = completeness.missing_facts("", requested, looked_up, intent=intent)
                 if not silence and not known:
@@ -1681,8 +1703,15 @@ class _Run:
         def check(reply: str, *, keep_gap: bool = False) -> tuple[str, OutputVerdict]:
             self.trace.pop("verified_facts_added", None)
             reply = _drop_field_names(normalise_citations(reply))
+            if not any(row[0] == "draft_appeal_letter" for row in verified):
+                # Download steps belong only beside a letter that exists.
+                reply = _LETTER_STEPS.sub("", reply)
             if intent == "coverage":
                 reply = _repair_gap_format(reply)
+            elif _is_not_found(reply) and any(row[0] == "estimate_cost" for row in looked_up):
+                # A decline in front of a calculated cost contradicts the cost below it.
+                rest = _DECLINES.sub("", reply).strip()
+                reply = rest if "$" in rest else reply
             proposed_gap = intent == "coverage" and reply.lstrip().upper().startswith("UNCERTAIN")
             if not proposed_gap and _UNIT_CITATION.search(reply):
                 # In prose only an actual selectable unit can become its registered page.

@@ -382,7 +382,11 @@ def _list_facts(reply: str, name: str, payload: dict[str, Any]) -> list[Fact]:
             )
             for claim in payload.get("claims") or []
         ]
-    if name == "find_provider" and payload.get("network_membership_simulated"):
+    if (
+        name == "find_provider"
+        and payload.get("providers")
+        and payload.get("network_membership_simulated")
+    ):
         return [Fact(str(payload["notice"]), bool(re.search(r"\bsimulated\b", reply)))]
     if name == "get_my_refills":
         first = next(iter(payload.get("refills") or []), None)
@@ -404,11 +408,17 @@ def _list_facts(reply: str, name: str, payload: dict[str, Any]) -> list[Fact]:
 
 
 def provider_list(results: Iterable[tuple[str, dict[str, Any], str]]) -> str:
-    """The directory's own list, without ranking anyone; empty when there is none."""
+    """The directory's own list, without ranking anyone; empty when it was not searched."""
     for name, payload, _ in results:
         providers = payload.get("providers") or []
-        if name != "find_provider" or not providers:
+        if name != "find_provider":
             continue
+        if not providers:
+            return (
+                "I can't rank doctors or choose one for you, and the provider directory has no"
+                " match for that search. Tell me the specialty and the city, and I'll list the"
+                " providers it holds."
+            )
         lines = [
             f"- {p['name']}, {p['specialty']}, {p['city']}"
             + (" (in network)" if p.get("in_network") else " (out of network)")
