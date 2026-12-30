@@ -146,19 +146,27 @@ def match_benefit(service: str, benefit_names: list[str]) -> BenefitMatch | None
 
 
 #: Words in a category name that do not say which service it is.
-_GENERIC = frozenset({"visit", "visits", "care", "service", "services"})
+_GENERIC = frozenset(
+    {"visit", "visits", "care", "service", "services", "outpatient", "inpatient",
+     "professional", "physician", "surgical", "surgery", "health"}
+)  # fmt: skip
+#: "Ordered by a specialist" says who asked for the service, not which one it is.
+_ORDERED_BY = re.compile(
+    r"\b(?:order|refer|recommend|prescrib|request)\w* by (?:(?:a|an|my|the|your) )?\w+", re.I
+)
 
 
 def _named_outright(text: str) -> list[str]:
     """Categories whose own name, or an example in its brackets, is in the text.
 
-    "Imaging" and "MRI" both name "Imaging (CT/PET Scans, MRIs)".
+    "Imaging" and "MRI" both name "Imaging (CT/PET Scans, MRIs)", and "X-ray" names
+    "X-rays and Diagnostic Imaging".
     """
-    said = {word.rstrip("s") for word in _words(text)}
+    said = {word.rstrip("s") for word in _words(_ORDERED_BY.sub(" ", text))}
     found = []
     for name in dict.fromkeys(benefit.benefit_name for benefit in code_benefits().values()):
         short, _, examples = name.partition("(")
-        for label in (short, *re.split(r"[,/)]", examples)):
+        for label in (*short.split(" and "), *re.split(r"[,/)]", examples)):
             words = {word.rstrip("s") for word in _words(label) if word not in _GENERIC}
             if words and words <= said:
                 found.append(name)
