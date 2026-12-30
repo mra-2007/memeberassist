@@ -1615,7 +1615,14 @@ class _Run:
                         return reply, OutputVerdict(
                             False, ("unsupported_visit_limit",), verdict.cited
                         )
-                if needs_plan_evidence and not plan_labels.intersection(verdict.cited):
+                # Appeal deadlines are federal rules that bind every plan, so the shared
+                # page that states them settles an appeal question by itself.
+                settled_by = plan_labels | (
+                    {evidence.get("internal appeal deadline")}
+                    if APPEAL_GUIDANCE.search(requested)
+                    else set()
+                )
+                if needs_plan_evidence and not settled_by.intersection(verdict.cited):
                     return reply, OutputVerdict(False, ("unsettled_plan_question",), verdict.cited)
             if (
                 verdict.allowed

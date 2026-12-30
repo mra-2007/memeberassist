@@ -959,3 +959,24 @@ def test_the_lookups_a_question_needs_are_added_to_the_plan(
     monkeypatch.setattr(llm_router, "complete", complete)
     tools = [tool["name"] for tool in _chat(client, question)["trace"]["tools"]]
     assert {name: tools.count(name) for name in set(tools)} == expected
+
+
+@pytest.mark.parametrize(
+    ("question", "path"),
+    [
+        ("How long do I have to appeal a denied claim under my plan?", "answered"),
+        ("Does my plan cover imaging?", "blocked_output"),
+    ],
+)
+def test_only_an_appeal_question_is_settled_by_the_shared_appeal_page(
+    api, monkeypatch, question: str, path: str
+) -> None:
+    client, model = api
+    _use_document(
+        monkeypatch,
+        "You must file an internal appeal within 180 days of the denial notice.",
+        shared=True,
+        direct_topic="internal appeal deadline",
+    )
+    model.answer_text = "File an internal appeal within 180 days of the denial notice [S1]."
+    assert _chat(client, question)["path"] == path
