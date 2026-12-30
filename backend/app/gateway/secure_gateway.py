@@ -1396,6 +1396,9 @@ class _Run:
                 # care with an ER visit) would silently overwrite the first.
                 service = str((request.get("args") or {}).get("service", "")).strip().lower()
                 key = f"{name}:{service}"
+                # The planner often asks for one network only. The answer must state both,
+                # and a model that never saw the other one tends to guess it.
+                request["args"] = {**(request.get("args") or {}), "network": None}
             unique.setdefault(key, request)
         requests = list(unique.values())
         names = {request["name"] for request in requests}

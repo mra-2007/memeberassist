@@ -340,6 +340,7 @@ def test_the_plans_decision_time_is_quoted_from_the_appeals_page() -> None:
     [
         ("If you have not met your deductible, you might owe nothing for the test.", True),
         ("You pay $0.00 for this service.", True),
+        ("For one scan at an office, your share will be $0.00.", True),
         ("You pay $7.77, all of it toward your deductible.", False),
         ("You will pay nothing in coinsurance, and $7.77 toward your deductible.", False),
         ("The plan pays nothing until you meet the deductible.", False),
