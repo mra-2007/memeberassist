@@ -185,7 +185,11 @@ def _pa_facts(reply: str, request: dict[str, Any], *, documents: bool) -> list[F
 
 
 def claim_facts(
-    reply: str, claim: dict[str, Any], question: str, appeal_source: str = ""
+    reply: str,
+    claim: dict[str, Any],
+    question: str,
+    appeal_source: str = "",
+    appeal_decision: str = "",
 ) -> list[Fact]:
     """The parts of one claim record that this question asks about."""
     name = str(claim.get("claim_id") or "")
@@ -229,6 +233,13 @@ def claim_facts(
                     + (f" [{appeal_source}]" if appeal_source else ""),
                     bool(re.search(r"\b180[- ]days?\b", reply))
                     and (not appeal_source or f"[{appeal_source.lower()}]" in reply),
+                )
+            )
+        if appeal_source and appeal_decision:
+            facts.append(
+                Fact(
+                    f'Once you appeal: "{appeal_decision}" [{appeal_source}]',
+                    bool(re.search(r"\b60[- ]days?\b", reply)),
                 )
             )
         requests = claim.get("pending_authorizations_for_same_procedure") or []
@@ -524,7 +535,11 @@ def missing_facts(
             )
         elif name == "get_claim" and isinstance(payload.get("claim"), dict):
             facts += claim_facts(
-                said, payload["claim"], question, str(payload.get("appeal_source") or "")
+                said,
+                payload["claim"],
+                question,
+                str(payload.get("appeal_source") or ""),
+                str(payload.get("appeal_decision") or ""),
             )
         elif name == "get_pa_status" and isinstance(payload.get("prior_authorization"), dict):
             facts += _pa_facts(said, payload["prior_authorization"], documents=True)

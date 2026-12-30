@@ -512,10 +512,18 @@ _CARD_FIELDS = {"providers": "find_provider", "refills": "get_my_refills"}
 #: A stray "[tool result]" tag some models add despite the prompt; removed, not shown.
 #: Internal names a model sometimes prints as if they were citations.
 _TOOL_TAG = re.compile(
-    r"\s?\[(?:tool[ _]results?|(?:get|list|find|search|estimate|explain|draft|before)_\w+)\]",
+    r"\s?\[(?:tool[ _]results?|(?:get|list|find|search|estimate|explain|draft|before)_[\w.]+)\]",
     re.IGNORECASE,
 )
 _EOB_QUESTION = re.compile(r"\b(?:eob|explanation of benefits)\b", re.IGNORECASE)
+#: A denial and what to do about it, whether or not the member says "appeal".
+_DENIED_NEXT_STEP = re.compile(
+    r"\bdenied\b.*\b(?:do|next|options)\b|\b(?:do|next|options)\b.*\bdenied\b", re.IGNORECASE | re.S
+)
+#: How long the plan has to decide, as the HealthCare.gov appeals page words it.
+_APPEAL_DECISION = re.compile(
+    r"[^.\n]*\b60 days\b[^.\n]*\balready (?:received|had)\b[^.\n]*\.?", re.IGNORECASE
+)
 _QUALIFIED_EOB = re.compile(r"\bnot necessarily (?:a bill|a request for payment)\b", re.IGNORECASE)
 _PLAN_SPECIFIC = re.compile(
     r"\b(?:(?:my|this|our|your) (?:health |insurance )?plan|my insurance|am i covered)\b",
@@ -1359,6 +1367,8 @@ class _Run:
                 and _EOB_QUESTION.search(f"{self.masked} {question}")
             ):
                 search_question = "What is an Explanation of Benefits (EOB)? Is it a bill?"
+                if _DENIED_NEXT_STEP.search(f"{self.masked} {question}"):
+                    search_question += " What is the deadline to appeal a denied claim?"
             elif (
                 plan.intent == "claim"
                 and "get_claim" in names
@@ -1840,8 +1850,13 @@ class _Run:
         deadline = topics.get("internal appeal deadline")
         cited = next((p for p in passages if p["label"] == deadline), None)
         if cited and re.search(r"\b180\s+days\b", str(cited["text"])):
+            decision = _APPEAL_DECISION.search(str(cited["text"]))
+            appeal = {
+                "appeal_source": deadline,
+                "appeal_decision": " ".join(decision[0].split()) if decision else "",
+            }
             verified = [
-                (name, {**payload, "appeal_source": deadline}, label)
+                (name, {**payload, **appeal}, label)
                 if name == "get_claim"
                 else (name, payload, label)
                 for name, payload, label in verified

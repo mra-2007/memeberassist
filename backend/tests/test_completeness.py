@@ -251,7 +251,15 @@ def test_the_second_service_in_a_comparison_is_noticed() -> None:
     assert unasked_benefits("Is a knee MRI covered?", ["knee MRI"]) == []
 
 
-@pytest.mark.parametrize("tag", ["[get_plan_benefit]", "[tool result]", "[find_provider]"])
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "[get_plan_benefit]",
+        "[get_plan_benefit.0.rules.0.plan_wording]",
+        "[tool result]",
+        "[find_provider]",
+    ],
+)
 def test_internal_tool_names_never_reach_the_member(tag: str) -> None:
     from app.gateway.secure_gateway import _TOOL_TAG
 
@@ -300,3 +308,25 @@ def test_a_bare_gap_marker_is_repaired_not_shown(draft: str, expected: str) -> N
     from app.gateway.secure_gateway import _repair_gap_format
 
     assert _repair_gap_format(draft) == expected
+
+
+def test_the_plans_decision_time_is_quoted_from_the_appeals_page() -> None:
+    from app.gateway.secure_gateway import _APPEAL_DECISION
+
+    page = (
+        "Your internal appeal must be completed within 30 days if your appeal is for a service "
+        "you haven't received yet.\nYour internal appeals must be completed within 60 days if your "
+        "appeal is for a service you\u2019ve already received."
+    )
+    match = _APPEAL_DECISION.search(page)
+    assert match and match[0].startswith("Your internal appeals") and "30 days" not in match[0]
+    claim = {
+        "claim_id": "<CLAIM_1>",
+        "status": "DENIED",
+        "appeal_deadline": "Internal appeals must generally be filed within 180 days.",
+    }
+    payload = {"claim": claim, "appeal_source": "S1", "appeal_decision": match[0]}
+    ask = "My claim was denied. What should I do?"
+    said = "Claim <CLAIM_1> was denied."
+    lines = completeness.missing_facts(said, ask, [("get_claim", payload, "")], intent="claim")
+    assert any("60 days" in line and "[S1]" in line for line in lines)
