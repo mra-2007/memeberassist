@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "h0", "h1", "h2", "h3"]
+        shard: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "h0", "h1", "h2", "h3", "guards"]
     services:
       postgres:
         image: postgres:16-alpine
@@ -83,6 +83,11 @@ jobs:
           ollama pull "$OLLAMA_MODEL" > pull.log 2>&1 || { tail -c 600 pull.log; exit 1; }
       - name: Evaluate
         run: |
+          if [ "$SHARD" = guards ]; then
+            uv run python manage.py eval --only attacks,benign,pii --no-judge --no-ragas --pace 0 --retries 1 --label ci-guards 2>&1 | tail -60
+            sed -n 1,70p eval/results/2*-ci-guards.md | sed 's/^/GUARD /'
+            exit 0
+          fi
           if [[ "$SHARD" = h* ]]; then
             # Measurement branch only: the 50 questions are split over four runners.
             sed -i "s/^    return items$/    return items[${SHARD#h}::4]/" backend/scripts/eval_holdout.py
