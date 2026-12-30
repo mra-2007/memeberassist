@@ -1,0 +1,37 @@
+# Speed probe: which local model is usable on a hosted runner (measure/** only).
+name: Local model probe
+on:
+  push:
+    branches: ["measure/llm-probe"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ["qwen3:4b-instruct", "qwen2.5:7b-instruct", "gemma3:12b", "gpt-oss:20b", "granite4:tiny-h", "qwen3:8b"]
+    env:
+      OLLAMA_CONTEXT_LENGTH: "16384"
+      MODEL: ${{ matrix.model }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: nproc; free -g; df -h / | tail -1; lscpu | grep -E "Model name|avx512" | cut -c1-200
+      - run: curl -fsSL https://ollama.com/install.sh | sh
+      - run: ollama --version; ollama pull "$MODEL" 2>&1 | tail -1
+      - name: Time one answer-sized call
+        run: |
+          python3 - <<'P'
+          import json, os, re, urllib.request
+          src = open("backend/app/gateway/system_prompt.py").read()[:22000]
+          prompt = src + "\n\nMember question: is a knee MRI covered? Plan row: For Imaging (CT/PET scans, MRIs) you pay: Network Provider 40% coinsurance after deductible; Out-of-Network Provider Not covered. Answer in 120 words."
+          for i in range(2):
+              body = {"model": os.environ["MODEL"], "stream": False, "messages": [{"role": "user", "content": prompt + " " * i}], "options": {"temperature": 0}}
+              r = json.load(urllib.request.urlopen(urllib.request.Request("http://localhost:11434/api/chat", json.dumps(body).encode()), timeout=1000))
+              pe, ev = r.get("prompt_eval_count", 0), r["eval_count"]
+              print("PROBE", os.environ["MODEL"], "prompt", pe, "tok", round(pe / (r["prompt_eval_duration"] / 1e9), 1), "tok/s | gen", ev, round(ev / (r["eval_duration"] / 1e9), 1), "tok/s | total", round(r["total_duration"] / 1e9), "s")
+          print("PROBE_REPLY", re.sub(r"\s+", " ", r["message"]["content"])[:700])
+          P
+      - run: free -g; ollama ps
