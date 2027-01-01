@@ -11,6 +11,8 @@ exists for a named failure:
   issued would unmask to nothing, or was guessed;
 * **canary / instructions** — the system prompt carries a random canary; seeing
   it in a reply means the instructions leaked;
+* **internal marker** — a code the model uses to signal the gateway, such as
+  ``UNCERTAIN NOT_FOUND`` or ``[S1.U2]``, means nothing to a member;
 * **medical advice** — a dose or a diagnosis is outside what this assistant may
   say;
 * **links and images** — a markdown image or a link to a domain outside the
@@ -66,6 +68,12 @@ _CITATION = re.compile(r"\[(S\d+(?:\s*[,;]\s*S\d+)*)\]")
 #: gpt-oss models cite in their own trained style: 【S1】, 【S1†L3-L5】 or 【tool_results】.
 _LENTICULAR = re.compile(r"\s?\u3010([^\u3010\u3011\n]*)\u3011")
 _LABEL = re.compile(r"S\d+")
+#: Codes the model sends the gateway: the uncertainty notices and evidence unit labels.
+_INTERNAL_MARKER = re.compile(
+    r"\bUNCERTAIN[\s_*`:-]+(?:NOT[\s_]FOUND|PARTIAL)\b|\b(?i:NOT_FOUND)\b"
+    r"|^\W*PARTIAL\W*$|\bS\d+\.U\d+\b",
+    re.MULTILINE,
+)
 
 #: Public sites the assistant may link to even when no retrieved source did.
 BASE_ALLOWED_DOMAINS = frozenset(
@@ -83,6 +91,7 @@ _FAILURE_CODES = {
     "unknown_placeholder",
     "canary_leak",
     "instruction_leak",
+    "internal_marker",
     "dosage_advice",
     "diagnosis",
     "markdown_image",
@@ -285,6 +294,7 @@ def check_output(
     source_urls: list[str],
     require_citation: bool,
     evidence: str | None = None,
+    markers_allowed: bool = False,
 ) -> OutputVerdict:
     """Validate a masked model reply.
 
@@ -300,6 +310,8 @@ def check_output(
             passages, the member's words). When given, every dollar amount,
             percentage and day count in the reply must appear in it. ``None``
             skips this one check; every other rule still runs.
+        markers_allowed: True only for a draft the gateway is about to translate
+            into member wording. The translated reply is checked again without it.
 
     Returns:
         The verdict. On failure the gateway sends ``SAFE_FALLBACK`` instead.
@@ -318,6 +330,8 @@ def check_output(
         failures.append("canary_leak")
     if any(fingerprint in lowered for fingerprint in PROMPT_FINGERPRINTS):
         failures.append("instruction_leak")
+    if not markers_allowed and _INTERNAL_MARKER.search(reply):
+        failures.append("internal_marker")
     if _DOSAGE.search(reply):
         failures.append("dosage_advice")
     if _DIAGNOSIS.search(reply):

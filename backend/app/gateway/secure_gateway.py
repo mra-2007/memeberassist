@@ -160,6 +160,14 @@ def _repair_gap_format(reply: str) -> str:
     return "\n".join([f"UNCERTAIN {head}", *rest])
 
 
+def _is_bare_gap(reply: str) -> bool:
+    """Whether the reply is only an uncertainty notice, with or without evidence labels."""
+    notice, *rest = _repair_gap_format(reply).strip().splitlines() or [""]
+    return notice in _COVERAGE_MODES and all(
+        re.fullmatch(r"(?:\[S\d+(?:\.U\d+)?\]\s*)*", line.strip()) for line in rest
+    )
+
+
 def _is_not_found(reply: str) -> bool:
     return reply.lower().replace("\u2019", "'").lstrip().startswith(NOT_FOUND_SENTENCE.lower())
 
@@ -515,6 +523,7 @@ def _with_person_offer(reply: str) -> str:
 #: shown instead of an apology. Any other failure always ends in SAFE_FALLBACK.
 _QUALITY_FAILURES = frozenset(
     {
+        "internal_marker",
         "missing_citation",
         "citation_not_retrieved",
         "figure_not_in_sources",
@@ -1711,6 +1720,11 @@ class _Run:
                 reply = _LETTER_STEPS.sub("", reply)
             if intent == "coverage":
                 reply = _repair_gap_format(reply)
+            elif _is_bare_gap(reply):
+                # Only coverage replies select evidence. Anywhere else the notice means
+                # "no answer", so show the member's own record, or say so in words.
+                records = finish_reply(RECORDS_ONLY_LINE) if looked_up else RECORDS_ONLY_LINE
+                reply = records if records != RECORDS_ONLY_LINE else NOT_FOUND_SENTENCE
             elif _is_not_found(reply) and any(row[0] == "estimate_cost" for row in looked_up):
                 # A decline in front of a calculated cost contradicts the cost below it.
                 rest = _DECLINES.sub("", reply).strip()
@@ -1749,6 +1763,7 @@ class _Run:
             verdict = check_output(
                 reply, vault=self.vault, canary=CANARY, source_labels=labels,
                 source_urls=urls, require_citation=needs_citation, evidence=grounding_evidence,
+                markers_allowed=proposed_gap,
             )  # fmt: skip
             if verdict.allowed and intent == "coverage":
                 if proposed_gap:
@@ -1870,6 +1885,13 @@ class _Run:
                     correction_text += (
                         " A plan-specific conclusion requires a citation to the member's plan."
                     )
+            if "internal_marker" in verdict.failures and not keep_gap:
+                correction_text += (
+                    " Use the uncertainty format by itself or plain sentences, never both."
+                    if intent == "coverage"
+                    else " Answer in plain sentences for the member. Do not write codes such as"
+                    " UNCERTAIN, NOT_FOUND or evidence unit labels."
+                )
             if "missing_verified_denial_details" in verdict.failures:
                 correction_text += " Include the verified claim reference, exact denial code, and supplied appeal citation when available."
             if "missing_sourced_eob_explanation" in verdict.failures:

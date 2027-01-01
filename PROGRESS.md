@@ -4,10 +4,21 @@ Live state of the build. Every phase is done only when its done-check passes **w
 evidence**. Specification: `MASTER_PROMPT.md`. Working rules: `CLAUDE.md`.
 
 - **Current phase:** Phase 4/5 finishing (intent classifier, latency) → Phase 7 evaluation. Frontend (Phase 6) is owned by the teammate.
-- **Last updated:** 2026-12-30
+- **Last updated:** 2027-01-01
 - **Tags:** `v1-core` not yet reached (Phase 8) · `v2-final` not yet reached (Phase 18)
 
 ---
+
+## Internal codes and a shorter head start (2027-01-01, branch `fix/no-internal-markers`)
+
+- Official runs by Ali on the real models, mostly answered by Groq: test set 87.3% (55 of 63 graded),
+  holdout 91.8% (45 of 49 graded). p90 missed 5 s in both (5.24 s and 5.84 s).
+- One holdout reply showed `UNCERTAIN NOT_FOUND` to the member. The output guard now refuses every
+  internal code. `tests/test_internal_markers.py` has 15 tests; 11 fail on the old code.
+- `LLM_HEDGE_SECONDS` is 1 in place of 3.
+- Ali accepted the holdout p90 of 5.84 s (1 January). It still misses the 5 s target; a latency run
+  with the new head start is optional.
+- **Still owed:** faithfulness on more than 4 answers.
 
 ## Final accuracy and speed fixes (2026-12-30, branch `fix/final-accuracy`)
 

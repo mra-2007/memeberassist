@@ -119,3 +119,9 @@ def test_identical_searches_at_the_same_time_run_once(monkeypatch) -> None:
         list(pool.map(lambda _: retrieve.retrieve("same", plan_id="P1"), range(4)))
     retrieve.clear_result_cache()
     assert runs == ["same"]
+
+
+def test_the_backup_joins_after_one_second_by_default() -> None:
+    from app.config import Settings
+
+    assert Settings.model_fields["llm_hedge_seconds"].default == 1.0

@@ -94,7 +94,7 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 30.0
     #: When the first provider has not answered after this long, also ask the next one
     #: and use whichever replies first. 0 waits for the first provider to fail.
-    llm_hedge_seconds: float = Field(default=3.0, ge=0)
+    llm_hedge_seconds: float = Field(default=1.0, ge=0)
     #: How long a provider that timed out or refused a call is tried last.
     llm_cooldown_seconds: float = Field(default=60.0, ge=0)
     #: Start the document search for a new conversation while the planner is thinking.
