@@ -144,8 +144,8 @@ Single-turn questions in the two December files:
 | Groq, held up | about 30 or 55 to 60 s, consistent with waiting for the per-minute quota |
 
 Changes: a provider that just failed is tried last for `LLM_COOLDOWN_SECONDS` (60). When the first
-provider is silent for `LLM_HEDGE_SECONDS` (3), the next is asked as well and the first answer
-wins. The first message of a conversation is searched while the planner is thinking
+provider is silent for `LLM_HEDGE_SECONDS` (3 in these runs, 1 since 1 January), the next is asked
+as well and the first answer wins. The first message of a conversation is searched while the planner is thinking
 (`SEARCH_PREFETCH`). The reranker reads 12 candidates in place of 20.
 
 The hedge sends the same masked messages to both providers. It is off when an evaluation limits
@@ -186,13 +186,50 @@ identifiers masked, and 0 raw identifiers in 66 model calls.
 | Faithfulness | Not re-measured. Needs the RAGAS judge on a real model |
 | Tests | 807 passed, 1 skipped on seeded data (run 52755865307) |
 
+### Official runs on real models (30 December to 1 January)
+
+Run by Ali on a laptop, on `main` at `930126f`, with Gemini first and Groq joining after 3 seconds.
+Both free keys ran out of quota during the runs. Groq wrote nearly all answers and did most of the
+grading, so **read these as scores of the pair, mostly Groq's**.
+
+| Metric | Test set (70) | Holdout (50) |
+| --- | --- | --- |
+| Correctness, target 85% | 87.3% (55 of 63 graded) | 91.8% (45 of 49 graded) |
+| If every ungraded item were wrong | 78.6% | 90.0% |
+| Correct "I don't know", target 90% | 5 of 5 | 6 of 6 |
+| p90, target under 5 s | 5.24 s, not met | 5.84 s, not met |
+| Faithfulness, target 0.85 | 0.889 on 3 answers | 0.875 on 4 answers, 22 not graded |
+
+Faithfulness is not established on so few answers. Both speed results miss the target.
+
+Two changes followed (1 January):
+
+- **Internal codes.** One reply showed a member the raw text `UNCERTAIN NOT_FOUND`. The output guard
+  now refuses every such code (`internal_marker`), whatever the question was about. A reply that is
+  only a code becomes the member's own record, or a plain "couldn't find this".
+- **Head start.** `LLM_HEDGE_SECONDS` went from 3 to 1. Its effect on p90 is not measured yet.
+
+The question that exposed the code (H21) is no longer unseen.
+
 ### Commands for the official run (Windows, one per line)
 
-Use a clean evaluation database, because `--reseed` resets the demo data. Use a new label for each run.
+`--reseed` works only with `APP_ENV=development` and a local PostgreSQL database named
+`memberassist_eval`. The demo database is never reset. Create the evaluation database once:
 
 ```
+docker compose up -d db
+docker compose exec db createdb -U memberassist memberassist_eval
+```
+
+Then, in one Command Prompt window, point that window at it. `.env` stays unchanged:
+
+```
+for /f "tokens=1,* delims==" %a in ('findstr /b DATABASE_URL .env') do @set "DATABASE_URL=%b_eval"
+set "APP_ENV=development"
+set "MAIN_LLM_ORDER=gemini,groq"
+set "LLM_HEDGE_SECONDS=1"
 uv sync --all-extras --group eval
-uv run python manage.py migrate
+uv run python manage.py seed
 uv run python manage.py fetch-kb
 uv run python manage.py build-index
 uv run python manage.py eval --only testset --reseed --label official-70
@@ -200,10 +237,11 @@ uv run python manage.py eval --only holdout --reseed --label official-holdout
 uv run python manage.py latency --rounds 3
 ```
 
-Ali chose Gemini first with Groq joining after 3 seconds (30 December). Use
-`MAIN_LLM_ORDER=gemini,groq` and `LLM_HEDGE_SECONDS=3` in `.env`. The score then belongs to the pair.
-Report how many answers each model wrote; every result row names its model. Do not pass
-`--groq-tpm`, because metering the quota turns the 3-second handover off.
+Use a new label for each run. When the quota runs out, repeat the same line later with `--resume`
+in place of `--reseed`. Add `--ragas-judge groq` to grade faithfulness with Groq first. Without
+retries, expect roughly 160 main-model requests for the test set, 150 for the holdout and 20 for
+latency (estimates). Report how many answers each model wrote; every result row names its model. Do
+not pass `--groq-tpm`, because metering the quota turns the early handover off.
 
 ## 12 Dec failure analysis (Stage 0, `20261212T115937Z-final-cpu`)
 
